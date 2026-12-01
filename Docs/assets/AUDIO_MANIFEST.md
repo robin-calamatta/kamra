@@ -14,7 +14,7 @@ Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9
 
 Licence for every row: **original, generated** — synthesised from scratch by the script above for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). Owned by the project; no attribution required.
 
-Total size: 39.5 MB across 28 files.
+Total size: 42.0 MB across 40 files.
 
 | File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |
 |---|---|---|---|---|---|---|---|
@@ -46,6 +46,18 @@ Total size: 39.5 MB across 28 files.
 | `SFX_Pickup.wav` | mono | 0.49 | no | -3.0 | Player picks up a collectible/evidence item: handling rustle, small object tick, light weight. | `pickup()` | original, generated |
 | `SFX_UI_Hover.wav` | mono | 0.09 | no | -9.0 | Menu item hover: tiny bakelite tick. Mastered quieter on purpose. | `ui_hover()` | original, generated |
 | `SFX_UI_Confirm.wav` | mono | 0.90 | no | -6.0 | Menu confirm: switch clack then a muted reception desk-bell tone. | `ui_confirm()` | original, generated |
+| `SFX_Bottle_Throw.wav` | mono | 0.64 | no | -3.0 | Distraction tool: glass bottle leaving the hand, spinning air whoosh. | `bottle_throw()` | original, generated |
+| `SFX_Glass_Break.wav` | mono | 1.89 | no | -3.0 | Bottle shatters on a hard floor. Loud distraction cue the Stiltwalker investigates. | `glass_break()` | original, generated |
+| `SFX_Hide_Wardrobe.wav` | mono | 2.20 | no | -3.0 | Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch. | `hide_wardrobe()` | original, generated |
+| `SFX_Hide_UnderBed.wav` | mono | 2.37 | no | -3.0 | Hiding: body sliding on carpet under a bed frame, fabric rustle, faint bedspring creak. | `hide_underbed()` | original, generated |
+| `SFX_Desk_Bell.wav` | mono | 3.20 | no | -3.0 | Reception service bell: one ding with a long natural decay (lobby desk, Attendant). | `desk_bell()` | original, generated |
+| `SFX_Typewriter_Key.wav` | mono | 0.32 | no | -3.0 | Title-menu selection: one 1970s typewriter key strike (key, typebar, platen, escapement). | `typewriter_key()` | original, generated |
+| `SFX_Clock_Tick_Loop.wav` | mono | 2.00 | yes | -3.0 | Wall clock ticking at 1 Hz (tick/tock); point source, 2 s seamless loop. | `clock_tick()` | original, generated |
+| `SFX_Flashlight_Click.wav` | mono | 0.31 | no | -3.0 | Heavy metal flashlight: chunky switch click with tube ring. | `flashlight_click()` | original, generated |
+| `SFX_Creature_Screech.wav` | mono | 2.90 | no | -3.0 | Stiltwalker alarm on spotting the player: dry accelerating bone clicks rising into a strained, inhuman hiss. | `creature_screech()` | original, generated |
+| `SFX_Death_Sting.wav` | stereo | 4.00 | no | -3.0 | Non-diegetic death cue (2D): low restrained dissonant cluster that dissolves into wind. | `death_sting()` | original, generated |
+| `SFX_Wall_Knock_Hollow.wav` | mono | 0.67 | no | -3.0 | Room 312 puzzle: player knocks on a wall with a hollow cavity behind it (boomy, ringing). | `wall_knock_hollow()` | original, generated |
+| `SFX_Wall_Knock_Solid.wav` | mono | 0.57 | no | -3.0 | Room 312 puzzle: the same knock on a solid wall (dull, short) for contrast. | `wall_knock_solid()` | original, generated |
 
 ## Notes for import (Milestone 4)
 

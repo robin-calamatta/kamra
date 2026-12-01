@@ -918,6 +918,263 @@ def ui_confirm(rng):
 
 
 # ---------------------------------------------------------------------------
+# Batch 2: distraction, hiding, props, title menu, creature alarm, death
+# ---------------------------------------------------------------------------
+
+def wrap_tail(y, n):
+    """Fold everything past n back onto the start (circular), for exact loops."""
+    out = y[:n].copy()
+    tail = y[n:]
+    while len(tail):
+        k = min(n, len(tail))
+        out[:k] += tail[:k]
+        tail = tail[k:]
+    return out
+
+
+def _click(rng, formants, kernel_s=0.03):
+    """One dry resonant click (bone/chitin)."""
+    exc = np.zeros(secs(kernel_s))
+    exc[:secs(0.0012)] = burst(rng, 0.0012, 0.0004)
+    return nrm(sum(g * reson(exc, f * rng.uniform(.92, 1.08), q) for f, q, g in formants))
+
+
+@sound("SFX_Bottle_Throw", use="Distraction tool: glass bottle leaving the hand, spinning air whoosh.")
+def bottle_throw(rng):
+    buf = np.zeros(secs(0.8))
+    m = secs(0.08)
+    place(buf, nrm(bp(white(rng, m), 1500, 6000) * hump(m)), 0.0, 0.15)  # sleeve/grip release
+    m = secs(0.55)
+    dur = m / SR
+
+    def whoosh_gain(f, t):
+        fc = np.interp(t / dur, [0, .45, 1], [350, 1400, 700])
+        env = np.interp(t / dur, [0, .4, 1], [0, 1, 0]) ** 1.5
+        return env * gauss_band(f, fc, 0.9)
+
+    whoosh = stft_shape(white(rng, m), whoosh_gain, 1024)
+    spin = bp(white(rng, m), 550, 900) * (0.5 + 0.5 * np.sin(2 * np.pi * 9 * tvec(m))) ** 2
+    spin *= glide(m, [(0, 0), (.4, 1), (1, 0)]) ** 1.5
+    place(buf, nrm(whoosh) + 0.3 * nrm(spin), 0.04)
+    return buf
+
+
+@sound("SFX_Glass_Break", use="Bottle shatters on a hard floor. Loud distraction cue the Stiltwalker investigates.")
+def glass_break(rng):
+    buf = np.zeros(secs(2.4))
+    hit = 0.02
+    freqs = np.geomspace(1100, 9000, 14) * rng.uniform(.94, 1.06, 14)
+    body = [(f, rng.uniform(.04, .25), 1 / np.sqrt(i + 1)) for i, f in enumerate(freqs)]
+    place(buf, nrm(strike(lp(burst(rng, 0.004, 0.0012), 12000), body, 0.4)), hit, 1.0)
+    place(buf, nrm(hp(burst(rng, 0.003, 0.001), 1500)), hit, 0.6)
+    place(buf, nrm(hp(burst(rng, 0.06, 0.025), 2000)), hit, 0.5)   # crunch
+    place(buf, nrm(lp(burst(rng, 0.04, 0.02), 300)), hit, 0.5)     # floor thud
+
+    def shard(lo, hi, t60_lo, t60_hi, k):
+        modes = [(f, rng.uniform(t60_lo, t60_hi), rng.uniform(.4, 1)) for f in rng.uniform(lo, hi, k)]
+        return nrm(strike(burst(rng, 0.0015, 0.0005), modes, 0.2))
+
+    for _ in range(5):  # larger chunks, some bounce
+        t = hit + rng.uniform(0.05, 0.35)
+        g = rng.uniform(0.3, 0.6)
+        s = shard(1500, 5000, .03, .12, 6)
+        place(buf, s, t, g)
+        if rng.random() < 0.6:
+            place(buf, s, t + rng.uniform(0.06, 0.12), g * 0.5)
+    for _ in range(110):  # tinkling shower thinning out
+        dt = min(rng.exponential(0.18), 1.6)
+        place(buf, shard(3000, 11000, .01, .05, 3), hit + 0.01 + dt,
+              0.35 * np.exp(-dt / 0.4) * rng.uniform(0.3, 1))
+    for _ in range(4):  # last few pieces skitter away
+        place(buf, shard(3500, 9000, .01, .03, 3), hit + rng.uniform(0.9, 1.7), rng.uniform(.04, .09))
+    return reverb(buf, room_ir(rng, 0.9, hf=0.7), wet=0.25)
+
+
+@sound("SFX_Hide_Wardrobe", use="Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch.")
+def hide_wardrobe(rng):
+    buf = np.zeros(secs(2.6))
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), metal(rng, 2700, 0.02), 0.06)), 0.02, 0.2)
+    wood_res = [(310, 6, 1), (660, 8, .7), (1350, 10, .4), (2400, 14, .2)]
+    c = creak(rng, 0.7, glide(secs(0.7), [(0, 15), (.4, 40), (1, 22)]), wood_res, jitter=0.25)
+    place(buf, nrm(c), 0.05, 0.5)
+    t = 0.1
+    for _ in range(8):  # loose louvre slats
+        place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), wood(rng, 1150 * rng.uniform(.9, 1.1), 0.02), 0.06)),
+              t, 0.1 * rng.uniform(.5, 1))
+        t += rng.uniform(0.02, 0.05)
+    c = creak(rng, 0.4, glide(secs(0.4), [(0, 30), (1, 18)]), wood_res, jitter=0.25)
+    place(buf, nrm(c), 1.35, 0.35)
+    place(buf, nrm(strike(lp(burst(rng, 0.008, 0.003), 900), wood(rng, 165, 0.12), 0.4)), 1.78, 0.7)
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), metal(rng, 2900, 0.02), 0.06)), 1.79, 0.25)
+    return reverb(buf, room_ir(rng, 0.35, hf=0.4), wet=0.2)
+
+
+@sound("SFX_Hide_UnderBed", use="Hiding: body sliding on carpet under a bed frame, fabric rustle, faint bedspring creak.")
+def hide_underbed(rng):
+    buf = np.zeros(secs(2.8))
+    for start, dur, g in ((0.05, 1.0, 1.0), (1.25, 0.9, 0.8)):
+        m = secs(dur)
+        env = glide(m, [(0, 0), (.15, 1), (.7, .8), (1, 0)])
+        friction = bp(pink(rng, m), 250, 2800) * env * (1 + 0.5 * control(rng, m, 15, -1, 1))
+        fibres = lp(ice_ticks(rng, m, 150 * env), 6000)
+        rustle = bp(white(rng, m), 2000, 7000) * env * control(rng, m, 30)
+        place(buf, rmsn(friction) + 0.5 * rmsn(fibres) + 0.25 * rmsn(rustle), start, g)
+        place(buf, 4 * nrm(lp(burst(rng, 0.05, 0.03), 220)), start + 0.03, 0.4 * g)  # elbow on the floor
+    for t in (0.6, 1.9):
+        sp = creak(rng, 0.25, 220, [(1900, 20, 1), (2750, 25, .7), (3800, 30, .4)], jitter=0.1)
+        place(buf, 4 * nrm(sp), t, 0.12)
+    return reverb(lp(buf, 6000), room_ir(rng, 0.4, hf=0.35), wet=0.12)
+
+
+@sound("SFX_Desk_Bell", use="Reception service bell: one ding with a long natural decay (lobby desk, Attendant).")
+def desk_bell(rng):
+    n = secs(4.5)
+    buf = np.zeros(n)
+    m = secs(4.4)
+    tt = tvec(m)
+    f0 = 1480 * rng.uniform(.99, 1.01)
+    bell = np.zeros(m)
+    for r, t60, a in ((0.5, 2.0, .15), (1, 3.4, 1), (2.71, 1.6, .55), (5.06, .8, .3), (8.0, .4, .15), (11.6, .22, .08)):
+        split = rng.uniform(0.6, 2.5)  # dome asymmetry splits each mode into a beating pair
+        for sgn, w in ((-1, 1.0), (1, rng.uniform(.5, 1))):
+            bell += a * w * np.exp(-6.91 * tt / t60) * np.sin(2 * np.pi * (f0 * r + sgn * split / 2) * tt
+                                                                + rng.uniform(0, .3))
+    bell *= np.minimum(1, tt / 0.001)
+    place(buf, nrm(bell), 0.01, 1.0)
+    place(buf, nrm(hp(burst(rng, 0.002, 0.0006), 3000)), 0.008, 0.3)     # hammer tap
+    place(buf, nrm(creak(rng, 0.04, 600, [(3200, 15, 1)], jitter=0.1)), 0.012, 0.05)  # plunger spring
+    return reverb(buf, room_ir(rng, 1.8, hf=0.5), wet=0.18)
+
+
+@sound("SFX_Typewriter_Key", use="Title-menu selection: one 1970s typewriter key strike (key, typebar, platen, escapement).")
+def typewriter_key(rng):
+    buf = np.zeros(secs(0.5))
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006, hi=9000),
+                          [(950, .02, 1), (1900, .015, .6), (3100, .01, .4)], 0.05)), 0.005, 0.35)
+    m = secs(0.025)
+    place(buf, nrm(bp(white(rng, m), 2000, 8000) * hump(m)), 0.01, 0.05)
+    slug = strike(burst(rng, 0.0012, 0.0004), [(2300, .012, 1), (4100, .009, .7), (6200, .006, .5)], 0.05)
+    place(buf, nrm(slug), 0.028, 1.0)
+    place(buf, nrm(lp(burst(rng, 0.015, 0.006), 1800)), 0.028, 0.6)       # platen
+    place(buf, nrm(strike(burst(rng, 0.003, 0.001, hi=4000), metal(rng, 520, 0.09), 0.3)), 0.028, 0.3)
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3600, 0.02), 0.08)), 0.052, 0.3)
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3700, 0.02), 0.08)), 0.061, 0.15)
+    return reverb(buf, room_ir(rng, 0.4, hf=0.5), wet=0.12)
+
+
+@sound("SFX_Clock_Tick_Loop", loop=True, use="Wall clock ticking at 1 Hz (tick/tock); point source, 2 s seamless loop.")
+def clock_tick(rng):
+    n = secs(2.0)
+    buf = np.zeros(n)
+    for t, f, g in ((0.25, 2800, 1.0), (1.25, 2550, 0.8)):  # escapement tick, then a slightly darker tock
+        click = strike(burst(rng, 0.0012, 0.0004), metal(rng, f, 0.02), 0.1)
+        case = strike(lp(burst(rng, 0.003, 0.001), 3000), wood(rng, 420, 0.08), 0.3)
+        place(buf, mix(nrm(click), 0.5 * nrm(case)), t, g)
+        place(buf, nrm(strike(burst(rng, 0.001, 0.0003), metal(rng, 5200, 0.01), 0.04)), t + 0.009, 0.12 * g)
+    return wrap_tail(reverb(buf, room_ir(rng, 0.8, hf=0.45), wet=0.15), n)
+
+
+@sound("SFX_Flashlight_Click", use="Heavy metal flashlight: chunky switch click with tube ring.")
+def flashlight_click(rng):
+    buf = np.zeros(secs(0.35))
+    place(buf, nrm(creak(rng, 0.03, 500, [(2800, 12, 1)], jitter=0.1)), 0.0, 0.05)
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006, hi=12000), metal(rng, 2200, 0.035), 0.1)), 0.03, 1.0)
+    place(buf, nrm(strike(burst(rng, 0.003, 0.001, hi=6000), [(940, .08, 1), (2480, .06, .6), (4800, .04, .4)], 0.3)),
+          0.03, 0.45)
+    place(buf, nrm(lp(burst(rng, 0.01, 0.005), 400)), 0.03, 0.4)
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3400, 0.02), 0.06)), 0.042, 0.35)
+    return reverb(buf, room_ir(rng, 0.3, hf=0.5), wet=0.08)
+
+
+@sound("SFX_Creature_Screech", use="Stiltwalker alarm on spotting the player: dry accelerating bone clicks rising into a strained, inhuman hiss.")
+def creature_screech(rng):
+    buf = np.zeros(secs(2.8))
+    bone = ((1400, 7, 1), (3100, 10, .7), (5200, 14, .4))
+    t, gap = 0.02, 0.065
+    while t < 1.15:  # clicks accelerate until they smear into a rattle
+        place(buf, _click(rng, bone), t, (0.4 + 0.5 * t / 1.15) * rng.uniform(.7, 1))
+        t += gap * rng.uniform(0.8, 1.2)
+        gap = max(0.007, gap * 0.86)
+    while t < 2.3:  # rattle continues under the hiss
+        place(buf, _click(rng, bone), t, 0.3 * rng.uniform(.3, 1))
+        t += rng.uniform(0.02, 0.05)
+
+    m = secs(1.9)
+    dur = m / SR
+
+    def hiss_gain(f, tt):
+        k = np.clip(tt / dur, 0, 1) ** 0.7
+        g = 0.15 * gauss_band(f, 2500, 1.2)
+        for lo, hi, a in ((900, 2400, 1), (1800, 4200, .8), (3000, 6500, .5)):
+            g = g + a * gauss_band(f, lo + (hi - lo) * k, 0.18)
+        return g
+
+    hiss = stft_shape(white(rng, m), hiss_gain, 2048)
+    rate = glide(m, [(0, 40), (1, 90)]) * (1 + 0.25 * control(rng, m, 20, -1, 1))
+    rasp = 0.55 + 0.45 * np.abs(np.sin(np.pi * np.cumsum(rate) / SR)) ** 3  # irregular, non-glottal flutter
+    env = glide(m, [(0, 0), (.25, .5), (.8, 1), (.92, .9), (1, 0)]) ** 1.5
+    place(buf, nrm(hiss * rasp * env), 0.7, 0.9)
+    return reverb(buf, room_ir(rng, 0.5, hf=0.4), wet=0.15)
+
+
+@sound("SFX_Death_Sting", stereo=True,
+       use="Non-diegetic death cue (2D): low restrained dissonant cluster that dissolves into wind.")
+def death_sting(rng):
+    n = secs(4.0)
+    out = np.zeros((2, n))
+    place(out, nrm(lp(burst(rng, 0.25, 0.15), 90)), 0.02, 0.7)
+    m = n - secs(0.02)
+    tt = tvec(m)
+    env = np.sin(0.5 * np.pi * np.minimum(tt / 0.25, 1)) * np.exp(-6.91 * tt / 3.0)
+    for f0, pan in ((55.0, -.4), (58.27, .4), (77.78, -.2), (82.41, .25), (116.54, 0.0)):
+        f = f0 * 2 ** (-(60 / 1200) * np.minimum(tt / 3.0, 1))
+        phase = 2 * np.pi * np.cumsum(f) / SR
+        v = sum(np.sin(k * phase) / k * np.exp(-k * 0.12 * (1 + tt)) for k in range(1, int(2000 / f0)))
+        place(out, rmsn(v) * env, 0.02, 0.2, pan=pan)
+    m = n - secs(1.1)
+    wenv = glide(m, [(0, 0), (.45, 1), (.75, .8), (1, 0)]) ** 2
+    for ch in range(2):
+        g = control(rng, m, 0.8)
+
+        def wind_gain(f, t, g=g):
+            fc = 150 + 500 * at(g, t)
+            return 1 / np.sqrt(1 + (f / fc) ** 6) * (f > 25)
+
+        w = stft_shape(pink(rng, m), wind_gain) * wenv
+        out[ch, secs(1.1):] += 0.08 * rmsn(w)
+    out = reverb(out, room_ir(rng, 2.5, hf=0.4, stereo=True), wet=0.35)[:, :n]
+    fo = secs(0.3)
+    out[:, -fo:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, fo))
+    return out
+
+
+def _wall_knock(rng, hollow):
+    buf = np.zeros(secs(1.2))
+    for when, s in ((0.01, 1.0), (0.21, 0.9)):
+        if hollow:  # thin panel over a cavity: low, boomy, rings
+            exc = lp(burst(rng, 0.008, 0.003), 1400)
+            panel = strike(exc, wood(rng, 135, 0.28, 0.04), 0.8)
+            cavity = reson(mix(exc, np.zeros(secs(0.6))), 230, 9)
+            tok = strike(exc, [(720, .06, 1), (1050, .05, .6)], 0.2)
+            k = mix(nrm(panel), 0.6 * nrm(cavity), 0.35 * nrm(tok))
+        else:  # plaster on masonry: dull, short
+            exc = lp(burst(rng, 0.006, 0.002), 1500)
+            k = mix(nrm(strike(exc, wood(rng, 380, 0.035, 0.05), 0.15)), 0.5 * nrm(lp(burst(rng, 0.02, 0.008), 500)))
+        place(buf, k, when, s * rng.uniform(0.9, 1.0))
+    return reverb(buf, room_ir(rng, 0.5, hf=0.45), wet=0.12 if hollow else 0.06)
+
+
+@sound("SFX_Wall_Knock_Hollow", use="Room 312 puzzle: player knocks on a wall with a hollow cavity behind it (boomy, ringing).")
+def wall_knock_hollow(rng):
+    return _wall_knock(rng, hollow=True)
+
+
+@sound("SFX_Wall_Knock_Solid", use="Room 312 puzzle: the same knock on a solid wall (dull, short) for contrast.")
+def wall_knock_solid(rng):
+    return _wall_knock(rng, hollow=False)
+
+
+# ---------------------------------------------------------------------------
 # Finishing, checks, output
 # ---------------------------------------------------------------------------
 
