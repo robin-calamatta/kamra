@@ -2,7 +2,10 @@
 
 #include "KamraGameMode.h"
 
+#include "UI/KamraHUD.h"
+
 AKamraGameMode::AKamraGameMode()
 {
-	// stub
+	// KAMRA canvas HUD: focus dot, interaction prompt, messages, inventory
+	HUDClass = AKamraHUD::StaticClass();
 }

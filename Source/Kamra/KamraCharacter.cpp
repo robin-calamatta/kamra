@@ -9,6 +9,14 @@
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kamra.h"
+#include "EnhancedInputSubsystems.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "Interaction/KamraInteractionComponent.h"
+#include "Inventory/KamraInventoryComponent.h"
+#include "UI/KamraHUD.h"
 
 AKamraCharacter::AKamraCharacter()
 {
@@ -39,6 +47,10 @@ AKamraCharacter::AKamraCharacter()
 
 	GetCapsuleComponent()->SetCapsuleSize(34.0f, 96.0f);
 
+	// Interaction and inventory
+	InteractionComponent = CreateDefaultSubobject<UKamraInteractionComponent>(TEXT("Interaction"));
+	InventoryComponent = CreateDefaultSubobject<UKamraInventoryComponent>(TEXT("Inventory"));
+
 	// Configure character movement
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 	GetCharacterMovement()->AirControl = 0.5f;
@@ -59,6 +71,12 @@ void AKamraCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AKamraCharacter::LookInput);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AKamraCharacter::LookInput);
+
+		// Interaction and inventory (runtime defaults when no assets are assigned)
+		EnsureInteractionInput();
+		EnhancedInputComponent->BindAction(InteractAction ? InteractAction.Get() : RuntimeInteractAction.Get(), ETriggerEvent::Started, this, &AKamraCharacter::DoInteract);
+		EnhancedInputComponent->BindAction(InventoryAction ? InventoryAction.Get() : RuntimeInventoryAction.Get(), ETriggerEvent::Started, this, &AKamraCharacter::DoToggleInventory);
+		AddInteractionMappingContext();
 	}
 	else
 	{
@@ -117,4 +135,65 @@ void AKamraCharacter::DoJumpEnd()
 {
 	// pass StopJumping to the character
 	StopJumping();
+}
+
+void AKamraCharacter::DoInteract()
+{
+	if (InteractionComponent)
+	{
+		InteractionComponent->TryInteract();
+	}
+}
+
+void AKamraCharacter::DoToggleInventory()
+{
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			HUD->ToggleInventory();
+		}
+	}
+}
+
+void AKamraCharacter::EnsureInteractionInput()
+{
+	if (!InteractAction && !RuntimeInteractAction)
+	{
+		RuntimeInteractAction = NewObject<UInputAction>(this, TEXT("IA_Interact_Runtime"));
+		RuntimeInteractAction->ValueType = EInputActionValueType::Boolean;
+	}
+	if (!InventoryAction && !RuntimeInventoryAction)
+	{
+		RuntimeInventoryAction = NewObject<UInputAction>(this, TEXT("IA_Inventory_Runtime"));
+		RuntimeInventoryAction->ValueType = EInputActionValueType::Boolean;
+	}
+	if (!InteractionMappingContext && !RuntimeMappingContext)
+	{
+		RuntimeMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Interaction_Runtime"));
+		const UInputAction* Interact = InteractAction ? InteractAction.Get() : RuntimeInteractAction.Get();
+		const UInputAction* Inventory = InventoryAction ? InventoryAction.Get() : RuntimeInventoryAction.Get();
+		RuntimeMappingContext->MapKey(Interact, EKeys::E);
+		RuntimeMappingContext->MapKey(Interact, EKeys::Gamepad_FaceButton_Left);
+		RuntimeMappingContext->MapKey(Inventory, EKeys::Tab);
+		RuntimeMappingContext->MapKey(Inventory, EKeys::Gamepad_DPad_Up);
+	}
+}
+
+void AKamraCharacter::AddInteractionMappingContext()
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || !PC->IsLocalController())
+	{
+		return;
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+	{
+		UInputMappingContext* Context = InteractionMappingContext ? InteractionMappingContext.Get() : RuntimeMappingContext.Get();
+		if (Context)
+		{
+			Subsystem->AddMappingContext(Context, InteractionMappingPriority);
+		}
+	}
 }

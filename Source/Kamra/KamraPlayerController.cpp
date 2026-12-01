@@ -9,6 +9,10 @@
 #include "Blueprint/UserWidget.h"
 #include "Kamra.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+#include "Engine/GameInstance.h"
+#include "InputKeyEventArgs.h"
+#include "Save/KamraCheckpointSubsystem.h"
+#include "UI/KamraHUD.h"
 
 AKamraPlayerController::AKamraPlayerController()
 {
@@ -67,6 +71,37 @@ void AKamraPlayerController::SetupInputComponent()
 		}
 	}
 	
+}
+
+bool AKamraPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	// Ignore analogue noise from idle sticks; only real presses switch the glyphs
+	if (Params.Event == IE_Pressed)
+	{
+		if (AKamraHUD* KamraHUD = Cast<AKamraHUD>(GetHUD()))
+		{
+			KamraHUD->SetUsingGamepad(Params.IsGamepad());
+		}
+	}
+	return Super::InputKey(Params);
+}
+
+void AKamraPlayerController::KamraSave()
+{
+	if (UKamraCheckpointSubsystem* Checkpoints = UGameInstance::GetSubsystem<UKamraCheckpointSubsystem>(GetGameInstance()))
+	{
+		const bool bSaved = Checkpoints->SaveCheckpoint(GetPawn());
+		AKamraHUD::ShowMessageFor(this, bSaved ? NSLOCTEXT("Kamra", "Saved", "Checkpoint saved.") : NSLOCTEXT("Kamra", "SaveFailed", "Couldn't save."));
+	}
+}
+
+void AKamraPlayerController::KamraLoad()
+{
+	if (UKamraCheckpointSubsystem* Checkpoints = UGameInstance::GetSubsystem<UKamraCheckpointSubsystem>(GetGameInstance()))
+	{
+		const bool bLoaded = Checkpoints->LoadCheckpoint(GetPawn());
+		AKamraHUD::ShowMessageFor(this, bLoaded ? NSLOCTEXT("Kamra", "Loaded", "Checkpoint loaded.") : NSLOCTEXT("Kamra", "NoCheckpoint", "No checkpoint."));
+	}
 }
 
 bool AKamraPlayerController::ShouldUseTouchControls() const

@@ -8,6 +8,7 @@
 
 class UInputMappingContext;
 class UUserWidget;
+struct FInputKeyEventArgs;
 
 /**
  *  Simple first person Player Controller
@@ -54,4 +55,17 @@ protected:
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+	/** Tracks whether the last key came from a gamepad, so prompts show the right glyph */
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+public:
+
+	/** Console: save a checkpoint now (QA / debugging) */
+	UFUNCTION(Exec)
+	void KamraSave();
+
+	/** Console: load the last checkpoint (QA / debugging) */
+	UFUNCTION(Exec)
+	void KamraLoad();
 };
