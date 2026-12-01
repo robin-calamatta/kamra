@@ -270,11 +270,9 @@ void AKamraExpedition::BeginPlay()
 void AKamraExpedition::Build()
 {
 	UWorld* World = GetWorld();
-	static FKamraRuntimeKit Kit; // loaded once per process
-	if (Kit.Meshes.Num() == 0)
-	{
-		Kit.LoadAll();
-	}
+	// Loaded fresh per expedition: raw pointers must not outlive the level (assets can be collected between levels).
+	FKamraRuntimeKit Kit;
+	Kit.LoadAll();
 	FKamraRuntimeBuilder B;
 	B.World = World;
 	B.Kit = &Kit;

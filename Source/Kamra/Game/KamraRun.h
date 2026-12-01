@@ -103,6 +103,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Run")
 	FKamraExpeditionSpec Spec;
 
+	/** QA: keep playing the story automatically across level loads ("KamraAutoplay story"). */
+	UPROPERTY(BlueprintReadWrite, Category = "Run")
+	bool bQAStoryAutoplay = false;
+
+	UPROPERTY(BlueprintReadWrite, Category = "Run")
+	bool bQAQuitWhenDone = false;
+
 	/** Expeditions survived in this Endless Stay. */
 	UPROPERTY(BlueprintReadOnly, Category = "Run")
 	int32 Survived = 0;

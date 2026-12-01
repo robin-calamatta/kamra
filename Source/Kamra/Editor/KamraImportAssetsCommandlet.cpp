@@ -323,6 +323,12 @@ namespace KamraImport
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Roughness")), Def.Roughness);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Metallic")), Def.Metallic);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("EmissiveStrength")), Def.Emissive);
+			if (!Def.Texture)
+			{
+				// Clear any texture left from an earlier definition (e.g. the old patterned carpet).
+				Instance->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseTexture")),
+					LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture")));
+			}
 			if (Def.Texture)
 			{
 				const FString TexturePathName = FString::Printf(TEXT("%s/%s.%s"), TexturePath, Def.Texture, Def.Texture);

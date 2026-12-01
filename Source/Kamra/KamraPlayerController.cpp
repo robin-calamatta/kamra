@@ -15,6 +15,9 @@
 #include "UI/KamraHUD.h"
 #include "Debug/KamraPhotoTour.h"
 #include "Debug/KamraAutoplay.h"
+#include "Game/KamraRun.h"
+#include "KamraGameplayTags.h"
+#include "Save/KamraProfile.h"
 #include "EnhancedInputComponent.h"
 #include "UI/KamraMenuInputComponent.h"
 
@@ -129,6 +132,26 @@ void AKamraPlayerController::KamraPhotoTour(int32 QuitWhenDone)
 
 void AKamraPlayerController::KamraAutoplay(const FString& Mode, int32 QuitWhenDone)
 {
+	if (Mode == TEXT("story"))
+	{
+		UKamraRunSubsystem* Run = GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		if (Run && Profile)
+		{
+			// Start as if the first night (Room 312) had been survived: photograph secured, hub open.
+			Profile->ResetProfile(true);
+			FKamraInventoryItem Photo;
+			Photo.ItemTag = KamraTags::Item_Evidence_Photograph1974;
+			Photo.DisplayName = NSLOCTEXT("Kamra", "QAPhoto", "Photograph, 1974");
+			Photo.bIsEvidence = true;
+			Profile->GetProfile()->SecuredEvidence.Add(Photo);
+			Profile->RecordSliceComplete();
+			Run->bQAStoryAutoplay = true;
+			Run->bQAQuitWhenDone = QuitWhenDone != 0;
+			Run->StartStory();
+		}
+		return;
+	}
 	FActorSpawnParameters Params;
 	Params.bDeferConstruction = true;
 	if (AKamraAutoplay* Autoplay = GetWorld()->SpawnActor<AKamraAutoplay>(AKamraAutoplay::StaticClass(), FTransform::Identity, Params))

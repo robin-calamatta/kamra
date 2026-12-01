@@ -14,6 +14,7 @@
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
 #include "Game/KamraRun.h"
+#include "Debug/KamraAutoplay.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -27,6 +28,20 @@ AKamraGameMode::AKamraGameMode()
 void AKamraGameMode::StartPlay()
 {
 	Super::StartPlay();
+	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+	{
+		if (Run->bQAStoryAutoplay)
+		{
+			FActorSpawnParameters Params;
+			Params.bDeferConstruction = true;
+			if (AKamraAutoplay* Autoplay = GetWorld()->SpawnActor<AKamraAutoplay>(AKamraAutoplay::StaticClass(), FTransform::Identity, Params))
+			{
+				Autoplay->Mode = TEXT("story");
+				Autoplay->bQuitWhenDone = Run->bQAQuitWhenDone;
+				Autoplay->FinishSpawning(FTransform::Identity);
+			}
+		}
+	}
 	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
 	{
 		Profile->ApplySettings();
