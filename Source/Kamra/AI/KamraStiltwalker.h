@@ -109,6 +109,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
 	TSoftObjectPtr<USoundBase> AlarmSound;
 
+	/** Close-range breathing that tells you it is near (looping, spatialised). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
+	TSoftObjectPtr<USoundBase> BreathLoop;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
+	TSoftObjectPtr<USoundBase> ChargeSound;
+
 	UPROPERTY(BlueprintAssignable, Category = "Stiltwalker")
 	FKamraCreatureStateSignature OnStateChanged;
 
@@ -188,6 +195,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Body")
 	TObjectPtr<USceneComponent> BodyRoot;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Audio")
+	TObjectPtr<class UAudioComponent> BreathAudio;
 
 	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Body")
 	TObjectPtr<UStaticMeshComponent> Torso;

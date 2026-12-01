@@ -66,6 +66,8 @@ AKamraCharacter::AKamraCharacter()
 	{
 		const FString Path = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/SFX_Footstep_Carpet_%02d.SFX_Footstep_Carpet_%02d"), Index, Index);
 		FootstepComponent->FootstepSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(Path)));
+		const FString WoodPath = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/SFX_Footstep_Wood_%02d.SFX_Footstep_Wood_%02d"), Index, Index);
+		FootstepComponent->HardFloorSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(WoodPath)));
 	}
 
 	// Torch: off at the start; the dark is the point.

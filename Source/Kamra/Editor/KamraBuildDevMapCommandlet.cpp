@@ -41,6 +41,7 @@
 #include "Gameplay/KamraHorrorDirector.h"
 #include "Gameplay/KamraNurseryPuzzle.h"
 #include "Gameplay/KamraSnowfall.h"
+#include "Gameplay/KamraClock.h"
 #include "Title/KamraTitle.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
@@ -159,6 +160,8 @@ namespace KamraDevMap
 		UStaticMesh* BankersLamp = nullptr;     // optional
 		UStaticMesh* GuestRegister = nullptr;   // optional
 		UStaticMesh* WallClock = nullptr;       // optional
+		UStaticMesh* ClockHour = nullptr;       // optional
+		UStaticMesh* ClockMinute = nullptr;     // optional
 		UStaticMesh* SnowDrift = nullptr;       // optional
 		UStaticMesh* Cylinder = nullptr;
 
@@ -181,6 +184,13 @@ namespace KamraDevMap
 		USoundBase* KnockHollow = nullptr;  // optional
 		USoundBase* KnockSolid = nullptr;   // optional
 		USoundBase* ClockTick = nullptr;    // optional
+		USoundBase* DoorUnlock = nullptr;   // optional
+		USoundBase* KeyPickup = nullptr;    // optional
+		USoundBase* PhotoPickup = nullptr;  // optional
+		USoundBase* SecondExitAppear = nullptr; // optional
+		USoundBase* MusicBoxTune = nullptr; // optional
+		USoundBase* Heartbeat = nullptr;    // optional
+		USoundBase* HideBreath = nullptr;   // optional
 
 		UMaterialInterface* Wallpaper = nullptr;
 		UMaterialInterface* Carpet = nullptr;
@@ -287,7 +297,9 @@ namespace KamraDevMap
 			BankersLamp = LoadOptional<UStaticMesh>(Lighting, TEXT("SM_BankersLamp"));
 			GuestRegister = LoadOptional<UStaticMesh>(Props, TEXT("SM_GuestRegister"));
 			WallClock = LoadOptional<UStaticMesh>(Props, TEXT("SM_WallClock"));
-			SnowDrift = LoadOptional<UStaticMesh>(Props, TEXT("SM_SnowDrift_A"));
+			ClockHour = LoadOptional<UStaticMesh>(Props, TEXT("SM_WallClock_HandHour"));
+			ClockMinute = LoadOptional<UStaticMesh>(Props, TEXT("SM_WallClock_HandMinute"));
+			SnowDrift = LoadOptional<UStaticMesh>(TEXT("/Game/Kamra/Meshes/Exterior"), TEXT("SM_SnowDrift_A"));
 
 			Blizzard = Load<USoundBase>(Sfx, TEXT("SFX_Blizzard_Exterior_Loop"));
 			Dread = Load<USoundBase>(Sfx, TEXT("SFX_Dread_Bed_Loop"));
@@ -303,6 +315,13 @@ namespace KamraDevMap
 			KnockHollow = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Wall_Knock_Hollow"));
 			KnockSolid = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Wall_Knock_Solid"));
 			ClockTick = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Clock_Tick_Loop"));
+			DoorUnlock = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Door_Unlock"));
+			KeyPickup = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Key_Pickup"));
+			PhotoPickup = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Photo_Pickup"));
+			SecondExitAppear = LoadOptional<USoundBase>(Sfx, TEXT("SFX_SecondExit_Appear"));
+			MusicBoxTune = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Nursery_MusicBox"));
+			Heartbeat = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Heartbeat_Loop"));
+			HideBreath = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Player_Breath_Hide_Loop"));
 
 			Snow = LoadOptional<UMaterialInterface>(Surfaces, TEXT("MI_Snow"));
 			if (!Snow)
@@ -539,6 +558,7 @@ namespace KamraDevMap
 			Door->OpenSound = Kit.DoorOpen;
 			Door->CloseSound = Kit.DoorClose;
 			Door->LockedSound = Kit.DoorLocked;
+			Door->UnlockSound = Kit.DoorUnlock;
 			Door->SetActorLabel(Label);
 			Door->SetFolderPath(TEXT("Gameplay"));
 			return Door;
@@ -630,6 +650,27 @@ namespace KamraDevMap
 		Comp->SetRelativeLocation(-FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z));
 	}
 
+	/** A working wall clock (face + hands) placed like a wall prop. */
+	AKamraClock* MakeClock(FBuilder& B, const TCHAR* Label, const FVector& WallPoint, float FacingYaw, bool bSometimesBackwards)
+	{
+		const FKit& K = B.Kit;
+		if (!K.WallClock)
+		{
+			return nullptr;
+		}
+		AStaticMeshActor* Placed = B.Prop(Label, K.WallClock, WallPoint, FacingYaw);
+		const FTransform T = Placed->GetActorTransform();
+		Placed->Destroy();
+		AKamraClock* Clock = B.World->SpawnActor<AKamraClock>(T.GetLocation(), T.Rotator());
+		Clock->Face->SetStaticMesh(K.WallClock);
+		Clock->HourHand->SetStaticMesh(K.ClockHour);
+		Clock->MinuteHand->SetStaticMesh(K.ClockMinute);
+		Clock->bSometimesBackwards = bSometimesBackwards;
+		Clock->SetActorLabel(Label);
+		Clock->SetFolderPath(TEXT("Props"));
+		return Clock;
+	}
+
 	void BuildLayout(FBuilder& B)
 	{
 		const FPalette& P = B.Palette;
@@ -640,7 +681,10 @@ namespace KamraDevMap
 		// ================================================================ Exterior arrival
 		// A porch in the blizzard in front of the hotel's south facade.
 		B.Box(TEXT("Exterior_Ground"), FVector(0, -950, -10), FVector(1600, 900, 20), K.Snow);
-		B.Box(TEXT("Exterior_Facade"), FVector(0, -521, 350), FVector(1600, 2, 700), K.WoodDark);
+		// Facade cladding around the entrance opening (X -100..100, 2.52 m high).
+		B.Box(TEXT("Exterior_Facade"), FVector(-450, -521, 350), FVector(700, 2, 700), K.WoodDark);
+		B.Box(TEXT("Exterior_Facade"), FVector(450, -521, 350), FVector(700, 2, 700), K.WoodDark);
+		B.Box(TEXT("Exterior_Facade"), FVector(0, -521, 476), FVector(200, 2, 448), K.WoodDark);
 		B.Box(TEXT("Exterior_FacadeUpper"), FVector(0, -505, 550), FVector(1600, 30, 300), K.WoodDark);
 		// Upper-floor windows: most dark, one lit.
 		for (int32 Index = 0; Index < 6; ++Index)
@@ -707,7 +751,7 @@ namespace KamraDevMap
 				Leaf->CloseSound = K.DoorClose;
 				Leaf->LockedSound = K.DoorLocked;
 				Leaf->bStartOpen = true;
-				Leaf->OpenAngle = 80.0f;
+				Leaf->OpenAngle = bLeft ? 80.0f : -80.0f; // both leaves swing into the lobby
 				Leaf->SetActorLabel(bLeft ? TEXT("Entrance_DoorL") : TEXT("Entrance_DoorR"));
 				Leaf->SetFolderPath(TEXT("Gameplay"));
 				Entrance.Add(Leaf);
@@ -811,7 +855,7 @@ namespace KamraDevMap
 
 		// Room 312, the Nursery: cot and toy shelf (the three toys are missing from its top)
 		B.Prop(TEXT("Room312_Crib"), K.Crib, FVector(-400, 2390, 0), -90.0f);
-		AStaticMeshActor* Shelf = B.Prop(TEXT("Room312_ToyShelf"), K.ToyShelf, FVector(-540, 2120, 0), 0.0f);
+		AStaticMeshActor* Shelf = B.Prop(TEXT("Room312_ToyShelf"), K.ToyShelf, FVector(-540, 2063, 0), 0.0f); // clear of the second exit
 		const float ShelfTop = Shelf ? Shelf->GetComponentsBoundingBox().Max.Z : 111.0f;
 
 		// ================================================================ Doors
@@ -844,6 +888,11 @@ namespace KamraDevMap
 		{
 			B.Prop(TEXT("Impossible_Lamp"), K.BankersLamp, FVector(-1085, 2300, B.SurfaceZ(-1085, 2300, 200, 110)), 0.0f, true);
 		}
+		if (AKamraClock* Clock = MakeClock(B, TEXT("Impossible_Clock"), FVector(-900, 2440, 210), -90.0f, false))
+		{
+			Clock->StartHour = 3.0f;     // stopped at three
+			Clock->TimeScale = 0.0f;
+		}
 		B.Light(TEXT("Light_Impossible_Lamp"), FVector(-1060, 2260, 170), 12.0f, Tungsten, 520.0f);
 
 		AKamraPickup* Photo = B.Pickup(TEXT("Pickup_Photograph1974"), K.PictureFrame, FVector(-1075, 2200, B.SurfaceZ(-1075, 2200, 200, 110)), B.FaceUp(), KamraTags::Item_Evidence_Photograph1974,
@@ -855,9 +904,9 @@ namespace KamraDevMap
 		Nursery->SetFolderPath(TEXT("Director"));
 		struct FToyDef { const TCHAR* Name; FGameplayTag Tag; UStaticMesh* Mesh; float Y; };
 		const FToyDef Toys[] = {
-			{ TEXT("spinning top"), KamraTags::Item_Toy_SpinningTop, K.SpinningTop, 2085.0f },
-			{ TEXT("toy block"), KamraTags::Item_Toy_Block, K.ToyBlock, 2120.0f },
-			{ TEXT("music box"), KamraTags::Item_Toy_MusicBox, K.MusicBox, 2152.0f },
+			{ TEXT("spinning top"), KamraTags::Item_Toy_SpinningTop, K.SpinningTop, 2030.0f },
+			{ TEXT("toy block"), KamraTags::Item_Toy_Block, K.ToyBlock, 2063.0f },
+			{ TEXT("music box"), KamraTags::Item_Toy_MusicBox, K.MusicBox, 2096.0f },
 		};
 		for (const FToyDef& Toy : Toys)
 		{
@@ -891,8 +940,8 @@ namespace KamraDevMap
 		Nursery->SecretDoor = SecretDoor;
 		Nursery->HideOnReveal = { WallPatch };
 		Nursery->ShowOnReveal = { SecretFrame };
-		Nursery->ToysReturnedSound = K.Knocks.Num() > 1 ? K.Knocks[1] : nullptr;
-		Nursery->RevealSound = K.DoorOpen;
+		Nursery->ToysReturnedSound = K.MusicBoxTune ? K.MusicBoxTune : (K.Knocks.Num() > 1 ? K.Knocks[1] : nullptr);
+		Nursery->RevealSound = K.SecondExitAppear ? K.SecondExitAppear : K.DoorOpen;
 		AAmbientSound* Scratch = B.Ambient(TEXT("Amb_Room312_WallScratch"), K.WallScratch, FVector(-545, 2320, 100), 80.0f, 700.0f, 0.9f, true);
 		Nursery->ScratchSound = Scratch;
 
@@ -1010,6 +1059,16 @@ namespace KamraDevMap
 		Director->KnockSounds = K.Knocks;
 		Director->DreadBed = K.Dread;
 		Director->ScareSting = K.Scare;
+		Director->Heartbeat = K.Heartbeat;
+		Director->HideBreath = K.HideBreath;
+		if (K.KeyPickup)
+		{
+			Key->PickupSound = K.KeyPickup;
+		}
+		if (K.PhotoPickup)
+		{
+			Photo->PickupSound = K.PhotoPickup;
+		}
 		Director->Triggers = {
 			MakeTrigger(B, TEXT("EnteredLobby"), FVector(0, -330, 100), FVector(300, 60, 150), true),
 			MakeTrigger(B, TEXT("EnteredCorridor"), FVector(0, 720, 100), FVector(140, 60, 150), true),
@@ -1085,10 +1144,7 @@ namespace KamraDevMap
 		{
 			B.Prop(TEXT("Title_BankersLamp"), K.BankersLamp, FVector(160, -150, DeskTop), 200.0f, true);
 		}
-		if (K.WallClock)
-		{
-			B.Prop(TEXT("Title_Clock"), K.WallClock, FVector(330, 230, 300), 180.0f);
-		}
+		MakeClock(B, TEXT("Title_Clock"), FVector(330, 230, 300), 180.0f, /*bSometimesBackwards*/ true);
 		// The 312 key, hanging on its hook (shown only on some visits).
 		if (Rack)
 		{

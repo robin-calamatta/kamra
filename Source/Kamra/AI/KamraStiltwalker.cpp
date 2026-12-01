@@ -5,6 +5,7 @@
 #include "AIController.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -75,6 +76,20 @@ AKamraStiltwalker::AKamraStiltwalker()
 	}
 	ClickSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Creature_Clicks.SFX_Creature_Clicks")));
 	AlarmSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Creature_Screech.SFX_Creature_Screech")));
+	BreathLoop = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Creature_Breath_Loop.SFX_Creature_Breath_Loop")));
+	ChargeSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Creature_Charge.SFX_Creature_Charge")));
+
+	BreathAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("Breath"));
+	BreathAudio->SetupAttachment(GetCapsuleComponent());
+	BreathAudio->SetRelativeLocation(FVector(30.0f, 0.0f, 120.0f));
+	BreathAudio->bAutoActivate = false;
+	BreathAudio->bOverrideAttenuation = true;
+	BreathAudio->AttenuationOverrides.bAttenuate = true;
+	BreathAudio->AttenuationOverrides.bSpatialize = true;
+	BreathAudio->AttenuationOverrides.AttenuationShape = EAttenuationShape::Sphere;
+	BreathAudio->AttenuationOverrides.AttenuationShapeExtents = FVector(120.0f, 0.0f, 0.0f);
+	BreathAudio->AttenuationOverrides.FalloffDistance = 650.0f;
+	BreathAudio->SetVolumeMultiplier(0.8f);
 
 	OpenZones.Add(0);
 }
@@ -320,6 +335,14 @@ void AKamraStiltwalker::Activate(const FVector& Location)
 	Awareness = 0.0f;
 	SetState(EKamraCreatureState::Patrol);
 	PickPatrolGoal();
+	if (!BreathLoop.IsNull() && FPackageName::DoesPackageExist(BreathLoop.ToSoftObjectPath().GetLongPackageName()))
+	{
+		if (USoundBase* Breath = BreathLoop.LoadSynchronous())
+		{
+			BreathAudio->SetSound(Breath);
+			BreathAudio->Play();
+		}
+	}
 }
 
 void AKamraStiltwalker::Deactivate()
@@ -328,6 +351,7 @@ void AKamraStiltwalker::Deactivate()
 	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
 	PathPoints.Reset();
+	BreathAudio->Stop();
 }
 
 void AKamraStiltwalker::SetState(EKamraCreatureState NewState)
@@ -443,6 +467,7 @@ void AKamraStiltwalker::Hunt()
 	}
 	Awareness = 1.0f;
 	TimeSinceSeen = 0.0f;
+	PlaySoftSound(ChargeSound, GetActorLocation() + FVector(0, 0, 120.0f), 1.0f);
 	SetState(EKamraCreatureState::Chase);
 	PathTo(LastKnownTargetLocation);
 }

@@ -11,6 +11,7 @@
 #include "Engine/GameInstance.h"
 #include "GameFramework/Character.h"
 #include "Gameplay/KamraEventActors.h"
+#include "Gameplay/KamraClock.h"
 #include "Gameplay/KamraHidingSpot.h"
 #include "Gameplay/KamraNoiseSubsystem.h"
 #include "Gameplay/KamraNurseryPuzzle.h"
@@ -384,6 +385,19 @@ bool FKamraTriggerOnce::RunTest(const FString& Parameters)
 	Repeat->Fire(nullptr);
 	Repeat->Fire(nullptr);
 	TestEqual(TEXT("1 + 2 events"), Listener->NamedEvents, 3);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraClockHands, "Kamra.Props.ClockHandAngles", SliceFlags)
+bool FKamraClockHands::RunTest(const FString& Parameters)
+{
+	float Hour = 0.0f, Minute = 0.0f;
+	AKamraClock::HandAngles(3.0f, Hour, Minute);
+	TestEqual(TEXT("3:00 hour hand"), Hour, 90.0f);
+	TestEqual(TEXT("3:00 minute hand"), Minute, 0.0f);
+	AKamraClock::HandAngles(23.5f, Hour, Minute);
+	TestEqual(TEXT("11:30 hour hand"), Hour, 345.0f);
+	TestEqual(TEXT("11:30 minute hand"), Minute, 180.0f);
 	return true;
 }
 

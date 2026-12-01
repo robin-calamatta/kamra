@@ -107,5 +107,16 @@ If a licence is unclear, move the asset to `SourceAssets/_Quarantine/` and ask R
 | SM_Stilt_Claw | KAMRA project (procedural Blender modelling) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/MODELS_MANIFEST.md`, PR #5 | Materials rebuilt as `MI_*` on `M_Kamra_Surface` |
 | T_Carpet_Geometric_1K | KAMRA project (procedural) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/MODELS_MANIFEST.md`, PR #5 | None |
 | T_Wallpaper_Pattern_1K | KAMRA project (procedural) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/MODELS_MANIFEST.md`, PR #5 | None |
+| SFX_Door_Unlock | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Key_Pickup | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Creature_Breath_Loop | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Creature_Crawl_Loop | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Creature_Charge | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Heartbeat_Loop | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Player_Breath_Hide_Loop | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_SecondExit_Appear | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Photo_Pickup | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Nursery_MusicBox | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
+| SFX_Light_Flicker | KAMRA project (procedural synthesis) | n/a (made in-repo) | Original work, owned by the project | Yes | No | None | 2026-12-01 | `Docs/assets/AUDIO_MANIFEST.md`, PR #4 | None since generation |
 
 No third-party assets have been added yet. Every row above is original work generated in this repository.

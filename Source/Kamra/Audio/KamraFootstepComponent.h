@@ -24,6 +24,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps")
 	TArray<TSoftObjectPtr<USoundBase>> FootstepSounds;
 
+	/** Used instead on hard floors (material name contains one of HardFloorKeywords). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps")
+	TArray<TSoftObjectPtr<USoundBase>> HardFloorSounds;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps")
+	TArray<FString> HardFloorKeywords = { TEXT("Marble"), TEXT("Wood"), TEXT("Paint") };
+
+	/** True if the surface under the owner is a hard floor. */
+	bool IsOnHardFloor() const;
+
 	/** Ground distance (cm) between two footsteps. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps", meta = (ClampMin = "10.0"))
 	float StrideLength = 160.0f;
@@ -71,6 +81,9 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USoundBase>> LoadedSounds;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> LoadedHardSounds;
 
 	float DistanceSinceStep = 0.0f;
 	int32 LastIndex = INDEX_NONE;

@@ -79,6 +79,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
 	TObjectPtr<USoundBase> ScareSting;
 
+	/** 2D heartbeat that rises with tension (above half). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TObjectPtr<USoundBase> Heartbeat;
+
+	/** 2D held breath while the player hides. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TObjectPtr<USoundBase> HideBreath;
+
 	// ---- Pacing
 	/** Seconds after Room 312 opens before the Stiltwalker appears. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Pacing")
@@ -127,6 +135,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> DreadAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HeartAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> HideBreathAudio;
 
 	float Intensity = 0.0f;
 	float NextQuietKnock = 0.0f;

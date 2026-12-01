@@ -20,6 +20,15 @@
 - **Pause menu and accessibility (Guest Services):** brightness, look sensitivity, invert look, reduce motion, sound captions, volume.
 - **Visual QA:** `KamraPhotoTour` now covers the exterior, the nursery shelf, the impossible room and the creature. It also works on the title.
 - **Importer:** clears the generated meshes before import, because reimporting over an existing mesh keeps its old scale. Adds material slots for the art follow-up.
+- **Polish pass:**
+  - Arrival card ("HOTEL KAMRA"), with a quieter line after a death.
+  - Snowflakes now render: the material is flagged for instanced static meshes.
+  - Both entrance leaves swing inward.
+  - Wooden footsteps on marble and wood floors.
+  - Working wall clocks: the title clock sometimes skips back; the impossible room's clock is stopped at three.
+  - New sounds: door unlock, key and photo pickups, second-exit reveal, music-box tune, creature breathing and charge, heartbeat, held breath while hiding.
+- **Bugs found by the new route sweeps:** the facade cladding blocked the entrance, and the nursery shelf blocked the second exit. Both are fixed, and the autoplay now sweeps every route.
+- **Config:** the game boots into `L_Title` and the editor opens `L_Hotel`. Packaging cooks both levels and `/Game/Kamra`.
 - **QA autoplay** (`KamraAutoplay full|death`) plays the real `L_Hotel` from arrival to escape, or to a death, and logs PASS/FAIL per step. Both runs pass.
 - **Tests:** 15 new tests for noise, waypoints, hiding, the creature, the nursery, save split and discoveries, menus, title variations, the bottle and triggers.
 

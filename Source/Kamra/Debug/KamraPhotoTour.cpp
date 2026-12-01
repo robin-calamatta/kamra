@@ -39,7 +39,7 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Room310"),             FVector(-200, 880, 175),  FVector(-520, 1100, 50) },
 		{ TEXT("Room311"),             FVector(200, 1460, 175),  FVector(540, 1620, 90) },
 		{ TEXT("Room312_Nursery"),     FVector(-190, 2050, 175), FVector(-480, 2300, 50) },
-		{ TEXT("Room312_Shelf"),       FVector(-330, 2120, 150), FVector(-530, 2120, 100) },
+		{ TEXT("Room312_Shelf"),       FVector(-330, 2063, 150), FVector(-530, 2063, 100) },
 		{ TEXT("Impossible_Room"),     FVector(-620, 2200, 165), FVector(-1100, 2200, 100) },
 	};
 }

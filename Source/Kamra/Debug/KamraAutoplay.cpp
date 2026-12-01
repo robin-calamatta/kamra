@@ -142,9 +142,22 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 	{
 	case 0: OutName = TEXT("Setup: player, director, puzzle");
 		return Player && Inventory && Director && Nursery && GameMode && Director->Triggers.Num() >= 4;
-	case 1: OutName = TEXT("Arrive: walk into the lobby");
-		Teleport(FVector(0, -300, 0));
-		return FindTrigger(World, TEXT("EnteredLobby")) && FindTrigger(World, TEXT("EnteredLobby"))->HasFired();
+	case 1: OutName = TEXT("Arrive: the way in is open");
+		{
+			// Walkable path from the porch into the lobby: a capsule-sized sweep must not hit anything.
+			FHitResult Hit;
+			FCollisionQueryParams Params(TEXT("AutoplayEntrance"), false, Player);
+			const bool bBlocked = World->SweepSingleByChannel(Hit, FVector(0, -1100, 100), FVector(0, -250, 100), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(34.0f, 80.0f), Params);
+			if (bBlocked)
+			{
+				UE_LOG(LogKamra, Warning, TEXT("Entrance blocked by %s at %s"), *GetNameSafe(Hit.GetActor()), *Hit.ImpactPoint.ToString());
+			}
+			if (!bBlocked)
+			{
+				Teleport(FVector(0, -300, 0));
+			}
+			return !bBlocked && FindTrigger(World, TEXT("EnteredLobby")) && FindTrigger(World, TEXT("EnteredLobby"))->HasFired();
+		}
 	case 2: OutName = TEXT("Entrance doors shut and locked");
 		return Director->EntranceDoors.Num() == 2 && Director->EntranceDoors[0]->IsLocked() && !Director->EntranceDoors[0]->IsOpen();
 	case 3: OutName = TEXT("Ring the bell");
@@ -165,7 +178,7 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 		}
 		return Inventory->HasItemWithTag(KamraTags::Item_Toy_SpinningTop) && Inventory->HasItemWithTag(KamraTags::Item_Toy_Block) && Inventory->HasItemWithTag(KamraTags::Item_Toy_MusicBox);
 	case 7: OutName = TEXT("Return the toys to the shelf");
-		Teleport(FVector(-330, 2120, 0));
+		Teleport(FVector(-330, 2063, 0));
 		for (AKamraToySocket* Socket : Nursery->Sockets) { Use(Socket); }
 		return Nursery->GetStage() == EKamraNurseryStage::ListenToWalls;
 	case 8: OutName = TEXT("Knock: a solid wall first");
@@ -177,21 +190,52 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 	case 10: OutName = TEXT("Through the second exit");
 		Use(Nursery->SecretDoor);
 		return Nursery->SecretDoor->IsOpen();
-	case 11: OutName = TEXT("Take the 1974 photograph");
+	case 11: OutName = TEXT("Every route is walkable (capsule sweeps)");
+		{
+			for (TActorIterator<AKamraDoor> It(World); It; ++It)
+			{
+				if (!It->IsLocked() && !It->IsHidden())
+				{
+					It->SetOpen(true, Player, /*bInstant*/ true);
+				}
+			}
+			struct FRoute { const TCHAR* Name; FVector From; FVector To; };
+			const FRoute Routes[] = {
+				{ TEXT("lobby to corridor"), FVector(0, -250, 100), FVector(0, 650, 100) },
+				{ TEXT("corridor"), FVector(0, 650, 100), FVector(0, 2400, 100) },
+				{ TEXT("into 310"), FVector(0, 1000, 100), FVector(-260, 1000, 100) },
+				{ TEXT("into 311"), FVector(0, 1600, 100), FVector(260, 1600, 100) },
+				{ TEXT("into 312"), FVector(0, 2200, 100), FVector(-300, 2200, 100) },
+				{ TEXT("through the second exit"), FVector(-300, 2200, 100), FVector(-800, 2200, 100) },
+			};
+			bool bAllClear = true;
+			for (const FRoute& Route : Routes)
+			{
+				FHitResult Hit;
+				FCollisionQueryParams Params(TEXT("AutoplayRoute"), false, Player);
+				if (World->SweepSingleByChannel(Hit, Route.From, Route.To, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(30.0f, 70.0f), Params))
+				{
+					bAllClear = false;
+					UE_LOG(LogKamra, Warning, TEXT("Route '%s' blocked by %s at %s"), Route.Name, *GetNameSafe(Hit.GetActor()), *Hit.ImpactPoint.ToString());
+				}
+			}
+			return bAllClear;
+		}
+	case 12: OutName = TEXT("Take the 1974 photograph");
 		Teleport(FVector(-800, 2200, 0));
 		Use(Director->PhotoPickup);
 		return Inventory->HasItemWithTag(KamraTags::Item_Evidence_Photograph1974) && Director->IsFinale();
-	case 12: OutName = TEXT("Front doors unlatched");
+	case 13: OutName = TEXT("Front doors unlatched");
 		return !Director->EntranceDoors[0]->IsLocked();
-	case 13: OutName = TEXT("Wait for the hunt (3 s)"); return true;
-	case 14: OutName = TEXT("Wait"); return true;
-	case 15: OutName = TEXT("Creature hunting");
+	case 14: OutName = TEXT("Wait for the hunt (3 s)"); return true;
+	case 15: OutName = TEXT("Wait"); return true;
+	case 16: OutName = TEXT("Creature hunting");
 		return Director->Creature && (Director->Creature->GetState() == EKamraCreatureState::Chase || Director->Creature->GetState() == EKamraCreatureState::Attack || Director->Creature->GetState() == EKamraCreatureState::Search || Director->Creature->GetState() == EKamraCreatureState::Investigate);
-	case 16: OutName = TEXT("Escape through the front doors");
+	case 17: OutName = TEXT("Escape through the front doors");
 		Director->Creature->Deactivate(); // the autoplay does not run from it
 		Teleport(FVector(0, -640, 0));
 		return true;
-	case 17: OutName = TEXT("Slice complete, evidence secured");
+	case 18: OutName = TEXT("Slice complete, evidence secured");
 		{
 			UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
 			const bool bSecured = Profile && Profile->GetProfile()->SecuredEvidence.ContainsByPredicate([](const FKamraInventoryItem& Item) { return Item.ItemTag == KamraTags::Item_Evidence_Photograph1974; });

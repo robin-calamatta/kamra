@@ -296,6 +296,8 @@ namespace KamraImport
 		Connect(Emissive, TEXT(""), Glow, TEXT("B"));
 		UMaterialEditingLibrary::ConnectMaterialProperty(Glow, TEXT(""), MP_EmissiveColor);
 
+		// The snowfall draws its flakes with an instanced static mesh.
+		Material->SetMaterialUsage(MATUSAGE_InstancedStaticMeshes);
 		UMaterialEditingLibrary::RecompileMaterial(Material);
 		SaveAsset(Material);
 		return Material;

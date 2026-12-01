@@ -5,6 +5,7 @@
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Gameplay/KamraEventActors.h"
+#include "Gameplay/KamraHidingSpot.h"
 #include "Interaction/KamraDoor.h"
 #include "Interaction/KamraPickup.h"
 #include "Inventory/KamraInventoryComponent.h"
@@ -79,6 +80,24 @@ void AKamraHorrorDirector::BeginPlay()
 			DreadAudio->Play();
 		}
 	}
+	if (Heartbeat)
+	{
+		HeartAudio = UGameplayStatics::CreateSound2D(this, Heartbeat, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		if (HeartAudio)
+		{
+			HeartAudio->SetVolumeMultiplier(0.001f);
+			HeartAudio->Play();
+		}
+	}
+	if (HideBreath)
+	{
+		HideBreathAudio = UGameplayStatics::CreateSound2D(this, HideBreath, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		if (HideBreathAudio)
+		{
+			HideBreathAudio->SetVolumeMultiplier(0.001f);
+			HideBreathAudio->Play();
+		}
+	}
 	NextQuietKnock = Random.FRandRange(QuietKnockInterval.X * 0.5f, QuietKnockInterval.Y * 0.5f);
 }
 
@@ -92,6 +111,29 @@ void AKamraHorrorDirector::StartExpedition()
 		return;
 	}
 	Profile->BeginExpedition(Pawn ? Pawn->FindComponentByClass<UKamraInventoryComponent>() : nullptr);
+
+	// Fade in from black over a short card: the first arrival, or a quieter line after a death.
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			const int32 Deaths = Profile->GetProfile()->Deaths;
+			HUD->FadeTo(1.0f, 0.0f);
+			HUD->FadeTo(0.0f, 5.0f);
+			HUD->ShowCard(LOCTEXT("ArriveTitle", "HOTEL KAMRA"),
+				Deaths == 0 ? LOCTEXT("ArriveSub", "The pass road closed an hour ago. The lights are still on.")
+				            : LOCTEXT("ReturnSub", "The front desk has kept your room."));
+			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+			FTimerHandle CardTimer;
+			GetWorldTimerManager().SetTimer(CardTimer, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]()
+			{
+				if (WeakHUD.IsValid())
+				{
+					WeakHUD->ShowCard(FText::GetEmpty(), FText::GetEmpty());
+				}
+			}), 6.0f, false);
+		}
+	}
 
 	// Permanent discoveries carry over between expeditions.
 	if (Profile->HasDiscovery(KamraDiscovery::Room312Unlocked) && Room312Door)
@@ -361,6 +403,15 @@ void AKamraHorrorDirector::Tick(float DeltaSeconds)
 	if (DreadAudio)
 	{
 		DreadAudio->SetVolumeMultiplier(FMath::Max(0.001f, Intensity * 0.9f));
+	}
+	if (HeartAudio)
+	{
+		HeartAudio->SetVolumeMultiplier(FMath::Max(0.001f, (Intensity - 0.45f) * 1.6f));
+	}
+	if (HideBreathAudio)
+	{
+		const bool bHiding = Pawn && AKamraHidingSpot::FindSpotOf(Pawn) != nullptr;
+		HideBreathAudio->SetVolumeMultiplier(bHiding ? 0.5f + Intensity * 0.5f : 0.001f);
 	}
 
 	// Long quiet stretches, broken now and then by something far away.
