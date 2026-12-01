@@ -28,8 +28,8 @@ The title follows `Docs/TITLE_SCREEN.md` with these changes:
 
 Fonts are the engine's own; no third-party fonts were added.
 
-## 2026-12-01 — Default maps left unchanged (needs Robin)
-The game should boot into `L_Title`, with the editor opening `L_Hotel`. That means changing `GameDefaultMap` and `EditorStartupMap` in `Config/DefaultEngine.ini`, a project-wide setting that is Robin's call. The permission check blocked the change. The slice runs by opening the maps directly, see README.
+## 2026-12-01 — Default maps: title for the game, hotel for the editor
+Robin asked for it ("do this all for me"), so `Config/DefaultEngine.ini` now has `GameDefaultMap=/Game/Kamra/Maps/L_Title` and `EditorStartupMap=/Game/Kamra/Maps/L_Hotel`.
 
 ## 2026-12-01 — Lighting: keep it dark
 Robin: don't make the game too bright; darkness is a fear tool. Default to low exposure (negative exposure bias), little sky fill and modest light values. Use pools of light and leave areas properly dark, so light guides and rewards the player. Check lighting changes with `KamraPhotoTour` screenshots.
