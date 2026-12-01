@@ -163,11 +163,15 @@ def build_vignettes():
 
 
 # ---------------------------------------------------------------- export
-def export_fbx():
+def export_fbx(only=None):
+    """only: optional set of asset names to (re)export; every asset still gets its 'file' path for the manifest."""
     vl = bpy.context.view_layer
     vl.update()
     out = []
     for a in _g['ASSETS']:
+        a['file'] = os.path.relpath(os.path.join(MODELS, a['category'], a['name'] + '.fbx'), REPO).replace('\\', '/')
+        if only is not None and a['name'] not in only:
+            continue
         objs = [a['obj']] + a['ucx']
         saved = [o.matrix_world.copy() for o in objs]
         for o in sc.objects:
@@ -230,7 +234,8 @@ def render(name, cam, show, res=(1280, 720), samples=48):
 
 
 def sheet_camera(cats, d=(0.35, -1.0, 0.55), lens=40):
-    objs = [a['obj'] for a in _g['ASSETS'] if a['category'] in cats]
+    objs = [a['obj'] for a in _g['ASSETS'] if a.get('grid', a['category']) in cats]
+    objs += [a['obj'] for a in _g['ASSETS'] if a['name'] in _g['ATTACH'] and _g['ATTACH'][a['name']][0] in {o.name for o in objs}]
     pts = []
     for o in objs:
         pts += [o.matrix_world @ Vector(c) for c in o.bound_box]
@@ -277,15 +282,23 @@ def ensure_rig():
     return rig
 
 
-def render_previews(cams):
+SHEETS = [('preview_greybox_kit', ['Greybox'], None), ('preview_furniture', ['Furniture'], None),
+          ('preview_props', ['Props'], None), ('preview_lighting', ['Lighting'], None),
+          ('preview_extras_props', ['ExtrasSmall'], (0.3, -1.0, 0.45)), ('preview_extras_kit', ['Extras'], (0.45, -1.0, 0.5)),
+          ('preview_stiltwalker', ['Creature'], (0.25, -1.0, 0.3))]
+
+
+def render_previews(cams, only=None, vignettes=True):
     set_engine()
     ensure_rig()
-    sheets = [('preview_greybox_kit', ['Greybox']), ('preview_furniture', ['Furniture']),
-              ('preview_props', ['Props']), ('preview_lighting', ['Lighting'])]
     world((0.05, 0.055, 0.065), 1.0)
-    for name, cats in sheets:
-        cam = sheet_camera(cats)
+    for name, cats, d in SHEETS:
+        if only is not None and name not in only:
+            continue
+        cam = sheet_camera(cats, d) if d else sheet_camera(cats)
         render(name, cam, {'KAMRA_Assets', 'PreviewRig'})
+    if not vignettes:
+        return
     world((0.004, 0.005, 0.008), 1.0)
     for key, col in (('corridor', 'VIG_Corridor'), ('lobby', 'VIG_Lobby'), ('nursery', 'VIG_Nursery')):
         render('preview_vignette_' + key, cams[key], {col}, samples=64)
@@ -297,7 +310,8 @@ def write_manifest():
     for a in _g['ASSETS']:
         w, d, h = a['dims']
         ucx = len(a['ucx'])
-        col = ('%d UCX box%s' % (ucx, 'es' if ucx > 1 else '')) if ucx else 'none (decorative)'
+        kind = a.get('ucx_kind', 'box')
+        col = ('%d UCX %s%s' % (ucx, kind, ('es' if kind == 'box' else 's') if ucx > 1 else '')) if ucx else 'none (decorative)'
         if a['name'] == 'SM_Stair_1p5x5':
             col = '1 UCX ramp'
         use = a['use'] + ('. ' + a['notes'] if a['notes'] else '')
@@ -344,6 +358,16 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   fits the First Person template capsule (radius 0.34 m, height 1.92 m). The doors have louvred upper panels to peek through.
 - **Door leaves:** place a leaf at frame-local `(0.0225, -0.07, 0)`; hinge is the leaf's pivot. Entrance pair: second leaf at
   `(1.9775, -0.125, 0)` rotated 180° about Z.
+- **Room 312 second exit:** `SM_Nursery_SecretDoor` goes at `SM_Wall_4x3_TealPanel`-local `(1.6, -0.16, 0)`. Its room face is flush
+  with the wall and the 3 mm seam falls in the gap between moulded panels, so it is hard to spot until it opens (+Y, into the passage).
+- **Wall clock:** both hands share the clock's origin (dial centre); add them with zero offset and roll them about local Y.
+  At rest they point to 12. The preview shows 3:12.
+- **Stiltwalker:** `SM_Stiltwalker_Placeholder` is the static standing pose built from the `SM_Stilt_*` parts. Limb parts extend
+  along local -Z from their upper joint (legs and claw); the head extends along -Y from the neck. Combined pose: pelvis at
+  z = 1.80 m; hip sockets at pelvis + (±0.07, ±0.07, -0.02); each upper leg rises 0.45 m while splaying 0.45 m out to a knee
+  joint; each lower leg runs from the knee to a spike tip on the ground 0.95 m from the centre (diagonals); claws hang from the
+  shoulders (splayed 14° outward, pitched 8° back); head pitched 35° down. Original design: four stilt legs, two claw arms,
+  faceless head. Not based on any existing creature.
 
 ## Models
 
@@ -366,16 +390,19 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 
 ## Previews
 
-`Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`) and
+`Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
+`preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
 ## Not yet made (gaps)
 
-- Exterior shell: roof/eaves, timber/stone facade trims, canopy, snow drifts, pine trees and the distant mountain backdrop.
-- Lobby dressing beyond the hero props: sofa, coffee table, guest register book, signage, rugs, plants, lounge lamps.
+- Exterior shell: roof/eaves, timber/stone facade trims, pine trees and the distant mountain backdrop (canopy and snow drifts exist).
+- Lobby dressing beyond the hero props: sofa, coffee table, signage, rugs, plants, lounge lamps.
 - Guest-room extras: desk + chair, TV/radio, bathroom fixtures, curtains.
-- Room 312 specifics: the "second exit" door piece and in-wall sound emitters' grille (only placeholders exist).
+- Room 312 specifics: in-wall sound emitter grille.
+- Stiltwalker: the parts have no skeleton; the game animates the separate meshes. The claw is one rigid three-segment piece.
+  If its joints must bend individually, split it into per-segment meshes.
 - LODs (UE auto-LOD is fine for these counts), lightmap UVs (generate in UE), and baked normal/roughness maps.
 """
 

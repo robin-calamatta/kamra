@@ -50,6 +50,13 @@ MATS = {
     'M_Emissive_Bulb':       ('#FFD9A0', 0.40, 0.0, {'emit': 6.0}),
     'M_Photo_Placeholder':   ('#8C7A62', 0.40, 0.0, {}),
     'M_Enamel_Burgundy':     ('#6E1F2A', 0.30, 0.0, {}),
+    # batch 2 (vertical-slice extras)
+    'M_Glass_Green':         ('#2F5A3A', 0.10, 0.0, {'alpha': 0.8}),
+    'M_Leather_Oxblood':     ('#4A1218', 0.55, 0.0, {}),
+    'M_Paper_Cream':         ('#E8DFC8', 0.90, 0.0, {}),
+    'M_Snow':                ('#E9EEF2', 0.70, 0.0, {}),
+    'M_Creature_Skin':       ('#3A3430', 0.60, 0.0, {}),
+    'M_Creature_Bone':       ('#CFC4B0', 0.50, 0.0, {}),
 }
 
 def make_material(name):
@@ -327,9 +334,10 @@ class MB:
     def hull(self, pts, mat, M=None):
         M = M or Matrix()
         self.begin()
-        vs = [self.bm.verts.new(M @ Vector(p)) for p in pts]
+        uniq = list({tuple(round(c, 5) for c in (M @ Vector(p))): None for p in pts})
+        vs = [self.bm.verts.new(p) for p in uniq]
         r = bmesh.ops.convex_hull(self.bm, input=vs)
-        rm = [g for g in r.get('geom_interior', []) + r.get('geom_unused', []) if isinstance(g, bmesh.types.BMVert)]
+        rm = list({g for g in r.get('geom_interior', []) + r.get('geom_unused', []) if isinstance(g, bmesh.types.BMVert)})
         if rm:
             bmesh.ops.delete(self.bm, geom=rm, context='VERTS')
         return self.end(mat)
@@ -997,6 +1005,417 @@ def build_props():
 
 
 # ================================================================= scene assembly
+# ================================================================= VERTICAL-SLICE EXTRAS (batch 2)
+GLG, LEA, PAP, SNOW = 'M_Glass_Green', 'M_Leather_Oxblood', 'M_Paper_Cream', 'M_Snow'
+SKIN, BONE, TEAL = 'M_Creature_Skin', 'M_Creature_Bone', 'M_Paint_Teal'
+
+
+def ttube(b, p0, p1, r0, r1, mat, segs=8, M=None):
+    """Tapered tube/cone from p0 (radius r0) to p1 (radius r1), optionally transformed by M."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = p1 - p0
+    T = Matrix.Translation(p0) @ align_z(d)
+    if M is not None:
+        T = M @ T
+    return b.cyl(r0, 0, d.length, mat, segs, T, r2=r1)
+
+
+def tag(grid, kind='hull'):
+    ASSETS[-1]['grid'] = grid
+    ASSETS[-1]['ucx_kind'] = kind
+
+
+def glass_bottle():
+    b = MB()
+    prof = [(0, 0.0), (0.030, 0.0), (0.035, 0.004), (0.036, 0.012), (0.036, 0.175), (0.033, 0.195),
+            (0.024, 0.215), (0.016, 0.232), (0.0125, 0.245), (0.0125, 0.266), (0.0145, 0.269),
+            (0.0145, 0.280), (0, 0.280)]
+    b.lathe(prof, GLG, 20)
+    ring = lambda r, z: [(r * math.cos(i * math.pi / 4), r * math.sin(i * math.pi / 4), z) for i in range(8)]
+    finish('SM_GlassBottle', b, 'Props', 'Throwable distraction: pick up, throw, shatters on impact (VFX/SFX in UE)',
+           'bottom centre', ucx_hulls=[ring(0.036, 0) + ring(0.036, 0.175) + ring(0.0145, 0.28)],
+           notes='0.28 m tall, plain unlabelled green glass. Simulate physics; mass ~0.4 kg.')
+    tag('ExtrasSmall')
+
+
+def shell_x(b, cy, cz, ro, ri, a0, a1, n, x0, x1, mat):
+    """Arched shell (partial tube) running along X: arc a0..a1 (degrees) in the YZ plane."""
+    b.begin()
+    P = lambda x, r, a: (x, cy + r * math.cos(a), cz + r * math.sin(a))
+    angs = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+    for i in range(n):
+        A, B = angs[i], angs[i + 1]
+        b.face([P(x0, ro, A), P(x1, ro, A), P(x1, ro, B), P(x0, ro, B)])
+        b.face([P(x0, ri, B), P(x1, ri, B), P(x1, ri, A), P(x0, ri, A)])
+        b.face([P(x0, ro, B), P(x0, ri, B), P(x0, ri, A), P(x0, ro, A)])
+        b.face([P(x1, ro, A), P(x1, ri, A), P(x1, ri, B), P(x1, ro, B)])
+    for A in (angs[0], angs[-1]):
+        b.face([P(x0, ro, A), P(x0, ri, A), P(x1, ri, A), P(x1, ro, A)])
+    return b.end(mat, axis=(1, 0, 0))
+
+
+def bankers_lamp():
+    b = MB()
+    b.box((-0.09, -0.07, 0), (0.09, 0.07, 0.02), BR, bevel=0.008, segs=2)
+    b.lathe([(0, 0.02), (0.045, 0.02), (0.04, 0.03), (0.02, 0.042), (0, 0.042)], BR, 16, Tr(0, 0.03, 0))
+    b.cyl(0.009, 0.04, 0.30, BR, 10, Tr(0, 0.03, 0))
+    b.sphere((0, 0.03, 0.30), 0.013, BR, 10, 6)
+    b.tube((0, 0.03, 0.30), (0, -0.035, 0.335), 0.008, BR, 8)
+    b.sphere((0, -0.04, 0.34), 0.016, BR, 10, 6)
+    cy, cz = -0.04, 0.34
+    shell_x(b, cy, cz, 0.075, 0.071, -15, 195, 16, -0.13, 0.13, GLG)            # green glass shade
+    shell_x(b, cy, cz, 0.071, 0.068, -15, 195, 16, -0.128, 0.128, 'M_Lampshade_Ivory')  # opal lining
+    for s in (-1, 1):                                                            # brass end caps
+        x0, x1 = (0.13, 0.136) if s > 0 else (-0.136, -0.13)
+        shell_x(b, cy, cz, 0.079, 0.066, -18, 198, 16, x0, x1, BR)
+    for x in (-0.05, 0.05):
+        b.sphere((x, cy, cz - 0.005), 0.022, 'M_Emissive_Bulb', 10, 6)
+    b.cyl(0.0018, cz - 0.10, cz - 0.05, BR, 6, Tr(0.035, cy - 0.02, 0))          # pull chain
+    b.sphere((0.035, cy - 0.02, cz - 0.105), 0.006, BR, 8, 5)
+    finish('SM_BankersLamp', b, 'Lighting', 'Reception-desk banker\'s lamp; title-screen key light (add a warm spot/point light in UE)',
+           'bottom centre', ucx_boxes=[((-0.09, -0.07, 0), (0.09, 0.07, 0.31)), ((-0.136, -0.12, 0.31), (0.136, 0.04, 0.42))],
+           notes='Brass base and stem, green glass shade with opal lining, two emissive bulbs. Light origin ~(0, -0.04, 0.33).')
+    tag('ExtrasSmall', 'box')
+
+
+def guest_register():
+    b = MB()
+    W, D, t, tilt = 0.245, 0.33, 0.004, 4.0
+    top = [(0.008, 0.0), (0.235, 0.0), (0.235, 0.012), (0.16, 0.017), (0.08, 0.021), (0.03, 0.023), (0.008, 0.015)]
+    for s in (-1, 1):
+        M = Ry(-s * tilt)
+        b.box((0 if s > 0 else -W, -D / 2, 0), (W if s > 0 else 0, D / 2, t), LEA, bevel=0.0015, M=M)
+        pts = [(-s * x, t + z) for x, z in top]
+        b.prism_x(pts, -D / 2 + 0.008, D / 2 - 0.008, PAP, M=M @ Rz(90))
+    b.cyl(0.012, -D / 2, D / 2, LEA, 12, Tr(0, 0, 0.012) @ Rx(-90))                # rounded spine under the gutter
+    b.box((-0.004, -D / 2 - 0.03, 0.006), (0.004, D / 2 - 0.04, 0.0075 + t + 0.012), 'M_Velvet_Burgundy')  # ribbon
+    tilt_z = lambda x: x * math.sin(math.radians(tilt))
+    pz = lambda x: t + 0.021 - (x - 0.08) * 0.05 + tilt_z(x) + 0.0045
+    b.tube((0.07, -0.09, pz(0.07)), (0.19, 0.03, pz(0.19)), 0.0045, 'M_Plastic_Black', 10)   # pen
+    b.cyl(0.0048, 0, 0.012, BR, 10, Tr(0.07, -0.09, pz(0.07)) @ align_z((0.12, 0.12, pz(0.19) - pz(0.07))))
+    finish('SM_GuestRegister', b, 'Props', 'Open leather guest register on the reception counter (interactable: read entries)',
+           'bottom centre (spine at x=0)', ucx_boxes=[((-0.26, -0.17, 0), (0.26, 0.17, 0.045))],
+           notes='0.49 x 0.33 m open spread, oxblood leather covers, cream pages, burgundy ribbon and a pen. '
+                 'Page tops use world-scale UVs; overlay handwriting as a decal.')
+    tag('ExtrasSmall', 'box')
+
+
+def wall_clock():
+    b = MB()
+    F = Rx(90)   # local +Z -> world -Y (out of the wall)
+    rim = [(0.135, 0), (0.175, 0), (0.178, 0.02), (0.172, 0.045), (0.16, 0.055), (0.148, 0.05), (0.142, 0.035), (0.135, 0.032)]
+    b.lathe(rim, WD, 40, F)
+    b.cyl(0.142, 0.0, 0.03, 'M_Plastic_Ivory', 40, F)
+    for i in range(60):
+        a = i * 6
+        big = i % 5 == 0
+        quarter = i % 15 == 0
+        w, l, r = (0.007, 0.024, 0.114) if big else (0.0018, 0.008, 0.122)
+        if quarter:
+            w = 0.011
+        m = BR if quarter else 'M_Plastic_Black'
+        ar = math.radians(a)
+        b.box((-w / 2, -0.002, -l / 2), (w / 2, 0, l / 2), m, M=Tr(r * math.sin(ar), -0.03, r * math.cos(ar)) @ Ry(a))
+    b.cyl(0.008, 0.039, 0.044, BR, 16, F)                                        # centre cap (in front of the hands)
+    finish('SM_WallClock', b, 'Props', 'Lobby/corridor wall clock, 1970s walnut rim. Hands are separate meshes.',
+           'back centre (wall plane y=0, clock centre at x=0, z=0)',
+           ucx_boxes=[((-0.178, -0.055, -0.178), (0.178, 0, 0.178))],
+           notes='0.36 m diameter. Hang so the centre is ~2.1 m up. Hands go at the clock origin with no offset.')
+    tag('ExtrasSmall', 'box')
+    for name, L, w, tail, d0, d1 in (('SM_WallClock_HandHour', 0.075, 0.012, 0.016, 0.032, 0.0345),
+                                     ('SM_WallClock_HandMinute', 0.112, 0.009, 0.022, 0.035, 0.0375)):
+        b = MB()
+        shape = [(-w / 2, -tail), (w / 2, -tail), (w * 0.7, 0), (w * 0.35, L * 0.85), (0, L), (-w * 0.35, L * 0.85), (-w * 0.7, 0)]
+        b.hull([(x, -d, z) for x, z in shape for d in (d0, d1)], 'M_Plastic_Black')
+        b.cyl(0.008, d0, d1, 'M_Plastic_Black', 12, F)
+        finish(name, b, 'Props', 'Clock hand (animate roll about the dial axis, local Y)',
+               'clock centre (same origin as SM_WallClock); points to 12 at rest',
+               notes='Positive rotation about Blender +Y turns it clockwise seen from the front; check the sign once in UE. No collision.')
+        tag('ExtrasSmall')
+    ATTACH['SM_WallClock_HandHour'] = ('SM_WallClock', Ry(96))     # display pose: 3:12
+    ATTACH['SM_WallClock_HandMinute'] = ('SM_WallClock', Ry(72))
+
+
+# --- Room 312 second exit: teal panelled wall + flush secret door
+SD_W, SD_H, SD_T, SD_GAP = 0.8, 2.0, 0.04, 0.003
+SD_X = 1.6                                    # door hinge x inside the wall piece
+PANEL_Z = (0.25, 1.85)
+
+
+def moulding(b, x0, x1, z0, z1, yf, mat, w=0.025, d=0.008):
+    for a, bb in (((x0, z0), (x1, z0 + w)), ((x0, z1 - w), (x1, z1)), ((x0, z0 + w), (x0 + w, z1 - w)), ((x1 - w, z0 + w), (x1, z1 - w))):
+        b.box((a[0], yf - d, a[1]), (bb[0], yf, bb[1]), mat, bevel=0.002)
+
+
+def teal_panel_wall():
+    T, W, H = WALL_T, 4.0, 3.0
+    ox0, ox1, oz1 = SD_X - SD_GAP, SD_X + SD_W + SD_GAP, SD_H + SD_GAP
+    xs, zs = [0.0, ox0, ox1, W], [0.0, oz1, H]
+    solid = lambda i, k: 0 <= i < 3 and 0 <= k < 2 and not (i == 1 and k == 0)
+    b = MB()
+    for pass_ in ('front', 'rest'):
+        b.begin()
+        for i in range(3):
+            for k in range(2):
+                if not solid(i, k):
+                    continue
+                x0, x1, z0, z1 = xs[i], xs[i + 1], zs[k], zs[k + 1]
+                if pass_ == 'front':
+                    b.face([(x0, -T, z0), (x1, -T, z0), (x1, -T, z1), (x0, -T, z1)])
+                    continue
+                b.face([(x0, 0, z0), (x0, 0, z1), (x1, 0, z1), (x1, 0, z0)])
+                if not solid(i - 1, k): b.face([(x0, -T, z0), (x0, -T, z1), (x0, 0, z1), (x0, 0, z0)])
+                if not solid(i + 1, k): b.face([(x1, -T, z0), (x1, 0, z0), (x1, 0, z1), (x1, -T, z1)])
+                if not solid(i, k - 1): b.face([(x0, -T, z0), (x0, 0, z0), (x1, 0, z0), (x1, -T, z0)])
+                if not solid(i, k + 1): b.face([(x0, -T, z1), (x1, -T, z1), (x1, 0, z1), (x0, 0, z1)])
+        b.end(TEAL if pass_ == 'front' else 'M_Plaster_Cream')
+    yf = -T
+    moulding(b, 0.2, ox0 - 0.1, PANEL_Z[0], PANEL_Z[1], yf, TEAL)              # left bay
+    moulding(b, ox1 + 0.1, W - 0.2, PANEL_Z[0], PANEL_Z[1], yf, TEAL)          # right bay
+    moulding(b, 0.2, W - 0.2, 2.15, 2.8, yf, TEAL)                             # frieze above the door line
+    for x0, x1 in ((0, ox0), (ox1, W)):                                        # painted skirting, split at the door
+        b.box((x0, yf - 0.015, 0), (x1, yf, 0.12), TEAL)
+        b.box((x0, yf - 0.018, 0.11), (x1, yf, 0.125), TEAL)
+    finish('SM_Wall_4x3_TealPanel', b, 'Greybox', 'Room 312 nursery wall with panel mouldings hiding the secret door seam',
+           'bottom-left-back corner (wall back plane at y=0, room face at y=-0.2)',
+           ucx_boxes=[((0, -T, 0), (ox0, 0, H)), ((ox0, -T, oz1), (ox1, 0, H)), ((ox1, -T, 0), (W, 0, H))],
+           notes='Opening %.3f x %.3f m at x=%.3f filled by SM_Nursery_SecretDoor (place it at wall-local (%.1f, -0.16, 0)); '
+                 'the 3 mm seam lines up with the gaps between moulded panels. Has its own painted skirting, so no SM_Trim_Baseboard here. '
+                 'Back face is plaster (the hidden passage side).' % (ox1 - ox0, oz1, ox0, SD_X))
+    tag('Extras', 'box')
+
+
+def secret_door():
+    W, H, t = SD_W, SD_H, SD_T
+    b = MB()
+    b.box((0, -t + 0.003, 0), (W, 0, H), WD)                                   # raw timber core (back + edges)
+    b.box((0, -t, 0), (W, -t + 0.003, H), TEAL)                                 # painted room face
+    moulding(b, 0.1, W - 0.1, PANEL_Z[0], PANEL_Z[1], -t, TEAL)
+    b.box((0, -t - 0.015, 0), (W, -t, 0.12), TEAL)                             # skirting segment
+    b.box((0, -t - 0.018, 0.11), (W, -t, 0.125), TEAL)
+    b.cyl(0.035, 0, 0.004, BR, 16, Tr(W - 0.1, 0, 1.0) @ Rx(-90))              # back-side ring pull
+    b.lathe([(0.025, 0.012), (0.03, 0.017), (0.025, 0.022), (0.02, 0.017)], BR, 16, Tr(W - 0.1, 0, 1.0) @ Rx(-90))
+    b.tube((W - 0.1, 0, 1.0), (W - 0.1, 0.017, 1.0), 0.004, BR, 6)
+    finish('SM_Nursery_SecretDoor', b, 'Greybox', 'Room 312 "second exit": flush hidden door that appears in the teal panelled wall',
+           'hinge axis: left-back edge, bottom (like SM_Door_Leaf)', ucx_boxes=[((0, -t, 0), (W, 0, H))],
+           notes='0.8 x 2.0 x 0.04 m. No hardware on the room side; a brass ring pull on the passage side. '
+                 'Opens away from the nursery (+Y) about its pivot.')
+    tag('Extras', 'box')
+    ATTACH['SM_Nursery_SecretDoor'] = ('SM_Wall_4x3_TealPanel', Tr(SD_X, -0.16, 0) @ Rz(22))   # display: ajar
+
+
+def entrance_canopy():
+    b = MB()
+    W, D, z0, z1 = 4.0, 3.0, 2.85, 3.05
+    b.box((0, -D, z0), (W, 0, z1), WDK, bevel=0.01)                           # canopy body
+    b.box((0.1, -D + 0.1, z0 - 0.008), (W - 0.1, -0.1, z0), 'M_Plaster_Cream') # soffit
+    b.box((-0.004, -D - 0.004, 2.93), (W + 0.004, 0, 2.965), BR)              # brass fascia band
+    b.box((0.12, -D + 0.12, z1), (W - 0.12, 0, z1 + 0.08), WDK, bevel=0.01)   # stepped top
+    b.box((0.22, -D + 0.22, z1 + 0.08), (W - 0.22, -0.04, z1 + 0.22), SNOW, bevel=0.06, segs=3)   # snow cap
+    for x in (0.9, 2.0, 3.1):                                                  # soffit downlights
+        for y in (-0.9, -2.1):
+            b.cyl(0.085, z0 - 0.014, z0 - 0.008, BR, 16, Tr(x, y, 0))
+            b.cyl(0.065, z0 - 0.016, z0 - 0.014, 'M_Emissive_Bulb', 16, Tr(x, y, 0))
+    PX = (0.3, W - 0.3)
+    py = -D + 0.3
+    for x in PX:                                                               # posts
+        b.box((x - 0.16, py - 0.16, 0), (x + 0.16, py + 0.16, 0.30), 'M_Marble_Cream', bevel=0.012, segs=2)
+        b.cyl(0.075, 0.30, 0.36, BR, 16, Tr(x, py, 0))
+        b.cyl(0.05, 0.36, z0 - 0.12, BR, 16, Tr(x, py, 0))
+        for zz in (0.9, 1.9):
+            b.cyl(0.058, zz, zz + 0.025, BR, 16, Tr(x, py, 0))
+        b.cyl(0.05, z0 - 0.12, z0, BR, 16, Tr(x, py, 0), r2=0.09)
+        b.tube((x, 0, 4.25), (x, -D + 0.25, z1 + 0.05), 0.016, BR, 8)            # tie rods to the facade
+        b.box((x - 0.07, -0.015, 4.15), (x + 0.07, 0, 4.35), BR)                # wall plates
+    finish('SM_EntranceCanopy', b, 'Exterior', 'Hotel entrance canopy on two brass posts (exterior arrival view)',
+           'bottom-left-back corner (back against the facade at y=0, ground z=0)',
+           ucx_boxes=[((0, -D, z0), (W, 0, z1 + 0.22))] + [((x - 0.16, py - 0.16, 0), (x + 0.16, py + 0.16, z0)) for x in PX],
+           notes='4 x 3 m, underside at 2.85 m. Centre it on SM_Wall_4x3_DoubleDoor (same 4 m width). Six emissive soffit downlights, '
+                 'snow cap on top, tie rods anchor to the facade at 4.25 m. No signage or lettering.')
+    tag('Extras', 'box')
+
+
+def snow_drift(name, L, Wd, Hh, seed, use):
+    b = MB()
+    rnd = random.Random(seed)
+    harm = [(rnd.uniform(0.04, 0.09), rnd.uniform(0, 2 * math.pi), k) for k in (2, 3, 5)]
+    edge = lambda t: 1 + sum(a * math.cos(k * t + p) for a, p, k in harm)
+    ns, rings = 32, [0.0, 0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.95, 1.0]
+    crest = L * 0.12                                    # crest shifted toward +X (leeward side is steeper)
+    b.begin()
+    grid = []
+    for s in rings:
+        row = []
+        for j in range(ns):
+            t = 2 * math.pi * j / ns
+            e = edge(t)
+            x = crest * (1 - s) + s * (L / 2) * math.cos(t) * e
+            y = s * (Wd / 2) * math.sin(t) * e
+            if s >= 1.0:
+                z = -0.04
+            else:
+                prof = (1 - s ** 2) ** (1.6 if math.cos(t) < 0 else 1.1)
+                z = Hh * prof * (1 + 0.06 * s * math.sin(3 * t + seed)) + rnd.uniform(-0.008, 0.008) * s
+            row.append((x, y, z))
+        grid.append(row)
+    for i in range(len(rings) - 1):
+        for j in range(ns):
+            k = (j + 1) % ns
+            b.face([grid[i][j], grid[i + 1][j], grid[i + 1][k], grid[i][k]])
+    b.end(SNOW, smooth=True, merge=True)
+    pts = [grid[i][j] for i in (2, 5, 8) for j in range(0, ns, 2)] + [grid[0][0]]
+    finish(name, b, 'Exterior', use, 'bottom centre (ground z=0; rim sinks 4 cm below)', ucx_hulls=[pts],
+           notes='%.1f x %.1f x %.2f m wind-sculpted mound, open underneath. Convex collision; rotate/scale freely.' % (L, Wd, Hh))
+    tag('Extras')
+
+
+# --- Stiltwalker: original greybox creature. Four stilt legs, hunched narrow torso, faceless head, two claw arms.
+ST_PELVIS = Vector((0, 0, 1.80))
+ST_HIP = 0.07                                    # hip socket offset (x and y) from the pelvis
+ST_KNEE_OUT, ST_KNEE_UP, ST_FOOT_R = 0.45, 0.45, 0.95
+ST_LU = math.hypot(ST_KNEE_OUT, ST_KNEE_UP)
+_knee_r = ST_HIP * math.sqrt(2) + ST_KNEE_OUT
+_knee_z = ST_PELVIS.z - 0.02 + ST_KNEE_UP
+ST_LL = math.hypot(ST_FOOT_R - _knee_r, _knee_z)
+ST_SPINE = [(0, 0, 0), (0, 0.02, 0.22), (0, -0.08, 0.45), (0, -0.24, 0.60), (0, -0.40, 0.62)]
+ST_RAD = [0.11, 0.115, 0.095, 0.075]
+ST_SHOULDER = (0.11, -0.30, 0.56)
+ST_NECK = (0, -0.47, 0.60)
+ST_ARM = [(0, 0, 0), (0, -0.05, -0.62), (0, -0.32, -1.08), (0, -0.52, -1.30)]
+ST_ARM_R = [(0.030, 0.024), (0.024, 0.018), (0.018, 0.012)]
+
+
+def st_torso(b, M):
+    b.sphere((0, 0, 0), 0.09, BONE, 12, 6, M, sz=0.7)                          # pelvic plate
+    for i in range(4):
+        p0, p1 = Vector(ST_SPINE[i]), Vector(ST_SPINE[i + 1])
+        d = p1 - p0
+        r = ST_RAD[i]
+        S = Matrix.Diagonal(Vector((0.72, 1.0, 1.0, 1.0)))
+        b.sphere((0, 0, 0), r, SKIN, 12, 8, M @ Matrix.Translation((p0 + p1) / 2) @ align_z(d) @ S,
+                 sz=(d.length / 2 + 0.05) / r)
+        for f in (0.2, 0.7):                                                   # dorsal bone spines
+            p = p0.lerp(p1, f)
+            n = Vector((0, d.z, -d.y)).normalized()
+            ttube(b, p + n * r * 0.55, p + n * (r + 0.07 + 0.03 * i), 0.018, 0.0, BONE, 6, M)
+    for sx in (-1, 1):
+        b.sphere((sx * ST_SHOULDER[0], ST_SHOULDER[1], ST_SHOULDER[2]), 0.045, BONE, 10, 6, M)
+        for sy in (-1, 1):
+            b.sphere((sx * ST_HIP, sy * ST_HIP, -0.02), 0.04, BONE, 8, 5, M)
+    ttube(b, ST_SPINE[-1], ST_NECK, 0.05, 0.035, SKIN, 8, M)
+
+
+def st_head(b, M):
+    L, r = 0.36, 0.07
+    S = Matrix.Diagonal(Vector((0.8, 1.0, 1.0, 1.0)))
+    b.sphere((0, 0, 0), r, SKIN, 14, 8, M @ Tr(0, -L / 2, 0) @ Rx(90) @ S, sz=(L / 2) / r)
+    ttube(b, (0, -0.05, 0.05), (0, -0.30, 0.035), 0.016, 0.004, BONE, 6, M)    # crest ridge, no face
+
+
+def st_leg_upper(b, M):
+    D = M @ Rx(180)
+    L = ST_LU
+    b.sphere((0, 0, 0), 0.05, BONE, 10, 6, M)
+    b.cyl(0.042, 0, L * 0.5, SKIN, 8, D, r2=0.03)
+    b.cyl(0.03, L * 0.5, L, SKIN, 8, D, r2=0.036)
+    b.sphere((0, 0, -L), 0.045, BONE, 10, 6, M)
+    ttube(b, (0, 0, -L * 0.75), (0, 0.07, -L - 0.06), 0.012, 0.0, BONE, 6, M)  # knee spur
+
+
+def st_leg_lower(b, M):
+    D = M @ Rx(180)
+    L, j1, j2 = ST_LL, 0.35, ST_LL - 0.30
+    b.cyl(0.033, 0, j1, SKIN, 8, D, r2=0.026)
+    b.sphere((0, 0, -j1), 0.031, BONE, 8, 5, M)
+    b.cyl(0.026, j1, j2, SKIN, 8, D, r2=0.016)
+    b.sphere((0, 0, -j2), 0.021, BONE, 8, 5, M)
+    b.cyl(0.019, j2, L, BONE, 8, D, r2=0.0)                                     # spike tip
+
+
+def st_claw(b, M):
+    b.sphere((0, 0, 0), 0.035, BONE, 10, 6, M)
+    for i in range(3):
+        ttube(b, ST_ARM[i], ST_ARM[i + 1], ST_ARM_R[i][0], ST_ARM_R[i][1], SKIN, 8, M)
+        b.sphere(ST_ARM[i + 1], ST_ARM_R[i][1] + 0.008, BONE, 8, 5, M)
+    tip = Vector(ST_ARM[-1])
+    for ang in (-32, 0, 32):                                                   # three hooked talons
+        d = (Rz(ang).to_3x3() @ Vector((0, -0.7, -0.55))).normalized()
+        p1 = tip + d * 0.13
+        p2 = p1 + Vector((0, 0.03, -0.09))
+        ttube(b, tip, p1, 0.011, 0.007, BONE, 6, M)
+        ttube(b, p1, p2, 0.007, 0.0, BONE, 6, M)
+
+
+def st_pose():
+    """Returns [(part_fn, world matrix)] for the combined standing placeholder."""
+    out = [(st_torso, Matrix.Translation(ST_PELVIS))]
+    out.append((st_head, Matrix.Translation(ST_PELVIS + Vector(ST_NECK)) @ Rx(35)))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            hip = ST_PELVIS + Vector((sx * ST_HIP, sy * ST_HIP, -0.02))
+            outv = Vector((sx, sy, 0)).normalized()
+            knee = hip + outv * ST_KNEE_OUT + Vector((0, 0, ST_KNEE_UP))
+            foot = outv * ST_FOOT_R
+            out.append((st_leg_upper, Matrix.Translation(hip) @ align_z(knee - hip) @ Rx(180)))
+            out.append((st_leg_lower, Matrix.Translation(knee) @ align_z(foot - knee) @ Rx(180)))
+        sh = ST_PELVIS + Vector((sx * ST_SHOULDER[0], ST_SHOULDER[1], ST_SHOULDER[2]))
+        out.append((st_claw, Matrix.Translation(sh) @ Ry(-sx * 14) @ Rx(8)))
+    return out
+
+
+def part_verts(fn, M):
+    t = MB()
+    fn(t, M)
+    pts = [tuple(v.co) for v in t.bm.verts]
+    t.bm.free()
+    return pts
+
+
+def stiltwalker():
+    pose = st_pose()
+    b = MB()
+    for fn, M in pose:
+        fn(b, M)
+    hulls = [part_verts(fn, M) for fn, M in pose if fn is not st_head]
+    finish('SM_Stiltwalker_Placeholder', b, 'Creature',
+           'Static greybox Stiltwalker in its standing pose (silhouette, scale and blockout reference)',
+           'bottom centre (between the four spike tips), front -Y',
+           ucx_hulls=hulls,
+           notes='~2.6 m tall, 1.9 m leg span. Four stilt legs (hip -> high knee -> spike tip), hunched narrow torso, '
+                 'small faceless elongated head, two three-segment arms ending in three hooked talons. '
+                 'Assembled from the SM_Stilt_* parts; see the manifest for the joint offsets.')
+    tag('Creature')
+    parts = (('SM_Stilt_Torso', st_torso, 'pelvis centre (root; leg sockets at (+/-%.2f, +/-%.2f, -0.02), shoulders at (+/-%.2f, %.2f, %.2f), '
+              'neck at (0, %.2f, %.2f))' % (ST_HIP, ST_HIP, ST_SHOULDER[0], ST_SHOULDER[1], ST_SHOULDER[2], ST_NECK[1], ST_NECK[2]),
+              'Torso root. Upright, front -Y.'),
+             ('SM_Stilt_Head', st_head, 'neck joint; head extends along -Y', 'Faceless head. Combined pose pitches it down 35 deg.'),
+             ('SM_Stilt_LegUpper', st_leg_upper, 'hip joint; segment extends along -Z, knee at (0, 0, -%.3f)' % ST_LU,
+              'Use 4x. Combined pose: hip -> knee rises 0.45 m while splaying 0.45 m out.'),
+             ('SM_Stilt_LegLower', st_leg_lower, 'knee joint; segment extends along -Z, spike tip at (0, 0, -%.3f)' % ST_LL,
+              'Use 4x. Includes two knuckle joints and the bone spike tip (foot contact point).'),
+             ('SM_Stilt_Claw', st_claw, 'shoulder joint; arm hangs along -Z, curling toward -Y',
+              'Use 2x (mirror not needed). Joints at %s; three hooked talons at the end.' % ', '.join('(0, %.2f, %.2f)' % (p[1], p[2]) for p in ST_ARM[1:])))
+    for name, fn, piv, notes in parts:
+        b = MB()
+        fn(b, Matrix())
+        hull = part_verts(fn, Matrix())
+        finish(name, b, 'Creature', 'Stiltwalker part for procedural animation', piv, ucx_hulls=[hull], notes=notes)
+        tag('Creature')
+
+
+def build_extras():
+    glass_bottle()
+    bankers_lamp()
+    guest_register()
+    wall_clock()
+    teal_panel_wall()
+    secret_door()
+    entrance_canopy()
+    snow_drift('SM_SnowDrift_A', 2.8, 1.5, 0.55, 7, 'Low snow drift against walls, posts and the canopy')
+    snow_drift('SM_SnowDrift_B', 1.7, 1.1, 0.32, 19, 'Small snow drift / scatter mound')
+    stiltwalker()
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -1014,11 +1433,16 @@ def clear_scene():
 GRID = {'Greybox': (0, 30, 7.0, 1.0, 20), 'Furniture': (0, 0, 3.2, 0.8, 12),
         'Props': (0, -12, 0.6, 0.25, 1.8), 'Lighting': (3, -12, 1.6, 0.5, 3)}
 
+GRID.update({'ExtrasSmall': (-25, 50, 0.7, 0.25, 2.2), 'Extras': (-50, 50, 4.5, 0.8, 14),
+             'Creature': (-75, 50, 3.0, 0.8, 12)})
+ATTACH = {}   # name -> (parent name, matrix relative to parent): display placement for attached parts
+
 def layout():
     cur = {k: [0.0, 0] for k in GRID}
     for a in ASSETS:
-        ob, cat = a['obj'], a['category']
-        if ob.name.startswith('SM_Wardrobe_Door'):
+        ob = a['obj']
+        cat = a.get('grid', a['category'])
+        if ob.name.startswith('SM_Wardrobe_Door') or a['name'] in ATTACH:
             continue
         ox, oy, pitch, gap, wrap = GRID[cat]
         vs = ob.data.vertices
@@ -1036,6 +1460,11 @@ def layout():
             a['layout'] = wr @ Tr(0, -WR_D, 0.1) @ Rz(-100)
         elif a['name'] == 'SM_Wardrobe_Door_R':
             a['layout'] = wr @ Tr(WR_W, -WR_D, 0.1) @ Rz(100)
+    names = {a['name']: a for a in ASSETS}
+    for a in ASSETS:
+        if a['name'] in ATTACH:
+            p, m = ATTACH[a['name']]
+            a['layout'] = names[p]['layout'] @ m
     for a in ASSETS:
         for o in [a['obj']] + a['ucx']:
             o.matrix_world = a['layout']
@@ -1047,6 +1476,7 @@ def build_all():
     ASSETS.clear()
     build_kit()
     build_props()
+    build_extras()
     layout()
     return ASSETS
 
