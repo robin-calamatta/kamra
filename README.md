@@ -98,7 +98,13 @@ The QA autoplay drives the real hotel level through the whole slice (or through 
 
 ## Package
 
-Not set up yet. It's planned for Milestone 7.
+This builds a Windows Development package at `D:\Unreal Engine\KamraBuilds\Windows\Kamra.exe` (about 1.1 GB). Close the editor first.
+
+```powershell
+& "D:\UE_5.8\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="D:\Unreal Engine\Kamra\Kamra.uproject" -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory="D:\Unreal Engine\KamraBuilds" -nop4 -utf8output -unattended
+```
+
+The package boots into the title screen. Development builds keep the QA console commands `KamraAutoplay` and `KamraPhotoTour`.
 
 ## Folders
 
