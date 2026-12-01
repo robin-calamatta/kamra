@@ -1,0 +1,1070 @@
+#!/usr/bin/env python3
+"""KAMRA procedural sound generator.
+
+Every sound in the vertical-slice set is synthesised from scratch here: filtered
+noise, modal (resonant-body) synthesis, stick-slip friction, additive tones and
+convolution with synthetic room impulse responses. No samples, no third-party
+audio, no AI generation. Output is deterministic: each sound draws from a
+NumPy Generator seeded with the CRC32 of its file name.
+
+Run from the repository root:
+
+    uv run --with numpy --with scipy Tools/Audio/generate_audio.py
+
+Options:
+    --out DIR        output folder (default SourceAssets/Generated/Audio)
+    --only TEXT ...  only build sounds whose name contains any TEXT (skips manifest)
+    --no-manifest    do not rewrite Docs/assets/AUDIO_MANIFEST.md
+
+Formats: 48 kHz, 16-bit PCM WAV with TPDF dither. Point sources are mono,
+ambience beds and the scare sting are stereo. Loops are built seamless (either
+fully periodic or with an equal-power crossfade of the tail into the head) and
+the seam is verified after writing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+import zlib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+from scipy import signal
+from scipy.interpolate import PchipInterpolator
+from scipy.io import wavfile
+
+SR = 48_000
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_OUT = ROOT / "SourceAssets" / "Generated" / "Audio"
+MANIFEST = ROOT / "Docs" / "assets" / "AUDIO_MANIFEST.md"
+
+AMBIENCE_DB = -12.0
+SFX_DB = -3.0
+
+
+# ---------------------------------------------------------------------------
+# Registry
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Spec:
+    name: str
+    fn: Callable
+    kwargs: dict = field(default_factory=dict)
+    loop: bool = False
+    stereo: bool = False
+    target_db: float = SFX_DB
+    use: str = ""
+
+    @property
+    def generator(self) -> str:
+        args = ", ".join(f"{k}={v}" for k, v in self.kwargs.items())
+        return f"`{self.fn.__name__}({args})`"
+
+
+REGISTRY: list[Spec] = []
+
+
+def sound(name, *, loop=False, stereo=False, target_db=SFX_DB, use="", variants=None):
+    def deco(fn):
+        for v in (variants or [None]):
+            kwargs = {} if v is None else {"variant": v}
+            REGISTRY.append(Spec(name.format(v=v) if v is not None else name, fn,
+                                 kwargs, loop, stereo, target_db, use))
+        return fn
+    return deco
+
+
+def rng_for(name: str) -> np.random.Generator:
+    return np.random.default_rng(zlib.crc32(name.encode("utf-8")))
+
+
+# ---------------------------------------------------------------------------
+# DSP helpers
+# ---------------------------------------------------------------------------
+
+def secs(s: float) -> int:
+    return int(round(s * SR))
+
+
+def tvec(n: int) -> np.ndarray:
+    return np.arange(n) / SR
+
+
+def db(v: float) -> float:
+    return 10.0 ** (v / 20.0)
+
+
+def nrm(x):
+    """Peak-normalise to 1."""
+    p = np.max(np.abs(x))
+    return x / p if p > 0 else x
+
+
+def rmsn(x):
+    """RMS-normalise to 1."""
+    r = np.sqrt(np.mean(np.square(x)))
+    return x / r if r > 0 else x
+
+
+def white(rng, n):
+    return rng.standard_normal(n)
+
+
+def _coloured(rng, n, exponent):
+    spec = np.fft.rfft(rng.standard_normal(n))
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 20.0)
+    spec *= f ** (-exponent / 2.0)
+    spec[0] = 0.0
+    return rmsn(np.fft.irfft(spec, n))
+
+
+def pink(rng, n):
+    """1/f noise. Built in the frequency domain, so it is circular (loops)."""
+    return _coloured(rng, n, 1.0)
+
+
+def brown(rng, n):
+    """1/f^2 noise, floored at 20 Hz. Circular."""
+    return _coloured(rng, n, 2.0)
+
+
+def _filt(x, kind, freq, order):
+    sos = signal.butter(order, freq, btype=kind, fs=SR, output="sos")
+    return signal.sosfilt(sos, x, axis=-1)
+
+
+def lp(x, f, order=2):
+    return _filt(x, "lowpass", f, order)
+
+
+def hp(x, f, order=2):
+    return _filt(x, "highpass", f, order)
+
+
+def bp(x, lo, hi, order=2):
+    return _filt(x, "bandpass", [lo, hi], order)
+
+
+def reson(x, f, q):
+    """Two-pole resonator (unity gain at centre)."""
+    b, a = signal.iirpeak(f, q, fs=SR)
+    return signal.lfilter(b, a, x, axis=-1)
+
+
+def fft_band(x, lo=None, hi=None, order=2):
+    """Zero-phase, circular Butterworth-magnitude band filter (keeps loops periodic)."""
+    n = x.shape[-1]
+    f = np.fft.rfftfreq(n, 1 / SR)
+    g = np.ones_like(f)
+    if hi:
+        g /= np.sqrt(1 + (f / hi) ** (2 * order))
+    if lo:
+        g /= np.sqrt(1 + (lo / np.maximum(f, 1e-3)) ** (2 * order))
+    return np.fft.irfft(np.fft.rfft(x, axis=-1) * g, n, axis=-1)
+
+
+def fft_gauss(x, centres, bw_oct):
+    """Circular narrow-band filter: sum of log-Gaussian bands."""
+    n = x.shape[-1]
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1.0)
+    g = sum(a * gauss_band(f, fc, bw_oct) for fc, a in centres)
+    return np.fft.irfft(np.fft.rfft(x) * g, n)
+
+
+def gauss_band(f, fc, bw_oct):
+    return np.exp(-0.5 * (np.log2(np.maximum(f, 1.0) / fc) / bw_oct) ** 2)
+
+
+def control(rng, n, rate, lo=0.0, hi=1.0):
+    """Smooth random control signal (monotone cubic through random points)."""
+    npts = int(np.ceil(n / SR * rate)) + 4
+    xs = (np.arange(npts) - 1) * SR / rate
+    ys = rng.random(npts)
+    y = PchipInterpolator(xs, ys)(np.arange(n))
+    return lo + (hi - lo) * np.clip(y, 0.0, 1.0)
+
+
+def at(ctrl, t):
+    """Sample a per-sample control at STFT frame times t (seconds)."""
+    t = np.asarray(t)
+    return np.interp(t.ravel(), np.arange(len(ctrl)) / SR, ctrl).reshape(t.shape)
+
+
+def stft_shape(x, gain_fn, nper=4096):
+    """Time-varying spectral shaping: gain_fn(f[:,None], t[None,:]) -> gains."""
+    hop = nper // 4
+    f, t, z = signal.stft(x, fs=SR, nperseg=nper, noverlap=nper - hop)
+    g = gain_fn(f[:, None], t[None, :])
+    _, y = signal.istft(z * g, fs=SR, nperseg=nper, noverlap=nper - hop)
+    out = np.zeros(len(x))
+    m = min(len(x), len(y))
+    out[:m] = y[:m]
+    return out
+
+
+def decay_env(n, t60, attack=0.0005):
+    t = tvec(n)
+    a = np.minimum(1.0, t / attack) if attack > 0 else 1.0
+    return a * np.exp(-6.91 * t / t60)
+
+
+def hump(n, power=1.0):
+    return np.sin(np.pi * np.linspace(0, 1, n)) ** power
+
+
+def glide(n, pts):
+    """Piecewise-linear curve; pts = [(position 0..1, value), ...]."""
+    xs, ys = zip(*pts)
+    return np.interp(np.linspace(0, 1, n), xs, ys)
+
+
+def burst(rng, dur, t60, lo=None, hi=None, attack=0.0003):
+    """Decaying noise burst: the excitation for impacts."""
+    n = secs(dur)
+    x = rng.standard_normal(n) * decay_env(n, t60, attack)
+    if lo:
+        x = hp(x, lo)
+    if hi:
+        x = lp(x, hi)
+    return x
+
+
+def mix(*parts):
+    """Sum 1-D arrays of different lengths (zero-padded to the longest)."""
+    out = np.zeros(max(len(p) for p in parts))
+    for p in parts:
+        out[:len(p)] += p
+    return out
+
+
+def place(buf, x, t, gain=1.0, pan=None):
+    """Mix x into buf at time t. Mono into stereo uses a constant-power pan (-1..1)."""
+    i = secs(t)
+    if i >= buf.shape[-1]:
+        return
+    x = np.asarray(x) * gain
+    if buf.ndim == 2 and x.ndim == 1:
+        a = ((pan or 0.0) + 1.0) * np.pi / 4.0
+        x = np.vstack([np.cos(a) * x, np.sin(a) * x])
+    m = min(x.shape[-1], buf.shape[-1] - i)
+    buf[..., i:i + m] += x[..., :m]
+
+
+# --- resonant bodies -------------------------------------------------------
+
+def strike(exc, modes, dur):
+    """Modal synthesis: excitation convolved with a bank of damped sinusoids."""
+    n = secs(dur)
+    t = tvec(n)
+    ir = np.zeros(n)
+    for f, t60, a in modes:
+        if 20.0 < f < 0.45 * SR:
+            ir += a * np.exp(-6.91 * t / t60) * np.sin(2 * np.pi * f * t)
+    return signal.fftconvolve(exc, ir)
+
+
+def _modes(rng, f0, ratios, decays, amps, t60, jitter):
+    j = rng.uniform(1 - jitter, 1 + jitter, len(ratios))
+    return [(f0 * r * k, t60 * d, a) for r, d, a, k in zip(ratios, decays, amps, j)]
+
+
+def wood(rng, f0, t60=0.2, jitter=0.03):
+    return _modes(rng, f0, [1, 1.71, 2.45, 3.3, 4.6, 6.1, 7.8],
+                  [1, .75, .6, .45, .35, .28, .2], [1, .6, .5, .35, .25, .18, .12], t60, jitter)
+
+
+def metal(rng, f0, t60=0.05, jitter=0.03):
+    return _modes(rng, f0, [1, 1.53, 2.31, 2.87, 3.62, 4.75],
+                  [1, .8, .7, .55, .45, .35], [1, .8, .6, .5, .4, .3], t60, jitter)
+
+
+def board(rng, f0, t60=0.14, jitter=0.04):
+    return _modes(rng, f0, [1, 2.24, 3.6, 5.1, 6.9, 8.8],
+                  [1, .72, .5, .36, .25, .18], [1, .7, .5, .35, .25, .2], t60, jitter)
+
+
+def creak(rng, dur, rate, res, *, jitter=0.15, grit=0.4, env=None):
+    """Stick-slip friction: a jittery pulse train driving a resonator bank.
+
+    rate: pulses/s (scalar or per-sample array). res: [(freq, Q, gain), ...].
+    """
+    n = secs(dur)
+    rate = np.broadcast_to(np.asarray(rate, dtype=float), (n,)).copy()
+    rate *= 1.0 + jitter * control(rng, n, 25, -1, 1)
+    phase = np.cumsum(rate) / SR
+    idx = np.flatnonzero(np.diff(np.floor(phase)) > 0)
+    pulses = np.zeros(n)
+    pulses[idx] = np.abs(1.0 + grit * rng.standard_normal(len(idx)))
+    if env is None:
+        env = hump(n, 0.6) * (1 + 0.35 * control(rng, n, 9, -1, 1))
+    pulses *= env
+    k = rng.standard_normal(secs(0.0012)) * decay_env(secs(0.0012), 0.0006, 0)
+    exc = signal.fftconvolve(pulses, k)[:n]
+    return lp(sum(g * reson(exc, f, q) for f, q, g in res), 7000)
+
+
+# --- rooms -----------------------------------------------------------------
+
+def room_ir(rng, rt60, *, dur=None, predelay=0.0, hf=0.5, lf=1.15, early=6,
+            er_span=0.04, flutter=None, stereo=False):
+    """Synthetic room impulse: frequency-dependent exponential noise tail,
+    sparse early reflections and optional flutter echo (parallel walls)."""
+
+    def one():
+        n = secs(dur or min(rt60 * 1.25, 6.0))
+        t = tvec(n)
+        nz = rng.standard_normal(n)
+        late = (lp(nz, 250) * np.exp(-6.91 * t / (rt60 * lf))
+                + bp(nz, 250, 2500) * np.exp(-6.91 * t / rt60)
+                + hp(nz, 2500) * np.exp(-6.91 * t / (rt60 * hf)))
+        late *= 1.0 - np.exp(-t / 0.012)
+        late /= np.sqrt(np.sum(late ** 2))
+        er = np.zeros(n)
+        for _ in range(early):
+            i = rng.integers(secs(0.002), secs(er_span))
+            er[i] += rng.uniform(0.15, 0.45) * rng.choice([-1, 1])
+        if flutter:
+            gap = secs(flutter)
+            for k in range(1, 40):
+                if k * gap >= n:
+                    break
+                er[k * gap] += 0.35 * 0.8 ** k * (-1) ** k
+        er = lp(er, 5000)
+        ir = np.concatenate([np.zeros(secs(predelay) + 1), late + er])
+        return ir / np.sqrt(np.sum(ir ** 2))
+
+    return (one(), one()) if stereo else one()
+
+
+def reverb(x, ir, wet, dry=1.0):
+    """Convolve x (mono or stereo) with ir (array, or (L, R) tuple for stereo)."""
+    if isinstance(ir, tuple):
+        if x.ndim == 1:
+            x = np.vstack([x, x])
+        y = np.vstack([signal.fftconvolve(x[c], ir[c]) for c in range(2)])
+    elif x.ndim == 1:
+        y = signal.fftconvolve(x, ir)
+    else:
+        y = np.vstack([signal.fftconvolve(c, ir) for c in x])
+    y *= wet
+    y[..., :x.shape[-1]] += dry * x
+    return y
+
+
+# --- loops -----------------------------------------------------------------
+
+def loopify(x, n, fade):
+    """Seamless loop of n samples: the material after n is equal-power
+    crossfaded into the head, so sample n-1 flows straight into sample 0."""
+    x = np.atleast_2d(x)
+    assert x.shape[1] >= n + fade, "not enough material to loop"
+    out = x[:, :n].copy()
+    k = np.arange(fade) / fade
+    fin, fout = np.sin(0.5 * np.pi * k), np.cos(0.5 * np.pi * k)
+    out[:, :fade] = x[:, :fade] * fin + x[:, n:n + fade] * fout
+    return out
+
+
+def ice_ticks(rng, n, rate):
+    """Snow/ice pellets on glass and stone: Poisson clicks, rate per sample (1/s)."""
+    hits = rng.random(n) < (rate / SR)
+    imp = np.zeros(n)
+    imp[hits] = rng.uniform(0.2, 1.0, hits.sum()) * rng.choice([-1, 1], hits.sum())
+    k = hp(rng.standard_normal(secs(0.002)) * decay_env(secs(0.002), 0.0008, 0), 3000)
+    return signal.fftconvolve(imp, k)[:n]
+
+
+# ---------------------------------------------------------------------------
+# Ambience loops (stereo)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Blizzard_Exterior_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Exterior arrival view / entrance: full blizzard, gust-driven howl, ice pellets.")
+def blizzard_exterior(rng):
+    L, F, W = secs(30), secs(4), secs(1.5)
+    n = L + F + W
+    shared = control(rng, n, 0.35)
+    swell = control(rng, n, 0.07)
+    out = np.zeros((2, n))
+    for ch in range(2):
+        g = 0.65 * shared + 0.35 * control(rng, n, 0.5)
+        if ch == 1:
+            g = np.roll(g, secs(0.25))  # gusts sweep across the listener
+        g = np.clip(0.55 * g + 0.45 * swell, 0, 1) ** 1.4
+
+        def body_gain(f, t, g=g):
+            gt = at(g, t)
+            fc = 180 + 2200 * gt
+            return (0.35 + 0.65 * gt) / np.sqrt(1 + (f / fc) ** 4) * (f > 25)
+
+        body = stft_shape(pink(rng, n), body_gain)
+
+        howl = np.zeros(n)
+        for base, amp in ((430, 1.0), (690, 0.7), (1150, 0.4)):
+            wob = control(rng, n, 0.9, -1, 1)
+
+            def howl_gain(f, t, base=base, wob=wob, g=g):
+                gt = at(g, t)
+                fc = base * (1 + 0.35 * gt + 0.04 * at(wob, t))
+                return gt ** 2.2 * gauss_band(f, fc, 0.035)
+
+            howl += amp * stft_shape(white(rng, n), howl_gain, 8192)
+
+        hiss = bp(white(rng, n), 2500, 9000) * (0.25 + 0.75 * g)
+        ticks = ice_ticks(rng, n, 45 * g)
+        rumble = lp(brown(rng, n), 110, 4) * (0.5 + 0.5 * g)
+        out[ch] = (rmsn(body) + db(-6) * rmsn(howl) + db(-21) * rmsn(hiss)
+                   + db(-22) * rmsn(ticks) + db(-6) * rmsn(rumble))
+    return loopify(out[:, W:], L, F)
+
+
+@sound("SFX_Wind_Interior_Gusts_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Inside near windows/entrance: muffled storm, draught whistle, window-frame rattles.")
+def wind_interior(rng):
+    L, F, W = secs(30), secs(4), secs(2)
+    n = L + F + W
+    g = control(rng, n, 0.25) ** 1.8
+    out = np.zeros((2, n))
+    for ch in range(2):
+        gc = np.clip(g * (0.85 + 0.15 * control(rng, n, 0.6)), 0, 1)
+
+        def body_gain(f, t, gc=gc):
+            gt = at(gc, t)
+            fc = 120 + 500 * gt
+            return (0.3 + 0.7 * gt) / np.sqrt(1 + (f / fc) ** 6) * (f > 25)
+
+        body = stft_shape(pink(rng, n), body_gain)
+
+        def moan_gain(f, t, gc=gc):
+            gt = at(gc, t)
+            return gt ** 2 * gauss_band(f, 95 * (1 + 0.1 * gt), 0.08)
+
+        moan = stft_shape(white(rng, n), moan_gain, 8192)
+        out[ch] = rmsn(body) + db(-8) * rmsn(moan)
+
+    # Draught whistling through a window frame (left of centre).
+    def whistle_gain(f, t):
+        gt = at(g, t)
+        return np.clip(gt - 0.25, 0, 1) ** 2.5 * gauss_band(f, 760 * (1 + 0.12 * gt), 0.012)
+
+    whistle = rmsn(stft_shape(white(rng, n), whistle_gain, 16384))
+    place(out, db(-14) * whistle, 0.0, pan=-0.45)
+
+    # Window-frame rattles when a gust peaks.
+    above = g > 0.7
+    starts = np.flatnonzero(above[1:] & ~above[:-1])
+    last = -1e9
+    for s in starts:
+        if s - last < secs(3):
+            continue
+        last = s
+        t0 = s / SR
+        k = rng.integers(6, 14)
+        rate = rng.uniform(14, 22)
+        for j in range(k):
+            tick = strike(burst(rng, 0.002, 0.0008, hi=9000),
+                          metal(rng, rng.uniform(1100, 1300), 0.025) + wood(rng, 260, 0.04), 0.08)
+            place(out, nrm(tick), t0 + j / rate + rng.uniform(0, 0.012),
+                  db(-20) * np.sin(np.pi * (j + 0.5) / k), pan=-0.6)
+
+    out = reverb(out, room_ir(rng, 0.55, hf=0.45, stereo=True), wet=0.25)
+    return loopify(out[:, W:], L, F)
+
+
+def _periodic_tones(T, n, partials, rng):
+    """Sum of sinusoids whose frequencies are snapped to multiples of 1/T so the
+    result is exactly periodic over the loop (no crossfade needed)."""
+    t = tvec(n)
+    y = np.zeros(n)
+    for f, a in partials:
+        fq = round(f * T) / T
+        y += a * np.sin(2 * np.pi * fq * t + rng.uniform(0, 2 * np.pi))
+    return y
+
+
+def _distant_storm(rng, n, level_cut=250):
+    g = control(rng, n, 0.22) ** 1.6
+
+    def gain(f, t):
+        gt = at(g, t)
+        fc = 70 + level_cut * gt
+        return (0.25 + 0.75 * gt) / np.sqrt(1 + (f / fc) ** 6) * (f > 20)
+
+    return rmsn(stft_shape(pink(rng, n), gain))
+
+
+@sound("SFX_RoomTone_Lobby_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Lobby/reception bed: large still room, boiler hum, storm through thick walls, building settling.")
+def roomtone_lobby(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(3)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        bed = rmsn(lp(pink(rng, n), 500))
+        rumble = rmsn(lp(brown(rng, n), 70, 4))
+        air = rmsn(bp(white(rng, n), 3000, 8000))
+        out[ch] = bed + db(-3) * rumble + db(-26) * air + db(-14) * _distant_storm(rng, n)
+
+    # Two faint settling creaks somewhere in the big room.
+    hall = room_ir(rng, 2.2, predelay=0.03, hf=0.4, stereo=True)
+    for _ in range(2):
+        d = rng.uniform(0.5, 0.9)
+        c = creak(rng, d, glide(secs(d), [(0, 26), (1, 13)]),
+                  [(210, 6, 1), (470, 8, .6), (990, 10, .3)], jitter=0.25)
+        c = reverb(lp(nrm(c), 1500), hall, wet=0.9, dry=0.15)
+        place(out, db(-12) * c / np.max(np.abs(c)), rng.uniform(W / SR + 2, (W + L) / SR - 5))
+
+    out = loopify(out[:, W:], L, F)
+    # Distant boiler/blower hum, exactly periodic in the loop length.
+    for ch in range(2):
+        hum = _periodic_tones(T, L, [(46.5, 1), (93, .5), (139.5, .3), (186, .15), (232.5, .08)], rng)
+        am = 1 + 0.2 * np.sin(2 * np.pi * 3 * tvec(L) / T + ch)
+        out[ch] += db(-12) * rmsn(hum) * am
+    return out
+
+
+@sound("SFX_RoomTone_Corridor_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Third-floor corridor bed: carpeted, close walls (flutter), wall-sconce buzz, ticking pipes.")
+def roomtone_corridor(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(2)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        bed = rmsn(lp(pink(rng, n), 350))
+        rumble = rmsn(lp(brown(rng, n), 60, 4))
+        out[ch] = bed + db(-4) * rumble + db(-20) * _distant_storm(rng, n, 150)
+
+    corridor = room_ir(rng, 0.9, hf=0.3, flutter=0.013, stereo=True)
+    for _ in range(4):  # heating pipes ticking as they expand
+        tick = strike(burst(rng, 0.004, 0.0015, hi=4000), metal(rng, rng.uniform(380, 440), 0.18), 0.6)
+        tick = reverb(lp(nrm(tick), 3000), corridor, wet=0.6, dry=0.5)
+        place(out, db(-16) * tick / np.max(np.abs(tick)), rng.uniform(W / SR + 1, (W + L) / SR - 2))
+
+    out = loopify(out[:, W:], L, F)
+    # Wall-sconce transformer buzz: 120 Hz with odd-ish harmonics, slightly left.
+    t = tvec(L)
+    buzz = np.tanh(3 * np.sin(2 * np.pi * 120 * t)) + 0.3 * np.sin(2 * np.pi * 240 * t + 0.4)
+    buzz = rmsn(fft_band(buzz, lo=100)) * (1 + 0.15 * np.sin(2 * np.pi * 5 * t / T))
+    out[0] += db(-22) * buzz
+    out[1] += db(-27) * buzz
+    return out
+
+
+@sound("SFX_Dread_Bed_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Low tension drone layered under room tone when the creature is near / director raises intensity.")
+def dread_bed(rng):
+    """Fully periodic: every tone and modulator repeats exactly every T seconds,
+    and the noise layers are built and filtered circularly in the FFT domain."""
+    T = 60
+    n = secs(T)
+    t = tvec(n)
+    out = np.zeros((2, n))
+    partials = [(36.7, 1.0), (55.0, .45), (73.4, .35), (77.8, .25), (110.0, .12), (155.6, .06)]
+    for ch in range(2):
+        tones = np.zeros(n)
+        for i, (f, a) in enumerate(partials):
+            # Two slightly detuned copies -> slow beating; detune differs per channel.
+            d = 0.15 + 0.1 * ch + 0.05 * i
+            pair = _periodic_tones(T, n, [(f, a), (f + d, a * 0.8)], rng)
+            lfo = 1 + 0.35 * np.sin(2 * np.pi * (i % 5 + 1) * t / T + rng.uniform(0, 6.28))
+            tones += pair * lfo
+        tones = np.tanh(1.3 * nrm(tones))  # gentle saturation, still periodic
+
+        breath = fft_band(brown(rng, n), 40, 220)
+        breath *= 0.4 + 0.6 * np.sin(np.pi * 7 * t / T) ** 2  # ~8.6 s breathing cycle
+
+        air = fft_gauss(white(rng, n), [(1700, 1.0), (2350, .7), (3100, .4)], 0.02)
+        air *= np.sin(np.pi * (2 + ch) * t / T + 0.3 * ch) ** 6  # sparse metallic swells
+
+        out[ch] = rmsn(tones) + db(-8) * rmsn(breath) + db(-28) * rmsn(air)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Footsteps (mono)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Footstep_Carpet_{v:02d}", variants=[1, 2, 3, 4],
+       use="Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04.")
+def footstep_carpet(rng, variant):
+    buf = np.zeros(secs(0.6))
+    for when, g, bright in ((0.008, 1.0, 1.0), (0.008 + rng.uniform(0.07, 0.1), 0.45, 1.4)):
+        thump = nrm(lp(burst(rng, 0.08, 0.03), 350 * bright))
+        m = secs(0.12)
+        f = rng.uniform(65, 85)
+        body = np.sin(2 * np.pi * f * tvec(m)) * decay_env(m, 0.06, 0.002)
+        pad = nrm(bp(burst(rng, 0.06, 0.025), 180, 1100 * bright))
+        place(buf, mix(thump, 0.6 * body, 0.4 * pad), when, g * rng.uniform(0.85, 1.1))
+    m = secs(0.14)
+    scuff = bp(white(rng, m), 1500, 5000) * hump(m, 1.5)
+    place(buf, nrm(scuff), 0.03, 0.07 * rng.uniform(0.6, 1.3))
+    if variant == 3:  # a board shifts under the carpet
+        c = creak(rng, 0.18, 55, [(240, 6, 1), (610, 8, .5)], jitter=0.2)
+        place(buf, nrm(lp(c, 900)), 0.04, 0.12)
+    return reverb(buf, room_ir(rng, 0.5, hf=0.35), wet=0.1)
+
+
+@sound("SFX_Footstep_Wood_{v:02d}", variants=[1, 2, 3, 4],
+       use="Player footstep on bare floorboards / parquet edges. Randomise among 01-04.")
+def footstep_wood(rng, variant):
+    buf = np.zeros(secs(0.7))
+    f0 = rng.uniform(150, 200)
+    for when, g in ((0.006, 1.0), (0.006 + rng.uniform(0.06, 0.09), 0.5)):
+        heel = nrm(strike(lp(burst(rng, 0.006, 0.0015), 3500), board(rng, f0), 0.4))
+        click = nrm(hp(burst(rng, 0.004, 0.001), 2500))
+        thud = nrm(lp(burst(rng, 0.03, 0.02), 200))
+        place(buf, mix(heel, 0.25 * click, 0.4 * thud), when, g * rng.uniform(0.85, 1.1))
+    if variant in (2, 4):
+        rate = glide(secs(0.3), [(0, 70), (1, 45)])
+        c = creak(rng, 0.3, rate, [(f0 * 1.6, 7, 1), (f0 * 4.1, 9, .6), (2100, 12, .3)])
+        place(buf, nrm(c), 0.03, 0.25)
+    return reverb(buf, room_ir(rng, 0.6, hf=0.5), wet=0.15)
+
+
+# ---------------------------------------------------------------------------
+# Doors (mono)
+# ---------------------------------------------------------------------------
+
+def _latch(rng, f0=1850):
+    return nrm(strike(burst(rng, 0.004, 0.0012, hi=9000), metal(rng, f0, 0.06), 0.25))
+
+
+@sound("SFX_Door_Open", use="Hotel room door: handle turn, latch release, long hinge creak, air.")
+def door_open(rng):
+    buf = np.zeros(secs(3.0))
+    for tt in (0.02, 0.07, 0.11):  # handle spindle ticks
+        tick = strike(burst(rng, 0.003, 0.001, hi=8000), metal(rng, 2600 * rng.uniform(.9, 1.1), 0.03), 0.08)
+        place(buf, nrm(tick), tt, 0.15)
+    spring = creak(rng, 0.18, glide(secs(0.18), [(0, 380), (1, 520)]), [(2400, 14, 1), (3900, 18, .6)], jitter=0.05)
+    place(buf, nrm(spring), 0.02, 0.08)
+    place(buf, _latch(rng), 0.24, 0.55)
+    body = strike(lp(burst(rng, 0.01, 0.004), 1500), wood(rng, 92, 0.25), 0.6)
+    place(buf, nrm(body), 0.245, 0.35)
+    rate = glide(secs(1.4), [(0, 28), (0.25, 95), (0.55, 140), (0.8, 80), (1, 45)])
+    hinge = creak(rng, 1.4, rate, [(880, 14, 1), (1650, 16, .7), (2950, 20, .45), (155, 4, .5), (330, 5, .4)],
+                  jitter=0.2)
+    place(buf, nrm(hinge), 0.42, 0.5)
+    m = secs(1.6)
+    place(buf, nrm(lp(white(rng, m), 500) * hump(m)), 0.45, 0.06)
+    return reverb(buf, room_ir(rng, 0.7, hf=0.45), wet=0.22)
+
+
+@sound("SFX_Door_Close", use="Hotel room door: swing, heavy wooden impact, latch catch, frame rattle.")
+def door_close(rng):
+    buf = np.zeros(secs(3.0))
+    m = secs(0.38)
+    whoosh = bp(white(rng, m), 150, 900) * np.linspace(0, 1, m) ** 2
+    place(buf, nrm(whoosh), 0.02, 0.1)
+    c = creak(rng, 0.25, glide(secs(0.25), [(0, 60), (1, 30)]), [(880, 14, 1), (1650, 16, .6), (160, 4, .5)])
+    place(buf, nrm(c), 0.08, 0.2)
+    hit = 0.4
+    thud = strike(lp(burst(rng, 0.012, 0.004), 2200), wood(rng, 74, 0.45), 1.2)
+    place(buf, nrm(thud), hit, 1.0)
+    place(buf, nrm(lp(burst(rng, 0.06, 0.04), 120)), hit, 0.5)
+    place(buf, _latch(rng, 2100), hit + 0.012, 0.5)
+    place(buf, _latch(rng, 2150), hit + 0.031, 0.2)
+    for j in range(4):  # loose frame/escutcheon rattle
+        tick = strike(burst(rng, 0.002, 0.0006, hi=10000), metal(rng, 3300, 0.02), 0.06)
+        place(buf, nrm(tick), hit + 0.05 + j * rng.uniform(0.03, 0.05), 0.12 * 0.7 ** j)
+    return reverb(buf, room_ir(rng, 0.95, hf=0.45), wet=0.3)
+
+
+@sound("SFX_Door_Locked_Rattle", use="Player tries a locked door (Room 312): handle jiggles, bolt knocks the strike plate.")
+def door_locked_rattle(rng):
+    buf = np.zeros(secs(2.2))
+    for t0, s, k in ((0.02, 1.0, 3), (0.42, 0.85, 2), (0.70, 1.1, 4), (1.15, 0.9, 3)):
+        press = creak(rng, 0.06, 450, [(2500, 12, 1), (4100, 16, .5)], jitter=0.1)
+        place(buf, nrm(press), t0, 0.06 * s)
+        tt = t0 + 0.03
+        for _ in range(k):
+            place(buf, _latch(rng, 1700 * rng.uniform(.95, 1.05)), tt, 0.7 * s * rng.uniform(.8, 1))
+            body = strike(lp(burst(rng, 0.008, 0.003), 1800), wood(rng, 95, 0.18), 0.4)
+            place(buf, nrm(body), tt + 0.002, 0.3 * s)
+            esc = strike(burst(rng, 0.002, 0.0006, hi=10000), metal(rng, 4200, 0.015), 0.05)
+            place(buf, nrm(esc), tt + rng.uniform(0.004, 0.01), 0.15 * s)
+            tt += rng.uniform(0.028, 0.05)
+        place(buf, _latch(rng, 2400), t0 + 0.25, 0.12 * s)  # handle springs back
+    return reverb(buf, room_ir(rng, 0.7, hf=0.45), wet=0.2)
+
+
+# ---------------------------------------------------------------------------
+# Knocks, walls, creature (mono)
+# ---------------------------------------------------------------------------
+
+KNOCK_PATTERNS = {
+    1: [(0.0, 1.0), (0.27, 0.95), (0.55, 1.0)],                 # three even raps
+    2: [(0.0, 1.0), (1.05, 1.0)],                                # two slow, heavy blows
+    3: [(0.0, .9), (0.3, .85), (0.62, .9), (1.45, .8), (2.7, .7)],  # slowing, as if listening
+}
+
+
+@sound("SFX_Knock_Distant_{v:02d}", variants=[1, 2, 3],
+       use="Knocking on a door somewhere else on the floor, heard through walls (director cue).")
+def knock_distant(rng, variant):
+    heavy = variant == 2
+    f0 = rng.uniform(95, 105) if heavy else rng.uniform(120, 140)
+    pattern = KNOCK_PATTERNS[variant]
+    buf = np.zeros(secs(pattern[-1][0] + 3.0))
+    for when, s in pattern:
+        exc = lp(burst(rng, 0.012 if heavy else 0.008, 0.003), (700 if heavy else 1200) + 800 * s)
+        modes = [(f0 * r * rng.uniform(.98, 1.02), t60, a) for r, t60, a in
+                 zip([1, 1.48, 2.1, 2.9, 3.6, 4.8, 6.2], [.22, .18, .13, .1, .08, .06, .05],
+                     [1, .7, .6, .45, .35, .25, .2])]
+        k = mix(nrm(strike(exc, modes, 0.5)), 0.15 * nrm(hp(burst(rng, 0.002, 0.0007), 1500)))
+        if heavy:
+            k = mix(k, 0.5 * nrm(lp(burst(rng, 0.05, 0.03), 140)))
+        place(buf, k, 0.01 + when, s * rng.uniform(0.9, 1.05))
+    buf = hp(lp(buf, 1100, 4), 70)  # through walls
+    return reverb(buf, room_ir(rng, 1.9, predelay=0.025, hf=0.4), wet=0.7, dry=0.3)
+
+
+@sound("SFX_Wall_Scratch_Loop", loop=True,
+       use="Room 312 'sounds in walls': something scratching inside the wall cavity. Point source on the wall.")
+def wall_scratch(rng):
+    L, F, W = secs(12), secs(1), secs(1)
+    n = L + F + W
+    buf = np.zeros(n)
+
+    def stroke(dur, grain_rate, bright):
+        m = secs(dur)
+        env = hump(m, 0.6) * (1 + 0.3 * control(rng, m, 12, -1, 1))
+        fr = bp(white(rng, m), 600 + 600 * bright, 3000 + 3000 * bright)
+        hits = rng.random(m) < grain_rate / SR
+        imp = np.zeros(m)
+        imp[hits] = rng.uniform(0.3, 1.0, hits.sum())
+        k = rng.standard_normal(secs(0.002)) * decay_env(secs(0.002), 0.0012, 0)
+        grain = signal.fftconvolve(imp, k)[:m]
+        grain = sum(reson(grain, f, 5) for f in rng.uniform(1200, 3200, 2))
+        return env * (0.6 * rmsn(fr) + 0.9 * rmsn(grain))
+
+    t = 0.0
+    while t < n / SR:
+        kind = rng.choice(["drag", "scritch", "cluster"], p=[.4, .35, .25])
+        if kind == "drag":
+            d = rng.uniform(0.5, 1.2)
+            place(buf, stroke(d, rng.uniform(60, 140), rng.uniform(.3, .6)), t, rng.uniform(.5, .8))
+            t += d + rng.uniform(0.2, 1.2)
+        elif kind == "scritch":
+            d = rng.uniform(0.12, 0.3)
+            place(buf, stroke(d, rng.uniform(200, 350), rng.uniform(.6, .9)), t, rng.uniform(.6, 1.0))
+            t += d + rng.uniform(0.15, 0.9)
+        else:
+            for _ in range(3):
+                d = rng.uniform(0.1, 0.18)
+                place(buf, stroke(d, rng.uniform(220, 380), rng.uniform(.6, .9)), t, rng.uniform(.7, 1.0))
+                t += d + rng.uniform(0.08, 0.14)
+            t += rng.uniform(0.4, 1.4)
+
+    wall = lp(buf, 1800, 3) + 0.5 * reson(buf, 210, 4) + 0.3 * reson(buf, 470, 6)
+    wall = hp(wall, 80)
+    wall = reverb(wall, room_ir(rng, 0.18, hf=0.5), wet=0.4)
+    return loopify(wall[W:], L, F)[0]
+
+
+@sound("SFX_Creature_Step_{v:02d}", variants=[1, 2, 3],
+       use="Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click.")
+def creature_step(rng, variant):
+    buf = np.zeros(secs(1.6))
+    tip = strike(hp(burst(rng, 0.0015, 0.0005), 1500), metal(rng, rng.uniform(1800, 2100), 0.025, 0.08), 0.15)
+    place(buf, nrm(tip), 0.01, 0.8)
+    delay = rng.uniform(0.015, 0.04)
+    weight = strike(lp(burst(rng, 0.03, 0.012), 400),
+                    [(45, .3, 1), (68, .25, .7), (110, .18, .5)], 0.8)
+    place(buf, nrm(weight), 0.01 + delay, 1.0)
+    place(buf, nrm(lp(burst(rng, 0.08, 0.05), 180)), 0.01 + delay, 0.5)
+    groan_len = rng.uniform(0.45, 0.7)
+    groan = creak(rng, groan_len, glide(secs(groan_len), [(0, 18), (1, 9)]),
+                  [(160, 5, 1), (340, 6, .7), (720, 8, .4)], jitter=0.3, grit=0.6)
+    place(buf, nrm(groan), 0.08, 0.35)
+    if variant != 2:  # a joint clicks / creaks as the limb lifts
+        j = creak(rng, 0.1, 300 * rng.uniform(.8, 1.2), [(2300, 10, 1), (3600, 14, .5)], jitter=0.1)
+        place(buf, nrm(j), 0.25 + rng.uniform(0, 0.15), 0.25)
+    return reverb(buf, room_ir(rng, 0.9, hf=0.35, flutter=0.013), wet=0.25)
+
+
+@sound("SFX_Creature_Clicks", use="Stiltwalker vocalisation: irregular accelerating bone/throat clicks over a breathy hiss.")
+def creature_clicks(rng):
+    n = secs(4.2)
+    buf = np.zeros(n)
+    kernel_len = secs(0.04)
+    for start, count in ((0.1, 9), (1.3, 14), (2.5, 6)):
+        t = start
+        gap = rng.uniform(0.07, 0.09)
+        for i in range(count):
+            exc = np.zeros(kernel_len)
+            exc[:secs(0.0015)] = burst(rng, 0.0015, 0.0005)
+            click = sum(g * reson(exc, f * rng.uniform(.92, 1.08), q)
+                        for f, q, g in ((950, 6, 1), (2300, 9, .7), (3700, 12, .4)))
+            click += 0.3 * reson(exc, 280, 3)
+            amp = rng.uniform(0.5, 1.0) * (0.6 + 0.4 * i / count)
+            place(buf, nrm(click), t, amp)
+            if rng.random() < 0.25:  # rattled double click
+                place(buf, nrm(click), t + 0.004, amp * 0.5)
+            t += gap * rng.uniform(0.85, 1.15)
+            gap = max(0.022, gap * 0.9)
+    breath_env = glide(n, [(0, 0), (0.05, 1), (0.3, .4), (0.35, 1), (0.6, .5), (0.62, .8), (0.9, .3), (1, 0)])
+    breath = lp(bp(white(rng, n), 400, 2200), 2500, 4) * (1 + 0.4 * control(rng, n, 6, -1, 1))
+    buf += 0.012 * rmsn(breath) * breath_env * np.max(np.abs(buf))
+    return reverb(buf, room_ir(rng, 0.6, hf=0.4), wet=0.25)
+
+
+# ---------------------------------------------------------------------------
+# Scare sting (stereo)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Scare_Sting_01", stereo=True,
+       use="Authored scare cue (non-diegetic, 2D): riser into a struck-metal hit, sub drop and a dissonant decaying cluster.")
+def scare_sting(rng):
+    hit = 0.7
+    n = secs(7.0)
+    out = np.zeros((2, n))
+    t = tvec(n)
+
+    # Riser: noise sweeping up + tones gliding into the hit.
+    m = secs(hit)
+    rise = (np.arange(m) / m) ** 3
+
+    def riser_gain(f, tt):
+        fc = 300 * 10 ** (np.clip(tt / hit, 0, 1))
+        return gauss_band(f, fc, 0.5)
+
+    for ch in range(2):
+        r = stft_shape(white(rng, m), riser_gain, 2048) * rise
+        tones = np.zeros(m)
+        for f in (180, 184, 191):
+            fr = glide(m, [(0, f), (1, f * 1.22)]) * (1 + 0.003 * ch)
+            tones += np.sin(2 * np.pi * np.cumsum(fr) / SR)
+        out[ch, :m] += 0.35 * rmsn(r) * rise + 0.25 * rmsn(tones) * rise
+
+    # Hit: struck metal sheet with many inharmonic modes.
+    freqs = np.geomspace(150, 4500, 25) * rng.uniform(0.93, 1.07, 25)
+    modes = [(f, rng.uniform(0.4, 2.5), 1 / np.sqrt(i + 1)) for i, f in enumerate(freqs)]
+    sheet = nrm(strike(lp(burst(rng, 0.02, 0.008), 6000), modes, 3.0))
+    place(out, sheet, hit, 0.8, pan=-0.15)
+    place(out, nrm(strike(lp(burst(rng, 0.02, 0.008), 6000), modes, 3.0)), hit + 0.011, 0.5, pan=0.4)
+
+    # Sub drop + thud.
+    m = secs(2.5)
+    fr = 28 + 30 * np.exp(-tvec(m) / 0.35)
+    sub = np.sin(2 * np.pi * np.cumsum(fr) / SR) * decay_env(m, 1.8, 0.005)
+    place(out, nrm(sub), hit, 0.9)
+    place(out, nrm(lp(burst(rng, 0.15, 0.08), 150)), hit, 0.6)
+
+    # Dissonant cluster: band-limited saws, pitch sags, timbre darkens.
+    voices = [(110.0, -0.7), (116.54, 0.6), (164.81, -0.3), (174.61, 0.35), (246.94, 0.0)]
+    m = n - secs(hit)
+    tt = tvec(m)
+    env = decay_env(m, 4.5, 0.01) * (0.6 + 0.4 * np.exp(-tt / 0.3))
+    for f0, pan in voices:
+        f = f0 * 2 ** (-(40 / 1200) * np.minimum(tt / 4.0, 1) + 0.002 * control(rng, m, 3, -1, 1))
+        phase = 2 * np.pi * np.cumsum(f) / SR
+        v = np.zeros(m)
+        for k in range(1, int(8000 / f0)):
+            v += np.sin(k * phase) / k * np.exp(-k * 0.05 * (1 + 3 * tt))
+        place(out, rmsn(v) * env, hit, 0.12, pan=pan)
+
+    return reverb(out, room_ir(rng, 3.2, predelay=0.02, hf=0.45, stereo=True), wet=0.5)
+
+
+# ---------------------------------------------------------------------------
+# Interaction + UI (mono)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Pickup", use="Player picks up a collectible/evidence item: handling rustle, small object tick, light weight.")
+def pickup(rng):
+    n = secs(0.7)
+    buf = np.zeros(n)
+    m = secs(0.28)
+    shape = glide(m, [(0, 0), (.1, 1), (.4, .2), (.55, .8), (1, 0)])
+    rustle = bp(white(rng, m), 1200, 7000) * shape * (1 + 0.6 * control(rng, m, 80, -1, 1))
+    place(buf, nrm(rustle), 0.005, 0.35)
+    tick = strike(burst(rng, 0.003, 0.001), wood(rng, 1900, 0.03), 0.12)
+    place(buf, nrm(tick), 0.06, 0.6)
+    place(buf, nrm(lp(burst(rng, 0.03, 0.015), 250)), 0.07, 0.35)
+    return reverb(buf, room_ir(rng, 0.4, hf=0.5), wet=0.1)
+
+
+@sound("SFX_UI_Hover", target_db=-9.0, use="Menu item hover: tiny bakelite tick. Mastered quieter on purpose.")
+def ui_hover(rng):
+    buf = np.zeros(secs(0.12))
+    place(buf, strike(burst(rng, 0.0015, 0.0004, hi=12000),
+                      [(2850, .012, 1), (4650, .008, .6), (610, .02, .4)], 0.06), 0.002)
+    return buf
+
+
+@sound("SFX_UI_Confirm", target_db=-6.0, use="Menu confirm: switch clack then a muted reception desk-bell tone.")
+def ui_confirm(rng):
+    buf = np.zeros(secs(1.3))
+    for when, g in ((0.004, 1.0), (0.045, 0.6)):  # press + release
+        clack = strike(burst(rng, 0.002, 0.0006, hi=10000),
+                       [(1700, .015, 1), (3400, .012, .7), (5200, .008, .4), (400, .02, .5)], 0.06)
+        place(buf, nrm(clack), when, g)
+    m = secs(1.2)
+    tt = tvec(m)
+    bell = np.zeros(m)
+    for r, t60, a in ((1, .9, 1), (2.02, .5, .5), (2.76, .4, .35), (5.4, .2, .2), (8.93, .1, .1)):
+        for det in (0.0, 1.5):  # paired partials beat slightly
+            bell += a * np.exp(-6.91 * tt / t60) * np.sin(2 * np.pi * (740 * r + det) * tt)
+    bell = lp(bell * np.minimum(1, tt / 0.002), 5000)
+    place(buf, nrm(bell), 0.05, 0.55)
+    return buf
+
+
+# ---------------------------------------------------------------------------
+# Finishing, checks, output
+# ---------------------------------------------------------------------------
+
+def finish(x, spec):
+    """DC/rumble removal, tail trim and fades (one-shots), peak normalisation,
+    TPDF dither to int16. Returns (int16 array shaped (ch, n), clipped count)."""
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    if spec.stereo and x.shape[0] == 1:
+        x = np.vstack([x, x])
+    if not spec.stereo and x.shape[0] == 2:
+        x = x.mean(axis=0, keepdims=True)
+    if spec.loop:
+        x = x - x.mean(axis=1, keepdims=True)
+    else:
+        x = hp(x, 20)
+        env = np.max(np.abs(x), axis=0)
+        last = np.flatnonzero(env > env.max() * db(-65))
+        end = min(x.shape[1], (last[-1] if len(last) else x.shape[1]) + secs(0.05))
+        x = x[:, :end]
+        fi, fo = secs(0.001), min(secs(0.04), end // 4)
+        x[:, :fi] *= np.linspace(0, 1, fi)
+        x[:, -fo:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, fo))
+    x *= db(spec.target_db) / np.max(np.abs(x))
+    d = rng_for(spec.name + "/dither")
+    tpdf = d.random(x.shape) - d.random(x.shape)
+    q = np.round(x * 32767 + tpdf)
+    clipped = int(np.sum(np.abs(q) > 32767))
+    return np.clip(q, -32768, 32767).astype(np.int16), clipped
+
+
+def seam_check(q):
+    """Loop seam: high-passed signal across the wrap point must not spike
+    above what the material does elsewhere. Returns worst ratio (<1.2 passes)."""
+    x = q.astype(float)
+    w = secs(0.25)
+    worst = 0.0
+    for c in x:
+        seg = np.concatenate([c[-w:], c[:w]])
+        h = hp(seg, 5000, 4)[secs(0.03):]
+        mid = w - secs(0.03)
+        r = secs(0.002)
+        seam = np.max(np.abs(h[mid - r:mid + r]))
+        rest = np.max(np.abs(np.concatenate([h[:mid - r], h[mid + r:]])))
+        worst = max(worst, seam / max(rest, 1e-9))
+    return worst
+
+
+def dbfs(v):
+    return 20 * np.log10(max(v, 1e-9) / 32768)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--only", nargs="*", default=None)
+    ap.add_argument("--no-manifest", action="store_true")
+    args = ap.parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    specs = [s for s in REGISTRY if not args.only or any(o.lower() in s.name.lower() for o in args.only)]
+    rows, failed, total = [], [], 0
+    print(f"{'file':34} {'ch':>2} {'dur s':>6} {'loop':>4} {'peak':>7} {'rms':>7} {'clip':>4} {'check':>14}  time")
+    for spec in specs:
+        t0 = time.time()
+        q, clipped = finish(spec.fn(rng_for(spec.name), **spec.kwargs), spec)
+        path = args.out / f"{spec.name}.wav"
+        wavfile.write(path, SR, q.T if q.shape[0] > 1 else q[0])
+        total += path.stat().st_size
+
+        peak = dbfs(np.max(np.abs(q.astype(float))))
+        rms = dbfs(np.sqrt(np.mean(q.astype(float) ** 2)))
+        if spec.loop:
+            ratio = seam_check(q)
+            ok = ratio < 1.2
+            check = f"seam {ratio:4.2f} {'ok' if ok else 'FAIL'}"
+        else:
+            edge = dbfs(max(abs(int(q[c, i])) for c in range(q.shape[0]) for i in (0, -1)) + 1e-9)
+            ok = edge < -60
+            check = f"edges {'ok' if ok else 'FAIL'}"
+        ok = ok and clipped == 0 and abs(peak - spec.target_db) < 0.5
+        if not ok:
+            failed.append(spec.name)
+        dur = q.shape[1] / SR
+        print(f"{spec.name:34} {q.shape[0]:>2} {dur:6.2f} {'yes' if spec.loop else 'no':>4} "
+              f"{peak:7.2f} {rms:7.2f} {clipped:4d} {check:>14}  {time.time() - t0:.1f}s")
+        rows.append((spec, q.shape[0], dur, peak))
+
+    print(f"\n{len(specs)} files, {total / 1e6:.1f} MB -> {args.out}")
+    if not args.only and not args.no_manifest:
+        write_manifest(rows, total)
+        print(f"manifest -> {MANIFEST.relative_to(ROOT)}")
+    if failed:
+        print("FAILED checks:", ", ".join(failed))
+        return 1
+    return 0
+
+
+def write_manifest(rows, total_bytes):
+    lines = [
+        "# Audio manifest — procedural sound set",
+        "",
+        "Generated by `Tools/Audio/generate_audio.py`. **Do not edit by hand**: the table is rewritten "
+        "on every full run.",
+        "",
+        "Regenerate (from the repository root):",
+        "",
+        "```powershell",
+        "uv run --with numpy --with scipy Tools/Audio/generate_audio.py",
+        "```",
+        "",
+        "Output: `SourceAssets/Generated/Audio/`, 48 kHz, 16-bit PCM WAV (TPDF dither). Mono for point "
+        "sources, stereo for ambience beds and the 2D scare sting. Deterministic: each file is seeded "
+        "from the CRC32 of its name, so a rerun with the same NumPy/SciPy gives the same audio.",
+        "",
+        "Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9 dBFS and UI "
+        "confirm -6 dBFS (deliberately quieter). Loops are seamless (crossfaded tail-to-head or exactly "
+        "periodic) and the seam is checked for clicks on every run; set **Looping** on the imported "
+        "SoundWave.",
+        "",
+        "Licence for every row: **original, generated** — synthesised from scratch by the script above "
+        "for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). "
+        "Owned by the project; no attribution required.",
+        "",
+        f"Total size: {total_bytes / 1e6:.1f} MB across {len(rows)} files.",
+        "",
+        "| File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for spec, ch, dur, peak in rows:
+        lines.append(f"| `{spec.name}.wav` | {'stereo' if ch == 2 else 'mono'} | {dur:.2f} | "
+                     f"{'yes' if spec.loop else 'no'} | {peak:.1f} | {spec.use} | {spec.generator} | "
+                     f"original, generated |")
+    lines += [
+        "",
+        "## Notes for import (Milestone 4)",
+        "",
+        "- Import through the editor into `Content/Audio/...`; keep the WAVs here as the source of truth.",
+        "- Footstep, knock and creature-step variants are meant for a random container (MetaSound or "
+        "Sound Cue) with small pitch (±3%) and volume (±2 dB) randomisation.",
+        "- `SFX_Dread_Bed_Loop` is a layer for the horror director to fade in/out, not a constant bed.",
+        "- `SFX_Wall_Scratch_Loop` should be a spatialised point source on the Room 312 wall with a "
+        "short attenuation radius.",
+        "",
+    ]
+    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    MANIFEST.write_text("\n".join(lines), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
