@@ -26,11 +26,7 @@ public class Kamra : ModuleRules
 		PublicIncludePaths.AddRange(new string[] {
 			"Kamra",
 			"Kamra/Variant_Horror",
-			"Kamra/Variant_Horror/UI",
-			"Kamra/Variant_Shooter",
-			"Kamra/Variant_Shooter/AI",
-			"Kamra/Variant_Shooter/UI",
-			"Kamra/Variant_Shooter/Weapons"
+			"Kamra/Variant_Horror/UI"
 		});
 
 		// Uncomment if you are using Slate UI
