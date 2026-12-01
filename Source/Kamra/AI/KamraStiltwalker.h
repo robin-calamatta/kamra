@@ -116,6 +116,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
 	TSoftObjectPtr<USoundBase> ChargeSound;
 
+	/** Skittering limbs while it runs. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
+	TSoftObjectPtr<USoundBase> CrawlLoop;
+
 	UPROPERTY(BlueprintAssignable, Category = "Stiltwalker")
 	FKamraCreatureStateSignature OnStateChanged;
 
@@ -198,6 +202,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Audio")
 	TObjectPtr<class UAudioComponent> BreathAudio;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Audio")
+	TObjectPtr<class UAudioComponent> CrawlAudio;
 
 	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Body")
 	TObjectPtr<UStaticMeshComponent> Torso;

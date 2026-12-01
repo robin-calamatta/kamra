@@ -91,6 +91,14 @@ AKamraStiltwalker::AKamraStiltwalker()
 	BreathAudio->AttenuationOverrides.FalloffDistance = 650.0f;
 	BreathAudio->SetVolumeMultiplier(0.8f);
 
+	CrawlLoop = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Creature_Crawl_Loop.SFX_Creature_Crawl_Loop")));
+	CrawlAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("Crawl"));
+	CrawlAudio->SetupAttachment(GetCapsuleComponent());
+	CrawlAudio->bAutoActivate = false;
+	CrawlAudio->bOverrideAttenuation = true;
+	CrawlAudio->AttenuationOverrides = BreathAudio->AttenuationOverrides;
+	CrawlAudio->AttenuationOverrides.FalloffDistance = 1400.0f;
+
 	OpenZones.Add(0);
 }
 
@@ -352,6 +360,7 @@ void AKamraStiltwalker::Deactivate()
 	SetActorEnableCollision(false);
 	PathPoints.Reset();
 	BreathAudio->Stop();
+	CrawlAudio->Stop();
 }
 
 void AKamraStiltwalker::SetState(EKamraCreatureState NewState)
@@ -704,6 +713,18 @@ void AKamraStiltwalker::Tick(float DeltaSeconds)
 	}
 	Think(DeltaSeconds);
 	AnimateBody(DeltaSeconds);
+
+	// Skittering while it runs
+	const bool bRunning = GetVelocity().Size2D() > 330.0f;
+	if (bRunning && !CrawlAudio->IsPlaying() && !CrawlLoop.IsNull() && FPackageName::DoesPackageExist(CrawlLoop.ToSoftObjectPath().GetLongPackageName()))
+	{
+		CrawlAudio->SetSound(CrawlLoop.LoadSynchronous());
+		CrawlAudio->FadeIn(0.3f, 1.0f);
+	}
+	else if (!bRunning && CrawlAudio->IsPlaying())
+	{
+		CrawlAudio->FadeOut(0.6f, 0.0f);
+	}
 
 	// Footfalls
 	StepDistance += GetVelocity().Size2D() * DeltaSeconds;

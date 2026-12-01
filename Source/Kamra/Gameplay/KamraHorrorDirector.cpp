@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "Gameplay/KamraEventActors.h"
 #include "Gameplay/KamraHidingSpot.h"
+#include "Engine/PointLight.h"
+#include "Components/LightComponent.h"
 #include "Interaction/KamraDoor.h"
 #include "Interaction/KamraPickup.h"
 #include "Inventory/KamraInventoryComponent.h"
@@ -98,7 +100,36 @@ void AKamraHorrorDirector::BeginPlay()
 			HideBreathAudio->Play();
 		}
 	}
+	for (APointLight* Light : FlickerLights)
+	{
+		BaseIntensities.Add(Light ? Light->GetLightComponent()->Intensity : 0.0f);
+	}
 	NextQuietKnock = Random.FRandRange(QuietKnockInterval.X * 0.5f, QuietKnockInterval.Y * 0.5f);
+}
+
+void AKamraHorrorDirector::TickFlicker(float DeltaSeconds)
+{
+	FlickerSoundCooldown -= DeltaSeconds;
+	const bool bCreatureOut = Creature && Creature->GetState() != EKamraCreatureState::Dormant;
+	for (int32 Index = 0; Index < FlickerLights.Num(); ++Index)
+	{
+		APointLight* Light = FlickerLights[Index];
+		if (!Light || !BaseIntensities.IsValidIndex(Index) || BaseIntensities[Index] <= 0.0f)
+		{
+			continue;
+		}
+		const float Distance = bCreatureOut ? FVector::Dist(Light->GetActorLocation(), Creature->GetActorLocation()) : BIG_NUMBER;
+		const float Nearness = FMath::Clamp(1.0f - Distance / FlickerRadius, 0.0f, 1.0f);
+		// Near the creature the bulb browns out and stutters; otherwise a very rare single blink.
+		const bool bStutter = Nearness > 0.0f ? Random.FRand() < 0.35f + Nearness * 0.5f : Random.FRand() < 0.002f;
+		const float Scale = bStutter ? Random.FRandRange(0.0f, 0.5f) : 1.0f - Nearness * 0.4f;
+		Light->GetLightComponent()->SetIntensity(BaseIntensities[Index] * Scale);
+		if (bStutter && FlickerSound && FlickerSoundCooldown <= 0.0f)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, FlickerSound, Light->GetActorLocation(), 0.6f);
+			FlickerSoundCooldown = 2.5f;
+		}
+	}
 }
 
 void AKamraHorrorDirector::StartExpedition()
@@ -413,6 +444,8 @@ void AKamraHorrorDirector::Tick(float DeltaSeconds)
 		const bool bHiding = Pawn && AKamraHidingSpot::FindSpotOf(Pawn) != nullptr;
 		HideBreathAudio->SetVolumeMultiplier(bHiding ? 0.5f + Intensity * 0.5f : 0.001f);
 	}
+
+	TickFlicker(DeltaSeconds);
 
 	// Long quiet stretches, broken now and then by something far away.
 	NextQuietKnock -= DeltaSeconds;

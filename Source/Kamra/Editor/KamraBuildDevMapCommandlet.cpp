@@ -191,6 +191,7 @@ namespace KamraDevMap
 		USoundBase* MusicBoxTune = nullptr; // optional
 		USoundBase* Heartbeat = nullptr;    // optional
 		USoundBase* HideBreath = nullptr;   // optional
+		USoundBase* LightFlicker = nullptr; // optional
 
 		UMaterialInterface* Wallpaper = nullptr;
 		UMaterialInterface* Carpet = nullptr;
@@ -322,6 +323,7 @@ namespace KamraDevMap
 			MusicBoxTune = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Nursery_MusicBox"));
 			Heartbeat = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Heartbeat_Loop"));
 			HideBreath = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Player_Breath_Hide_Loop"));
+			LightFlicker = LoadOptional<USoundBase>(Sfx, TEXT("SFX_Light_Flicker"));
 
 			Snow = LoadOptional<UMaterialInterface>(Surfaces, TEXT("MI_Snow"));
 			if (!Snow)
@@ -1061,6 +1063,14 @@ namespace KamraDevMap
 		Director->ScareSting = K.Scare;
 		Director->Heartbeat = K.Heartbeat;
 		Director->HideBreath = K.HideBreath;
+		Director->FlickerSound = K.LightFlicker;
+		for (TActorIterator<APointLight> It(B.World); It; ++It)
+		{
+			if (It->GetActorLabel().Contains(TEXT("Sconce")) || It->GetActorLabel().Contains(TEXT("Room31")) || It->GetActorLabel().Contains(TEXT("Lobby_Desk")))
+			{
+				Director->FlickerLights.Add(*It);
+			}
+		}
 		if (K.KeyPickup)
 		{
 			Key->PickupSound = K.KeyPickup;

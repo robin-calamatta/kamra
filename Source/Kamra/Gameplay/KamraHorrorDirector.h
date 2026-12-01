@@ -83,6 +83,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
 	TObjectPtr<USoundBase> Heartbeat;
 
+	/** Lights that stutter when the creature is near (and very rarely on their own). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Lights")
+	TArray<TObjectPtr<class APointLight>> FlickerLights;
+
+	/** Within this distance of the creature a light stutters. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Lights")
+	float FlickerRadius = 700.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TObjectPtr<USoundBase> FlickerSound;
+
 	/** 2D held breath while the player hides. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
 	TObjectPtr<USoundBase> HideBreath;
@@ -141,6 +152,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> HideBreathAudio;
+
+	void TickFlicker(float DeltaSeconds);
+	TArray<float> BaseIntensities;
+	float FlickerSoundCooldown = 0.0f;
 
 	float Intensity = 0.0f;
 	float NextQuietKnock = 0.0f;
