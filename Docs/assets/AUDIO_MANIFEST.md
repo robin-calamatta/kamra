@@ -14,7 +14,7 @@ Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9
 
 Licence for every row: **original, generated** — synthesised from scratch by the script above for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). Owned by the project; no attribution required.
 
-Total size: 42.0 MB across 40 files.
+Total size: 46.2 MB across 51 files.
 
 | File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |
 |---|---|---|---|---|---|---|---|
@@ -58,6 +58,17 @@ Total size: 42.0 MB across 40 files.
 | `SFX_Death_Sting.wav` | stereo | 4.00 | no | -3.0 | Non-diegetic death cue (2D): low restrained dissonant cluster that dissolves into wind. | `death_sting()` | original, generated |
 | `SFX_Wall_Knock_Hollow.wav` | mono | 0.67 | no | -3.0 | Room 312 puzzle: player knocks on a wall with a hollow cavity behind it (boomy, ringing). | `wall_knock_hollow()` | original, generated |
 | `SFX_Wall_Knock_Solid.wav` | mono | 0.57 | no | -3.0 | Room 312 puzzle: the same knock on a solid wall (dull, short) for contrast. | `wall_knock_solid()` | original, generated |
+| `SFX_Door_Unlock.wav` | mono | 1.32 | no | -3.0 | Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts. | `door_unlock()` | original, generated |
+| `SFX_Key_Pickup.wav` | mono | 0.51 | no | -3.0 | Picking up a brass room key on a heavy fob: fob clack, ring jingle. | `key_pickup()` | original, generated |
+| `SFX_Creature_Breath_Loop.wav` | mono | 8.00 | yes | -3.0 | Stiltwalker idle presence: slow, airy, narrow-throat breathing with stray clicks. Spatialised, 8 s loop. | `creature_breath()` | original, generated |
+| `SFX_Creature_Crawl_Loop.wav` | mono | 6.00 | yes | -3.0 | Stiltwalker crawling on walls/ceiling: several limb tips tapping in shifting rhythms, short scrapes. 6 s loop. | `creature_crawl()` | original, generated |
+| `SFX_Creature_Charge.wav` | mono | 2.78 | no | -3.0 | Stiltwalker bursts into speed (chase start): accelerating limb strikes, heavy weight, skid. | `creature_charge()` | original, generated |
+| `SFX_Heartbeat_Loop.wav` | mono | 4.00 | yes | -6.0 | Player tension layer (2D) during chase/hiding: low heartbeat at 120 bpm, 4 s seamless loop. | `heartbeat()` | original, generated |
+| `SFX_Player_Breath_Hide_Loop.wav` | mono | 6.00 | yes | -6.0 | Player held, shaky nasal breathing while hiding (2D). 6 s loop. | `player_breath_hide()` | original, generated |
+| `SFX_SecondExit_Appear.wav` | mono | 3.39 | no | -3.0 | Room 312: the impossible second exit forms in the wall: pressure swell, wood groans, plaster crumble, settle. | `second_exit_appear()` | original, generated |
+| `SFX_Photo_Pickup.wav` | mono | 0.68 | no | -3.0 | Picking up the 1974 photograph: stiff paper slide, flex crackle. | `photo_pickup()` | original, generated |
+| `SFX_Nursery_MusicBox.wav` | mono | 8.80 | no | -3.0 | Room 312 nursery: music box playing an original tune, detuned with age, winding down. | `nursery_musicbox()` | original, generated |
+| `SFX_Light_Flicker.wav` | mono | 2.41 | no | -3.0 | Wall sconce / ceiling light flickering: ballast buzz gating on and off with switch ticks. | `light_flicker()` | original, generated |
 
 ## Notes for import (Milestone 4)
 

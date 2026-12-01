@@ -1175,6 +1175,247 @@ def wall_knock_solid(rng):
 
 
 # ---------------------------------------------------------------------------
+# Batch 3: Room 312 events, creature presence/chase, player tension
+# ---------------------------------------------------------------------------
+
+def _tip(rng, f=None, g=1.0):
+    """A hard pointed limb tip striking plaster/wood."""
+    f = f or rng.uniform(1600, 2400)
+    tip = nrm(strike(hp(burst(rng, 0.0015, 0.0005), 1500), metal(rng, f, 0.02, 0.08), 0.08))
+    thud = nrm(lp(burst(rng, 0.012, 0.005), 600))
+    return g * mix(tip, 0.4 * thud)
+
+
+@sound("SFX_Door_Unlock", use="Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts.")
+def door_unlock(rng):
+    buf = np.zeros(secs(1.6))
+    m = secs(0.25)
+    place(buf, nrm(bp(white(rng, m), 2000, 7000) * hump(m, 0.5)), 0.0, 0.12)  # key slides in
+    for t in np.sort(rng.uniform(0.02, 0.23, 5)):  # over the pins
+        place(buf, nrm(strike(burst(rng, 0.001, 0.0003), metal(rng, rng.uniform(3200, 4400), 0.02), 0.06)), t, 0.25)
+    turn = creak(rng, 0.25, 300, [(3000, 14, 1), (4500, 18, .5)], jitter=0.2)
+    place(buf, nrm(turn), 0.35, 0.12)
+    place(buf, _latch(rng, 1500), 0.62, 1.0)                                   # bolt throws back
+    place(buf, nrm(strike(lp(burst(rng, 0.008, 0.003), 1500), wood(rng, 95, 0.2), 0.4)), 0.622, 0.5)
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3900, 0.03), 0.08)), 0.66, 0.2)  # spring
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3500, 0.02), 0.06)), 0.82, 0.12)  # key settles
+    return reverb(buf, room_ir(rng, 0.7, hf=0.45), wet=0.2)
+
+
+@sound("SFX_Key_Pickup", use="Picking up a brass room key on a heavy fob: fob clack, ring jingle.")
+def key_pickup(rng):
+    buf = np.zeros(secs(0.8))
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), [(1200, .03, 1), (2100, .02, .6)], 0.08)), 0.02, 0.6)
+    for _ in range(rng.integers(4, 7)):
+        place(buf, nrm(strike(burst(rng, 0.001, 0.0003), metal(rng, rng.uniform(3200, 4500), rng.uniform(.05, .15)), 0.3)),
+              rng.uniform(0.04, 0.35), rng.uniform(0.3, 0.8))
+    m = secs(0.15)
+    place(buf, nrm(bp(white(rng, m), 1500, 6000) * hump(m)), 0.0, 0.1)
+    return reverb(buf, room_ir(rng, 0.4, hf=0.5), wet=0.1)
+
+
+@sound("SFX_Creature_Breath_Loop", loop=True,
+       use="Stiltwalker idle presence: slow, airy, narrow-throat breathing with stray clicks. Spatialised, 8 s loop.")
+def creature_breath(rng):
+    L, F, W = secs(8), secs(1), secs(0.5)
+    n = L + F + W
+    buf = np.zeros(n)
+    t = 0.0
+    while t < n / SR:
+        for kind in ("in", "out"):
+            dur = rng.uniform(0.9, 1.4) if kind == "in" else rng.uniform(1.0, 1.6)
+            m = secs(dur)
+            shift = rng.uniform(0.92, 1.08)
+
+            def gain(f, tt, kind=kind, dur=dur, shift=shift):
+                k = np.clip(tt / dur, 0, 1)
+                rise = (1 + 0.25 * k) if kind == "in" else (1.1 - 0.15 * k)
+                g = 0.5 * gauss_band(f, 450 * shift, 0.4)
+                for fc, a in ((1100, 1), (2600, .7), (4200, .4)):
+                    g = g + a * gauss_band(f, fc * shift * rise, 0.12)
+                return g
+
+            b = stft_shape(white(rng, m), gain, 2048)
+            rate = rng.uniform(25, 45) * (1 + 0.3 * control(rng, m, 8, -1, 1))
+            rasp = 0.75 + 0.25 * np.abs(np.sin(np.pi * np.cumsum(rate) / SR)) ** 3
+            env = glide(m, [(0, 0), (.3, 1), (.7, .8), (1, 0)]) ** (1.5 if kind == "in" else 1.0)
+            place(buf, rmsn(b) * rasp * env, t, 0.6 if kind == "in" else 1.0)
+            t += dur + rng.uniform(0.1, 0.3)
+        if rng.random() < 0.6:
+            place(buf, 3 * _click(rng, ((1400, 7, 1), (3100, 10, .7))), t - rng.uniform(0.2, 0.5), 0.5)
+        t += rng.uniform(0.3, 0.8)
+    out = reverb(buf, room_ir(rng, 0.5, hf=0.4), wet=0.15)
+    return loopify(out[W:], L, F)[0]
+
+
+@sound("SFX_Creature_Crawl_Loop", loop=True,
+       use="Stiltwalker crawling on walls/ceiling: several limb tips tapping in shifting rhythms, short scrapes. 6 s loop.")
+def creature_crawl(rng):
+    L, F, W = secs(6), secs(0.5), secs(0.5)
+    n = L + F + W
+    buf = np.zeros(n)
+    for limb in range(4):
+        period = rng.uniform(0.35, 0.7)
+        f = rng.uniform(1600, 2400)
+        t = rng.uniform(0, period)
+        while t < n / SR:
+            place(buf, _tip(rng, f * rng.uniform(.97, 1.03)), t, rng.uniform(0.4, 1.0))
+            t += period * rng.uniform(0.7, 1.4)
+    for _ in range(5):
+        m = secs(rng.uniform(0.1, 0.22))
+        scrape = bp(white(rng, m), 900, 3500) * hump(m, 0.7) * (1 + 0.5 * control(rng, m, 60, -1, 1))
+        place(buf, 0.12 * rmsn(scrape), rng.uniform(0, n / SR - 0.3))
+    out = reverb(lp(buf, 7000), room_ir(rng, 0.6, hf=0.4), wet=0.2)
+    return loopify(out[W:], L, F)[0]
+
+
+@sound("SFX_Creature_Charge", use="Stiltwalker bursts into speed (chase start): accelerating limb strikes, heavy weight, skid.")
+def creature_charge(rng):
+    buf = np.zeros(secs(2.6))
+    t, gap, i = 0.02, 0.12, 0
+    while t < 1.8:
+        place(buf, _tip(rng), t, rng.uniform(0.5, 0.9))
+        if i % 2 == 0:
+            w = strike(lp(burst(rng, 0.03, 0.012), 400), [(45, .25, 1), (68, .2, .7), (110, .15, .5)], 0.5)
+            place(buf, nrm(w), t + 0.015, 0.6 + 0.3 * t / 1.8)
+        t += gap * rng.uniform(0.85, 1.15)
+        gap = max(0.05, gap * 0.94)
+        i += 1
+    groan = creak(rng, 1.2, glide(secs(1.2), [(0, 10), (1, 22)]), [(160, 5, 1), (340, 6, .7), (720, 8, .4)],
+                  jitter=0.3, grit=0.6)
+    place(buf, nrm(groan), 0.3, 0.3)
+    m = secs(0.35)
+    skid = bp(white(rng, m), 600, 4000) * glide(m, [(0, 1), (1, 0)]) * (1 + 0.6 * control(rng, m, 80, -1, 1))
+    place(buf, 0.5 * nrm(skid), 1.8)
+    return reverb(buf, room_ir(rng, 0.9, hf=0.35, flutter=0.013), wet=0.25)
+
+
+@sound("SFX_Heartbeat_Loop", loop=True, target_db=-6.0,
+       use="Player tension layer (2D) during chase/hiding: low heartbeat at 120 bpm, 4 s seamless loop.")
+def heartbeat(rng):
+    n = secs(4.0)
+    buf = np.zeros(n + secs(0.5))  # spill past the end is folded back by wrap_tail
+    for b in range(8):
+        for off, g, f0 in ((0.0, 1.0, 52), (0.16, 0.7, 46)):  # lub, dub
+            m = secs(0.25)
+            f = f0 * (1 - 0.2 * np.minimum(tvec(m) / 0.1, 1))
+            beat = np.sin(2 * np.pi * np.cumsum(f) / SR) * decay_env(m, 0.12, 0.008)
+            beat = mix(nrm(beat), 0.4 * nrm(lp(burst(rng, 0.05, 0.03), 120)))
+            place(buf, beat, b * 0.5 + 0.05 + off + rng.uniform(-0.004, 0.004), g * rng.uniform(0.92, 1.0))
+    return wrap_tail(lp(buf, 400), n)
+
+
+@sound("SFX_Player_Breath_Hide_Loop", loop=True, target_db=-6.0,
+       use="Player held, shaky nasal breathing while hiding (2D). 6 s loop.")
+def player_breath_hide(rng):
+    L, F, W = secs(6), secs(0.8), secs(0.3)
+    n = L + F + W
+    buf = np.zeros(n)
+    t = 0.0
+    while t < n / SR:
+        for dur, g in ((rng.uniform(1.0, 1.2), 0.7), (rng.uniform(1.3, 1.5), 1.0)):
+            m = secs(dur)
+            b = fft_gauss(white(rng, m), [(600, 1), (1200, .7), (2500, .35)], 0.35)
+            shake = 1 + 0.25 * np.sin(2 * np.pi * rng.uniform(6, 8) * tvec(m)) * control(rng, m, 3)
+            env = glide(m, [(0, 0), (.25, 1), (.75, .7), (1, 0)])
+            place(buf, rmsn(lp(b, 3500)) * shake * env, t, g)
+            t += dur + rng.uniform(0.1, 0.25)
+        t += rng.uniform(0.1, 0.4)
+    return loopify(buf[W:], L, F)[0]
+
+
+@sound("SFX_SecondExit_Appear", use="Room 312: the impossible second exit forms in the wall: pressure swell, wood groans, plaster crumble, settle.")
+def second_exit_appear(rng):
+    n = secs(4.0)
+    buf = np.zeros(n)
+    m = secs(3.0)
+    swell = lp(brown(rng, m), 80, 4) * glide(m, [(0, 0), (.8, 1), (1, 0)]) ** 2
+    place(buf, rmsn(swell), 0.0, 0.5)
+    for t in (0.8, 2.0):
+        g = creak(rng, 0.9, glide(secs(0.9), [(0, 28), (1, 45)]), [(120, 4, 1), (260, 6, .7), (540, 8, .4)],
+                  jitter=0.3, grit=0.6)
+        place(buf, nrm(g), t, 0.5)
+    m = secs(0.8)
+    crumble = lp(ice_ticks(rng, m, glide(m, [(0, 300), (1, 20)])), 3000)
+    place(buf, nrm(crumble), 2.2, 0.35)
+    for _ in range(6):
+        place(buf, nrm(lp(burst(rng, 0.01, 0.004), 900)), 2.2 + rng.uniform(0, 0.8), rng.uniform(.1, .25))
+    place(buf, nrm(strike(lp(burst(rng, 0.015, 0.006), 1200), wood(rng, 70, 0.4), 1.0)), 2.6, 0.8)
+    m = secs(1.2)
+    place(buf, nrm(lp(white(rng, m), 400) * glide(m, [(0, 0), (.7, 1), (1, 0)])), 1.5, 0.12)  # air drawn in
+    return reverb(buf, room_ir(rng, 0.6, hf=0.4), wet=0.25)
+
+
+@sound("SFX_Photo_Pickup", use="Picking up the 1974 photograph: stiff paper slide, flex crackle.")
+def photo_pickup(rng):
+    buf = np.zeros(secs(0.6))
+    m = secs(0.18)
+    slide = bp(white(rng, m), 1500, 8000) * hump(m, 0.8) * (1 + 0.5 * control(rng, m, 50, -1, 1))
+    place(buf, nrm(slide), 0.01, 0.5)
+    m = secs(0.15)
+    crackle = hp(ice_ticks(rng, m, 400 * hump(m)), 2000)
+    place(buf, nrm(crackle), 0.2, 0.6)
+    m = secs(0.05)
+    place(buf, nrm(bp(white(rng, m), 400, 2000) * hump(m)), 0.33, 0.3)  # air as it flexes back
+    return reverb(buf, room_ir(rng, 0.4, hf=0.5), wet=0.08)
+
+
+NOTE = {n: 440 * 2 ** ((i - 9) / 12) for i, n in enumerate("C C# D D# E F F# G G# A Bb B".split())}
+
+
+def hz(name):
+    return NOTE[name[:-1]] * 2 ** (int(name[-1]) - 4)
+
+
+# An original melody written for KAMRA (D minor, 3/4).
+MUSIC_BOX_TUNE = [("A4", 1), ("D5", 1), ("F5", 1), ("E5", 1.5), ("D5", .5), ("C#5", 1), ("D5", 2), ("F5", 1),
+                  ("A5", 1), ("G5", 1), ("F5", 1.5), ("E5", .5), ("D5", 1), ("Bb4", 1), ("A4", 1), ("C#5", 1),
+                  ("D5", 3)]
+
+
+@sound("SFX_Nursery_MusicBox", use="Room 312 nursery: music box playing an original tune, detuned with age, winding down.")
+def nursery_musicbox(rng):
+    beats = sum(d for _, d in MUSIC_BOX_TUNE)
+    buf = np.zeros(secs(16))
+    t, beat = 0.05, 0.0
+    for name, d in MUSIC_BOX_TUNE:
+        slow = 1 + 1.4 * (beat / beats) ** 3  # spring running down
+        notes = [name] + (["D3"] if beat % 3 == 0 else [])
+        for nm in notes:
+            f = hz(nm) * 2 ** (rng.uniform(-8, 8) / 1200)
+            tine = strike(burst(rng, 0.0008, 0.0003), [(f, 1.6, 1), (f * 2.01, .5, .25), (f * 6.3, .12, .3)], 2.0)
+            place(buf, nrm(tine), t, (0.5 if nm == "D3" else 1.0) * rng.uniform(0.8, 1.0) / slow ** 0.3)
+        place(buf, nrm(strike(burst(rng, 0.001, 0.0003), metal(rng, 5200, 0.01), 0.03)), t, 0.04)  # pin pluck
+        t += 0.36 * d * slow
+        beat += d
+    box = buf + 0.4 * reson(buf, 420, 3) + 0.25 * reson(buf, 780, 4)  # small wooden case
+    return reverb(box, room_ir(rng, 0.6, hf=0.4), wet=0.2)
+
+
+@sound("SFX_Light_Flicker", use="Wall sconce / ceiling light flickering: ballast buzz gating on and off with switch ticks.")
+def light_flicker(rng):
+    n = secs(1.8)
+    t = tvec(n)
+    buzz = np.tanh(3 * np.sin(2 * np.pi * 120 * t)) + 0.3 * np.sin(2 * np.pi * 240 * t)
+    buzz = lp(hp(buzz, 100), 6000) + 0.08 * bp(white(rng, n), 3000, 8000)
+    gate = np.zeros(n)
+    pos = 0
+    on = True
+    edges = []
+    while pos < n:
+        seg = secs(rng.uniform(0.02, 0.15) if on else rng.uniform(0.03, 0.3))
+        gate[pos:pos + seg] = 1.0 if on else 0.0
+        edges.append(pos / SR)
+        pos += seg
+        on = not on
+    gate = lp(gate, 200)
+    out = buzz * gate
+    for e in edges[1:]:
+        place(out, nrm(hp(burst(rng, 0.002, 0.0006), 2500)), e, 0.4 * rng.uniform(.5, 1))
+    return reverb(out * glide(n, [(0, 1), (.9, 1), (1, 0)]), room_ir(rng, 0.7, hf=0.4), wet=0.15)
+
+
+# ---------------------------------------------------------------------------
 # Finishing, checks, output
 # ---------------------------------------------------------------------------
 
