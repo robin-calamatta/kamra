@@ -20,6 +20,7 @@
 - **Pause menu and accessibility (Guest Services):** brightness, look sensitivity, invert look, reduce motion, sound captions, volume.
 - **Visual QA:** `KamraPhotoTour` now covers the exterior, the nursery shelf, the impossible room and the creature. It also works on the title.
 - **Importer:** clears the generated meshes before import, because reimporting over an existing mesh keeps its old scale. Adds material slots for the art follow-up.
+- **QA autoplay** (`KamraAutoplay full|death`) plays the real `L_Hotel` from arrival to escape, or to a death, and logs PASS/FAIL per step. Both runs pass.
 - **Tests:** 15 new tests for noise, waypoints, hiding, the creature, the nursery, save split and discoveries, menus, title variations, the bottle and triggers.
 
 ### Asset integration (feature/asset-integration)

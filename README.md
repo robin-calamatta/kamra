@@ -84,6 +84,12 @@ To check the result visually, render fixed viewpoints to `Saved/Screenshots/Kamr
 & "D:\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" "D:\Unreal Engine\Kamra\Kamra.uproject" /Game/Kamra/Maps/L_Hotel -game -windowed -ResX=1600 -ResY=900 -ExecCmds="KamraPhotoTour 1"
 ```
 
+The QA autoplay drives the real hotel level through the whole slice (or through a death) and logs PASS or FAIL for each step. For a fresh profile, delete `Saved/SaveGames/KamraProfile.sav` first.
+
+```powershell
+& "D:\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "D:\Unreal Engine\Kamra\Kamra.uproject" /Game/Kamra/Maps/L_Hotel -game -nullrhi -unattended -ExecCmds="KamraAutoplay full 1" -log
+```
+
 ## Test
 
 ```powershell
