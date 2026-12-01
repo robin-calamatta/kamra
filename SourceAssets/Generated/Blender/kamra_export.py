@@ -285,7 +285,11 @@ def ensure_rig():
 SHEETS = [('preview_greybox_kit', ['Greybox'], None), ('preview_furniture', ['Furniture'], None),
           ('preview_props', ['Props'], None), ('preview_lighting', ['Lighting'], None),
           ('preview_extras_props', ['ExtrasSmall'], (0.3, -1.0, 0.45)), ('preview_extras_kit', ['Extras'], (0.45, -1.0, 0.5)),
-          ('preview_stiltwalker', ['Creature'], (0.25, -1.0, 0.3))]
+          ('preview_stiltwalker', ['Creature'], (0.25, -1.0, 0.3)),
+          ('preview_characters', ['Characters'], (0.25, -1.0, 0.25)), ('preview_evidence', ['Evidence'], (0.2, -0.6, 1.0)),
+          ('preview_hub', ['Hub'], (0.3, -1.0, 0.35)), ('preview_expedition', ['Expedition'], (0.4, -1.0, 0.6)),
+          ('preview_ending_dawn', ['Ending'], (0.35, -1.0, 0.45)),
+          ('preview_interiors', ['Interiors'], (0.4, -1.0, 0.6)), ('preview_interiors_large', ['InteriorsLarge'], (0.6, -1.0, 0.5))]
 
 
 def render_previews(cams, only=None, vignettes=True):
@@ -368,6 +372,24 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   joint; each lower leg runs from the knee to a spike tip on the ground 0.95 m from the centre (diagonals); claws hang from the
   shoulders (splayed 14° outward, pitched 8° back); head pitched 35° down. Original design: four stilt legs, two claw arms,
   faceless head. Not based on any existing creature.
+- **Characters (batch 3):** every character is a static, faceless placeholder plus parts pivoted at their upper joint.
+  Torso = pelvis root (upright, front -Y); Head = neck base, extends +Z; Arm = shoulder, hangs -Z; Leg = hip, extends -Z.
+  Combined pose: pelvis at the leg length (Attendant 0.98 m, Hollow 1.04 m); hips at (±hip/2, 0, 0); shoulders at
+  (±(shoulder/2 + 0.02), 0, torso - 0.07); neck at (0, 0, torso). The exact numbers are in each part's pivot column.
+  `SM_HollowGuest_B` reuses the Hollow parts under a gown (legs hidden). The attendant's cap brim keeps the dark face in shadow.
+- **Shear:** body = pelvis root at z 1.03 m in the combined pose; head extends -Y from the neck; upper arm hangs -Z from the
+  shoulder to the elbow (0.6 m); the blade part starts at the elbow, and its two bone blades hinge about local X at
+  (0, 0, -0.26) so they can scissor; the leg is a three-segment digitigrade piece from the hip. Original design.
+- **Evidence pickups:** 2.5–22 cm, lying flat, bottom-centre pivot. Paper, label and photo faces are UV-fitted 0–1 for decals.
+- **Hub lift:** `SM_ElevatorDoors` fills the 2 × 2.5 m opening of `SM_Wall_4x3_DoubleDoor` (place it like the 2 m door frame);
+  the two `SM_ElevatorDoor_Panel` leaves sit just behind the wall and slide 0.6 m apart.
+- **Interiors (ballroom, kitchen, dining, library, study, bar, games, stair, service):** bottom-left-back footprints, guests'
+  side at -Y (bar counter, manager desk drawers face +Y). Exceptions: round side table, bar stool and typewriter use bottom
+  centre; the pot rack and large chandelier hang from top centre; the wall safe pivots on the wall surface with its body in +Y;
+  the walk-in fridge door is a hinge-pivot leaf that fits SM_DoorFrame_1x2p2. The grand stair rises toward +Y like
+  SM_Stair_1p5x5 (top at y=0, z=3). Original 1970s mountain-resort designs; no film set pieces.
+- **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
+  free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
 ## Models
 
@@ -391,7 +413,8 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 ## Previews
 
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
-`preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`) and
+`preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
+`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
@@ -399,8 +422,10 @@ linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not e
 
 - Exterior shell: roof/eaves, timber/stone facade trims, pine trees and the distant mountain backdrop (canopy and snow drifts exist).
 - Lobby dressing beyond the hero props: sofa, coffee table, signage, rugs, plants, lounge lamps.
-- Guest-room extras: desk + chair, TV/radio, bathroom fixtures, curtains.
+- Guest-room extras: TV/radio, toilet, wardrobe variants (desk, chair, bath, basin, curtains, single bed now exist).
 - Room 312 specifics: in-wall sound emitter grille.
+- Characters: no skeletons or LOD; parts are rigid meshes for procedural animation. No hands with fingers, no clothing sim.
+- Ending set: dawn sky, distant mountains and trees are not included (lighting/backdrop work in UE).
 - Stiltwalker: the parts have no skeleton; the game animates the separate meshes. The claw is one rigid three-segment piece.
   If its joints must bend individually, split it into per-segment meshes.
 - LODs (UE auto-LOD is fine for these counts), lightmap UVs (generate in UE), and baked normal/roughness maps.

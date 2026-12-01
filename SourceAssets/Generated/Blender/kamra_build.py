@@ -57,6 +57,18 @@ MATS = {
     'M_Snow':                ('#E9EEF2', 0.70, 0.0, {}),
     'M_Creature_Skin':       ('#3A3430', 0.60, 0.0, {}),
     'M_Creature_Bone':       ('#CFC4B0', 0.50, 0.0, {}),
+    # batch 3 (characters, evidence, hub, expedition kit, ending)
+    'M_Fabric_Burgundy':     ('#5A1A22', 0.85, 0.0, {}),
+    'M_Fabric_Black':        ('#1C1A1A', 0.85, 0.0, {}),
+    'M_Porcelain':           ('#E4DED4', 0.30, 0.0, {}),
+    'M_Skin_Shadow':         ('#2A231F', 0.70, 0.0, {}),
+    'M_Iron_Cast':           ('#2E2C2A', 0.60, 0.8, {}),
+    'M_Cork':                ('#A07C52', 0.95, 0.0, {}),
+    'M_Enamel_White':        ('#E6E2D8', 0.20, 0.0, {}),
+    'M_Steel_Brushed':       ('#8C8E90', 0.35, 1.0, {}),
+    'M_Mirror_Glass':        ('#C8CCCC', 0.05, 1.0, {}),
+    'M_Stone_Grey':          ('#6E6A64', 0.85, 0.0, {}),
+    'M_Paint_Olive':         ('#5E604A', 0.55, 0.2, {}),
 }
 
 def make_material(name):
@@ -1416,6 +1428,1327 @@ def build_extras():
     stiltwalker()
 
 
+# ================================================================= BATCH 3: characters, evidence, hub, expedition kit, ending
+FBK, FBU, PORC, SHAD = 'M_Fabric_Black', 'M_Fabric_Burgundy', 'M_Porcelain', 'M_Skin_Shadow'
+IRON, CORK, ENW, STEEL, STONE = 'M_Iron_Cast', 'M_Cork', 'M_Enamel_White', 'M_Steel_Brushed', 'M_Stone_Grey'
+LIN, IVP, BLK = 'M_Linen_Ivory', 'M_Plastic_Ivory', 'M_Plastic_Black'
+
+
+def slab_poly(b, pts, z0, z1, mat, fit=True, M=None):
+    """Extrude an XY polygon between z0 and z1; faces UV-fitted 0..1 (for decals)."""
+    M = M or Matrix()
+    b.begin()
+    bot = [tuple(M @ Vector((x, y, z0))) for x, y in pts]
+    top = [tuple(M @ Vector((x, y, z1))) for x, y in pts]
+    b.face(list(reversed(bot)))
+    b.face(top)
+    n = len(pts)
+    for i in range(n):
+        k = (i + 1) % n
+        b.face([bot[i], bot[k], top[k], top[i]])
+    return b.end(mat, fit=fit)
+
+
+def se_ring(cx, cy, a, bb, z, n=28, p=2.6):
+    out = []
+    for j in range(n):
+        t = 2 * math.pi * j / n
+        c, s = math.cos(t), math.sin(t)
+        out.append((cx + a * math.copysign(abs(c) ** (2 / p), c), cy + bb * math.copysign(abs(s) ** (2 / p), s), z))
+    return out
+
+
+def loft(b, rings, mat, cap0=None, cap1=None, smooth=True, M=None):
+    M = M or Matrix()
+    rings = [[tuple(M @ Vector(p)) for p in r] for r in rings]
+    b.begin()
+    n = len(rings[0])
+    for i in range(len(rings) - 1):
+        A, B = rings[i], rings[i + 1]
+        for j in range(n):
+            k = (j + 1) % n
+            b.face([A[j], A[k], B[k], B[j]])
+    for cap, R in ((cap0, rings[0]), (cap1, rings[-1])):
+        if cap is not None:
+            c = tuple(M @ Vector(cap))
+            for j in range(n):
+                b.face([c, R[(j + 1) % n], R[j]])
+    return b.end(mat, smooth=smooth)
+
+
+def box_hull_of(b_fn, M=Matrix()):
+    pts = part_verts(b_fn, M)
+    mn = [min(p[i] for p in pts) for i in range(3)]
+    mx = [max(p[i] for p in pts) for i in range(3)]
+    return (tuple(mn), tuple(mx))
+
+
+# ---------------------------------------------------------------- humanoid characters (stylised, faceless, no likeness)
+HUM = {
+    'attendant': dict(leg=0.98, hipw=0.19, torso=0.60, sw=0.44, d=0.25, arm=0.72, neck=0.09, head_r=0.10, head_sz=1.25,
+                      jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.20, buttons=True, cap=True,
+                      shirt=False, hand_sz=1.6),
+    'hollow': dict(leg=1.04, hipw=0.16, torso=0.54, sw=0.36, d=0.20, arm=0.86, neck=0.17, head_r=0.085, head_sz=1.45,
+                   jacket=FBK, trousers=FBK, sleeve=FBK, skin=PORC, shoe=BLK, hem=0.10, buttons=False, cap=False,
+                   shirt=True, hand_sz=2.4),
+}
+
+
+def hum_leg(b, M, P):
+    L, T = P['leg'], P['trousers']
+    k = (0, -0.01, -0.48 * L)
+    b.sphere((0, 0, 0), 0.07, T, 10, 6, M)
+    ttube(b, (0, 0, 0), k, 0.075, 0.056, T, 10, M)
+    b.sphere(k, 0.056, T, 10, 6, M)
+    ttube(b, k, (0, 0, -L + 0.08), 0.055, 0.042, T, 10, M)
+    b.box((-0.048, -0.21, -L), (0.048, 0.06, -L + 0.085), P['shoe'], bevel=0.025, segs=2, M=M)
+
+
+def hum_torso(b, M, P):
+    t, hw, sw, d, J = P['torso'], P['hipw'], P['sw'], P['d'], P['jacket']
+    ell = lambda w, dd, z, n=12: [(w / 2 * math.cos(2 * math.pi * j / n), dd / 2 * math.sin(2 * math.pi * j / n), z) for j in range(n)]
+    b.hull(ell(hw + 0.13, 0.21, -0.10) + ell(hw + 0.15, 0.22, 0.06), P['trousers'], M)
+    b.hull(ell(hw + 0.17, d * 1.0, -P['hem']) + ell(hw + 0.12, d * 0.85, 0.14) + ell(sw * 0.95, d, 0.62 * t) +
+           ell(sw, d * 0.85, t - 0.07) + ell(sw * 0.42, d * 0.5, t), J, M)
+    b.cyl(0.062, t - 0.03, t + 0.03, J, 12, M)                                  # collar band
+    if P['shirt']:
+        b.box((-0.035, -d * 0.44 - 0.004, 0.62 * t), (0.035, -d * 0.44, t - 0.03), LIN, M=M)
+        b.box((-0.04, -d * 0.42 - 0.02, t - 0.06), (0.04, -d * 0.42, t - 0.035), BLK, bevel=0.005, M=M)   # bow tie
+    if P['buttons']:
+        for z in (0.18, 0.31, 0.44):
+            b.sphere((0, -d * 0.47, z * t / 0.6 * 0.9), 0.011, BR, 8, 5, M)
+        b.box((0.07, -d * 0.47 - 0.006, 0.47 * t), (0.14, -d * 0.47, 0.51 * t), BR, M=M)   # blank brass name bar
+
+
+def hum_head(b, M, P):
+    S = P['skin']
+    ttube(b, (0, 0, 0), (0, 0, P['neck'] + 0.04), 0.05, 0.045, S, 10, M)
+    r, hc = P['head_r'], P['neck'] + P['head_r'] * 1.15
+    b.sphere((0, 0, 0), r, S, 14, 9, M @ Tr(0, 0, hc) @ Matrix.Diagonal(Vector((0.86, 1, 1, 1))), sz=P['head_sz'])
+    if P['cap']:                                                               # peaked staff cap: shadows the face
+        top = hc + r * P['head_sz'] * 0.55
+        b.cyl(r * 1.02, top - 0.03, top + 0.06, FBU, 16, M, r2=r * 1.12)
+        b.cyl(r * 1.05, top - 0.035, top - 0.015, BR, 16, M)
+        b.box((-r * 0.85, -r * 1.75, top - 0.035), (r * 0.85, -r * 0.6, top - 0.02), BLK, bevel=0.004, M=M @ Rx(-6))
+
+
+def hum_arm(b, M, P):
+    A, S = P['arm'], P['sleeve']
+    e, w = (0, -0.03, -0.44 * A), (0, -0.07, -0.86 * A)
+    b.sphere((0, 0, 0), 0.06, S, 10, 6, M)
+    ttube(b, (0, 0, 0), e, 0.056, 0.046, S, 10, M)
+    b.sphere(e, 0.046, S, 8, 6, M)
+    ttube(b, e, w, 0.046, 0.038, S, 10, M)
+    if P['shirt']:
+        ttube(b, (0, -0.066, -0.84 * A), w, 0.041, 0.041, LIN, 10, M)
+    hl = 0.045 * P['hand_sz']
+    b.sphere((0, 0, 0), 0.045, P['skin'], 10, 6, M @ Tr(w[0], w[1], w[2] - hl * 0.85) @ Matrix.Diagonal(Vector((0.45, 1, 1, 1))), sz=P['hand_sz'])
+
+
+def hum_pose(P, legs=True, head_M=None, arm_pitch=0):
+    root = Vector((0, 0, P['leg']))
+    out = [(hum_torso, Matrix.Translation(root))]
+    out.append((hum_head, Matrix.Translation(root + Vector((0, 0, P['torso']))) @ (head_M or Rx(8))))
+    for sx in (-1, 1):
+        if legs:
+            out.append((hum_leg, Matrix.Translation(root + Vector((sx * P['hipw'] / 2, 0, 0)))))
+        out.append((hum_arm, Matrix.Translation(root + Vector((sx * (P['sw'] / 2 + 0.02), 0, P['torso'] - 0.07))) @ Ry(-sx * 3) @ Rx(arm_pitch)))
+    return out
+
+
+def character(name, P, pose, extra=None, notes='', use=''):
+    b = MB()
+    for fn, M in pose:
+        fn(b, M, P)
+    if extra:
+        extra(b)
+    H = max(v.co.z for v in b.bm.verts)
+    finish(name, b, 'Characters', use, 'bottom centre (between the feet), front -Y',
+           ucx_boxes=[((-0.26, -0.22, 0), (0.26, 0.18, H))], notes=notes)
+    tag('Characters', 'box')
+
+
+def character_parts(prefix, P, label):
+    t = P['torso']
+    specs = (('Torso', hum_torso, 'pelvis centre (root); hips at (+/-%.3f, 0, 0), shoulders at (+/-%.3f, 0, %.2f), neck base at (0, 0, %.2f)'
+              % (P['hipw'] / 2, P['sw'] / 2 + 0.02, t - 0.07, t)),
+             ('Head', hum_head, 'neck base; head extends along +Z'),
+             ('Arm', hum_arm, 'shoulder; arm hangs along -Z (elbow at (0, -0.03, %.2f))' % (-0.44 * P['arm'])),
+             ('Leg', hum_leg, 'hip; leg extends along -Z, sole at z = -%.2f (knee at %.2f)' % (P['leg'], -0.48 * P['leg'])))
+    for nm, fn, piv in specs:
+        b = MB()
+        fn(b, Matrix(), P)
+        pts = [tuple(v.co) for v in b.bm.verts]
+        finish('%s_%s' % (prefix, nm), b, 'Characters', '%s part for procedural animation' % label, piv, ucx_hulls=[pts],
+               notes='Use with the other %s_* parts; offsets match the combined placeholder.' % prefix)
+        tag('Characters')
+
+
+def build_characters():
+    P = HUM['attendant']
+    character('SM_Attendant', P, hum_pose(P, head_M=Rx(12)),
+              use='Night clerk (static placeholder). Stands very still behind the desk or at corridor ends',
+              notes='~1.98 m with cap. 1970s burgundy staff jacket with brass buttons and a blank brass name bar; peaked cap '
+                    'brim shades a dark, featureless face. No likeness of any real person. Parts: SM_Attendant_*.')
+    character_parts('SM_Attendant', P, 'Attendant')
+    P = HUM['hollow']
+    character('SM_HollowGuest_A', P, hum_pose(P, head_M=Rx(18), arm_pitch=4),
+              use='Former guest in 1970s evening suit (static placeholder)',
+              notes='Porcelain-pale, faceless egg head on a long neck; narrow shoulders and arms that reach the knees. '
+                    'Parts: SM_Hollow_Torso/Head/Arm/Leg (made from this guest).')
+    PB = dict(P, jacket='M_Fabric_ForestGreen', sleeve=PORC, shirt=False, hem=0.05, head_r=0.08, head_sz=1.55)
+    def gown(b):
+        z0 = PB['leg'] + 0.06
+        b.lathe([(0, 0.0), (0.44, 0.0), (0.42, 0.06), (0.30, z0 * 0.45), (0.19, z0 * 0.85), (0.15, z0), (0, z0)],
+                'M_Fabric_ForestGreen', 20, Matrix.Diagonal(Vector((1.0, 0.8, 1.0, 1.0))))
+        b.cyl(0.05, z0 + PB['torso'] - 0.03, z0 + PB['torso'] - 0.01, BR, 12, Matrix())   # brass choker
+    character('SM_HollowGuest_B', PB, hum_pose(PB, legs=False, head_M=Ry(14) @ Rx(10)), extra=gown,
+              use='Former guest in a 1970s evening gown (static placeholder)',
+              notes='Floor-length forest-green gown, bare porcelain arms, head tilted to one side. Uses the same '
+                    'SM_Hollow_* parts (legs hidden by the gown; recolour the torso to the gown slot).')
+    character_parts('SM_Hollow', P, 'Hollow guest')
+
+
+# ---------------------------------------------------------------- The Shear (original creature)
+SH_ROOT = Vector((0, 0, 1.03))
+SH_SPINE = [(0, 0, 0), (0, -0.20, 0.32), (0, -0.42, 0.52), (0, -0.56, 0.54)]
+SH_RAD = [0.17, 0.18, 0.13]
+SH_SHOULDER = (0.21, -0.42, 0.50)
+SH_NECK = (0, -0.62, 0.50)
+SH_HIP = 0.14
+SH_UA = 0.60
+SH_LEG = [(0, 0, 0), (0, -0.18, -0.45), (0, 0.22, -0.80), (0, -0.04, -0.96)]
+
+
+def sh_body(b, M, P=None):
+    b.sphere((0, 0, -0.02), 0.15, SKIN, 12, 7, M, sz=0.75)
+    for i in range(3):
+        p0, p1 = Vector(SH_SPINE[i]), Vector(SH_SPINE[i + 1])
+        d = p1 - p0
+        r = SH_RAD[i]
+        b.sphere((0, 0, 0), r, SKIN, 14, 8, M @ Matrix.Translation((p0 + p1) / 2) @ align_z(d) @ Matrix.Diagonal(Vector((0.85, 1, 1, 1))),
+                 sz=(d.length / 2 + 0.07) / r)
+        n = Vector((0, d.z, -d.y)).normalized()
+        for f in (0.15, 0.55, 0.9):
+            p = p0.lerp(p1, f)
+            ttube(b, p + n * r * 0.6, p + n * (r + 0.16 + 0.07 * (i == 1)), 0.03, 0.0, BONE, 6, M)
+    for sx in (-1, 1):
+        b.sphere((sx * SH_SHOULDER[0], SH_SHOULDER[1], SH_SHOULDER[2]), 0.075, BONE, 10, 6, M)
+        b.sphere((sx * SH_HIP, 0, -0.03), 0.07, SKIN, 10, 6, M)
+    ttube(b, SH_SPINE[-1], SH_NECK, 0.08, 0.06, SKIN, 10, M)
+
+
+def sh_head(b, M, P=None):
+    pts = []
+    for y, w, h in ((0.0, 0.07, 0.07), (-0.12, 0.09, 0.08), (-0.26, 0.07, 0.06), (-0.38, 0.03, 0.03)):
+        pts += [(sx * w, y, sz * h) for sx in (-1, 1) for sz in (-1, 0.6, 1)]
+    b.hull(pts, SKIN, M)
+    for sx in (-1, 1):                                                          # side plates (no eyes, no mouth)
+        b.hull([(sx * 0.085, -0.04, -0.05), (sx * 0.1, -0.16, -0.06), (sx * 0.07, -0.34, -0.03),
+                (sx * 0.07, -0.04, 0.0), (sx * 0.09, -0.16, 0.0), (sx * 0.05, -0.32, 0.0)], BONE, M)
+
+
+def sh_arm_upper(b, M, P=None):
+    b.sphere((0, 0, 0), 0.065, SKIN, 10, 6, M)
+    ttube(b, (0, 0, 0), (0, 0, -SH_UA), 0.062, 0.045, SKIN, 10, M)
+    b.sphere((0, 0, -SH_UA), 0.05, BONE, 10, 6, M)
+
+
+def sh_blade(b, M, P=None):
+    ttube(b, (0, 0, 0), (0, 0, -0.24), 0.045, 0.035, SKIN, 10, M)
+    shape = [(0.035, -0.18), (-0.045, -0.18), (-0.05, -0.42), (-0.02, -0.85), (0.0, -1.08), (0.03, -0.7), (0.035, -0.4)]
+    for s, ang in ((1, 7), (-1, -7)):
+        R = Tr(0, 0, -0.26) @ Rx(ang) @ Tr(0, 0, 0.26)
+        x0, x1 = (0.0, 0.012) if s > 0 else (-0.012, 0.0)
+        b.hull([(x, y, z) for y, z in shape for x in (x0, x1)], BONE, M @ R)
+    b.cyl(0.022, -0.02, 0.02, SKIN, 10, M @ Tr(0, 0, -0.26) @ Ry(90))          # pivot knuckle
+    b.cyl(0.012, -0.024, 0.024, BONE, 8, M @ Tr(0, 0, -0.26) @ Ry(90))
+
+
+def sh_leg(b, M, P=None):
+    rr = [(0.08, 0.06), (0.055, 0.04), (0.04, 0.03)]
+    for i in range(3):
+        ttube(b, SH_LEG[i], SH_LEG[i + 1], rr[i][0], rr[i][1], SKIN, 10, M)
+        b.sphere(SH_LEG[i + 1], rr[i][1] + 0.01, BONE if i < 2 else SKIN, 8, 6, M)
+    f = Vector(SH_LEG[-1])
+    for a in (-25, 0, 25):                                                     # three forward toe claws
+        d = Rz(a).to_3x3() @ Vector((0, -1, -0.15))
+        ttube(b, f, f + d * 0.14, 0.022, 0.0, BONE, 6, M)
+    ttube(b, f, f + Vector((0, 0.08, -0.01)), 0.018, 0.0, BONE, 6, M)         # heel spur
+
+
+def shear_pose():
+    out = [(sh_body, Matrix.Translation(SH_ROOT))]
+    out.append((sh_head, Matrix.Translation(SH_ROOT + Vector(SH_NECK)) @ Rx(15)))
+    for sx in (-1, 1):
+        out.append((sh_leg, Matrix.Translation(SH_ROOT + Vector((sx * SH_HIP, 0, -0.03))) @ Ry(-sx * 4)))
+        sh = SH_ROOT + Vector((sx * SH_SHOULDER[0], SH_SHOULDER[1], SH_SHOULDER[2]))
+        RA = Ry(-sx * 10) @ Rx(-20)
+        out.append((sh_arm_upper, Matrix.Translation(sh) @ RA))
+        el = sh + RA.to_3x3() @ Vector((0, 0, -SH_UA))
+        out.append((sh_blade, Matrix.Translation(el) @ Ry(-sx * 6) @ Rx(-58)))
+    return out
+
+
+def build_shear():
+    pose = shear_pose()
+    b = MB()
+    for fn, M in pose:
+        fn(b, M)
+    H = max(v.co.z for v in b.bm.verts)
+    finish('SM_Shear_Placeholder', b, 'Characters', 'Hunched blade-armed creature (static placeholder)',
+           'bottom centre (between the feet), front -Y',
+           ucx_hulls=[part_verts(fn, M) for fn, M in pose],
+           notes='~%.2f m to the top of the dorsal spines. Digitigrade legs, barrel body leaning forward, eyeless wedge head, '
+                 'long arms whose forearms end in paired bone blades that close like shears. Original design.' % H)
+    tag('Characters')
+    parts = (('SM_Shear_Body', sh_body, 'pelvis centre (root); hips at (+/-%.2f, 0, -0.03), shoulders at (+/-%.2f, %.2f, %.2f), neck at (0, %.2f, %.2f)'
+              % (SH_HIP, SH_SHOULDER[0], SH_SHOULDER[1], SH_SHOULDER[2], SH_NECK[1], SH_NECK[2])),
+             ('SM_Shear_Head', sh_head, 'neck joint; head extends along -Y'),
+             ('SM_Shear_ArmUpper', sh_arm_upper, 'shoulder; extends along -Z, elbow at (0, 0, -%.2f)' % SH_UA),
+             ('SM_Shear_Blade', sh_blade, 'elbow; forearm and paired blades extend along -Z; blade hinge at (0, 0, -0.26) about local X'),
+             ('SM_Shear_Leg', sh_leg, 'hip; three-segment digitigrade leg along -Z, sole at z = %.2f' % SH_LEG[-1][2]))
+    for name, fn, piv in parts:
+        b = MB()
+        fn(b, Matrix())
+        finish(name, b, 'Characters', 'Shear part for procedural animation', piv,
+               ucx_hulls=[part_verts(fn, Matrix())], notes='Combined pose in the manifest conventions.')
+        tag('Characters')
+
+
+# ---------------------------------------------------------------- evidence pickups (bottom centre, lying flat)
+def ev(name, b, use, box, notes=''):
+    finish(name, b, 'Evidence', use, 'bottom centre (lying flat)', ucx_boxes=[box], notes=notes)
+    tag('Evidence', 'box')
+
+
+def build_evidence():
+    rnd = random.Random(1974)
+    # torn ledger page
+    W, H = 0.16, 0.22
+    top = [(W / 2 - i * W / 12, H / 2 - rnd.uniform(0, 0.018)) for i in range(13)]
+    pts = [(-W / 2, -H / 2), (W / 2, -H / 2)] + top
+    b = MB(); slab_poly(b, pts, 0, 0.0015, PAP)
+    for i in range(8):                                                           # ruled ink lines (ledger columns)
+        y = -H / 2 + 0.02 + i * 0.022
+        b.box((-W / 2 + 0.012, y, 0.0015), (W / 2 - 0.012, y + 0.0012, 0.0017), 'M_Paint_Ochre')
+    ev('SM_Evidence_LedgerPage', b, 'Torn guest-ledger page (pickup, readable)', ((-W / 2, -H / 2, 0), (W / 2, H / 2, 0.003)),
+       'Paper faces UV-fitted 0-1 for a handwriting decal; ruled lines are geometry.')
+    # cassette
+    b = MB()
+    b.box((-0.05, -0.032, 0), (0.05, 0.032, 0.012), BLK, bevel=0.0015)
+    b.box((-0.04, -0.012, 0.012), (0.04, 0.026, 0.0124), PAP, fit=True)
+    for x in (-0.021, 0.021):
+        b.cyl(0.009, 0.012, 0.0128, IVP, 12, Tr(x, 0.006, 0))
+    b.box((-0.03, -0.032, 0.0), (0.03, -0.026, 0.0125), BLK)
+    ev('SM_Evidence_Cassette', b, 'Unlabelled cassette tape (pickup; plays a recording)', ((-0.05, -0.032, 0), (0.05, 0.032, 0.013)),
+       'Blank cream label, fitted UVs.')
+    # staff badge
+    b = MB()
+    b.box((-0.038, -0.012, 0), (0.038, 0.012, 0.0025), BR, bevel=0.001)
+    b.box((-0.033, -0.008, 0.0025), (0.033, 0.008, 0.0029), IVP, fit=True)
+    ev('SM_Evidence_Badge', b, 'Blank staff name badge (pickup)', ((-0.038, -0.012, 0), (0.038, 0.012, 0.003)), 'Brass bar with a blank ivory insert (decal area).')
+    # polaroid
+    b = MB()
+    b.box((-0.044, -0.0535, 0), (0.044, 0.0535, 0.0012), IVP)
+    b.box((-0.0395, -0.03, 0.0012), (0.0395, 0.0495, 0.0015), 'M_Photo_Placeholder', fit=True)
+    ev('SM_Evidence_Polaroid', b, 'Instant photo (pickup; swap the photo texture per clue)', ((-0.044, -0.054, 0), (0.044, 0.054, 0.002)),
+       'Photo window UV 0-1 on M_Photo_Placeholder.')
+    # room-service ticket
+    W, H = 0.075, 0.15
+    top = [(W / 2 - i * W / 10, H / 2 - (0.004 if i % 2 else 0)) for i in range(11)]
+    b = MB(); slab_poly(b, [(-W / 2, -H / 2), (W / 2, -H / 2)] + top, 0, 0.0012, PAP)
+    b.box((-W / 2, H / 2 - 0.03, 0.0012), (W / 2, H / 2 - 0.026, 0.0014), 'M_Enamel_Burgundy')
+    ev('SM_Evidence_RoomServiceTicket', b, 'Room-service order ticket (pickup)', ((-W / 2, -H / 2, 0), (W / 2, H / 2, 0.002)),
+       'Perforated top edge, burgundy header band; UV-fitted for a decal.')
+    # child's drawing, folded once and lying half open
+    b = MB()
+    hw, hd, t = 0.075, 0.105, 0.0012
+    off = Tr(0, hd / 2, 0)
+    b.box((-hw, -hd, 0), (hw, 0, t), PAP, M=off, fit=True)
+    b.box((-hw, -hd, 0), (hw, 0, t), PAP, M=off @ Tr(0, 0, t) @ Rx(-22), fit=True)
+    for (x0, y0, x1, y1, m) in ((-0.05, -0.08, -0.01, -0.075, 'M_Paint_Teal'), (-0.03, -0.07, -0.025, -0.03, 'M_Paint_Ochre'),
+                                (0.01, -0.06, 0.05, -0.055, 'M_Enamel_Burgundy'), (0.03, -0.05, 0.035, -0.02, 'M_Paint_Teal')):
+        b.box((x0, y0, t), (x1, y1, t + 0.0003), m, M=off)
+    ev('SM_Evidence_ChildDrawing', b, 'Folded child\'s drawing (pickup; unfolds in the inspect view)',
+       ((-hw, -hd / 2, 0), (hw, hd / 2, 0.045)), 'Crayon strokes are abstract geometry; paper faces UV-fitted for the drawing texture.')
+    # brass key tag, no number
+    b = MB()
+    oct_ = [(0.028 * math.cos(a), 0.017 * math.sin(a)) for a in [i * math.pi / 8 for i in range(16)]]
+    slab_poly(b, oct_, 0, 0.003, BR, fit=False)
+    prof = [(0.009 + 0.0016 * math.cos(a), 0.0016 + 0.0016 * math.sin(a)) for a in [i * math.pi / 4 for i in range(8)]]
+    b.lathe(prof, BR, 12, Tr(-0.036, 0, 0))
+    ev('SM_Evidence_KeyTag', b, 'Brass key tag with no number (pickup)', ((-0.047, -0.017, 0), (0.028, 0.017, 0.004)),
+       'Oval tag with a split ring; face is blank.')
+
+
+# ---------------------------------------------------------------- hub
+def build_hub():
+    # evidence board, back centre
+    b = MB()
+    W, H, D, f = 1.8, 1.2, 0.045, 0.07
+    b.box((-W / 2 + f, -0.025, -H / 2 + f), (W / 2 - f, 0, H / 2 - f), CORK)
+    for a, bb in (((-W / 2, -H / 2), (W / 2, -H / 2 + f)), ((-W / 2, H / 2 - f), (W / 2, H / 2)),
+                  ((-W / 2, -H / 2 + f), (-W / 2 + f, H / 2 - f)), ((W / 2 - f, -H / 2 + f), (W / 2, H / 2 - f))):
+        b.box((a[0], -D, a[1]), (bb[0], 0, bb[1]), WD, bevel=0.006)
+    b.box((-W / 2 + 0.1, -0.1, -H / 2 - 0.03), (W / 2 - 0.1, 0, -H / 2), WD, bevel=0.004)   # chalk/pin ledge
+    rnd = random.Random(12)
+    for i in range(9):
+        x, z = rnd.uniform(-0.75, 0.75), rnd.uniform(-0.45, 0.45)
+        b.cyl(0.0015, 0, 0.012, STEEL, 6, Tr(x, -0.025, z) @ Rx(90))
+        b.sphere((x, -0.04, z), 0.007, 'M_Enamel_Burgundy' if i % 2 else BR, 8, 5)
+    finish('SM_EvidenceBoard', b, 'Hub', 'Hub evidence board: pin evidence and string between clues',
+           'back centre (wall plane y=0, board centre at x=0, z=0)', ucx_boxes=[((-W / 2, -0.1, -H / 2 - 0.03), (W / 2, 0, H / 2))],
+           notes='1.8 x 1.2 m cork in a walnut frame, small ledge and nine loose pins. Hang the centre ~1.5 m up. '
+                 'Cork face is a flat plane at y=-0.025 for pinned decals.')
+    tag('Hub', 'box')
+    # elevator: infill for the 2 x 2.5 opening of SM_Wall_4x3_DoubleDoor with a 1.2 x 2.1 lift opening
+    T, OW, OH = WALL_T, 2.0, 2.5
+    lx0, lx1, lz1 = 0.4, 1.6, 2.1
+    xs, zs = [0, lx0, lx1, OW], [0, lz1, OH]
+    solid = lambda i, k: 0 <= i < 3 and 0 <= k < 2 and not (i == 1 and k == 0)
+    b = MB(); b.begin()
+    for i in range(3):
+        for k in range(2):
+            if not solid(i, k):
+                continue
+            x0, x1, z0, z1 = xs[i], xs[i + 1], zs[k], zs[k + 1]
+            b.face([(x0, -T, z0), (x1, -T, z0), (x1, -T, z1), (x0, -T, z1)])
+            b.face([(x0, 0, z0), (x0, 0, z1), (x1, 0, z1), (x1, 0, z0)])
+            for cond, quad in ((not solid(i - 1, k), [(x0, -T, z0), (x0, -T, z1), (x0, 0, z1), (x0, 0, z0)]),
+                               (not solid(i + 1, k), [(x1, -T, z0), (x1, 0, z0), (x1, 0, z1), (x1, -T, z1)]),
+                               (not solid(i, k - 1), [(x0, -T, z0), (x0, 0, z0), (x1, 0, z0), (x1, -T, z0)]),
+                               (not solid(i, k + 1), [(x0, -T, z1), (x1, -T, z1), (x1, 0, z1), (x0, 0, z1)])):
+                if cond:
+                    b.face(quad)
+    b.end('M_Wallpaper_Cream')
+    yf, A = -T, 0.1
+    for a, bb in (((lx0 - A, 0), (lx0, lz1 + A)), ((lx1, 0), (lx1 + A, lz1 + A)), ((lx0, lz1), (lx1, lz1 + A))):
+        b.box((a[0], yf - 0.02, a[1]), (bb[0], yf, bb[1]), BR, bevel=0.004)
+    cx, cz, R = 1.0, 2.33, 0.15                                                   # floor-indicator dial
+    semi = [(cx + R * math.cos(math.radians(a)), cz + R * math.sin(math.radians(a))) for a in range(0, 181, 15)]
+    b.prism_x([(-x, z) for x, z in semi], yf - 0.012, yf, BR, M=Rz(90))
+    semi2 = [(cx + (R - 0.02) * math.cos(math.radians(a)), cz + 0.01 + (R - 0.03) * math.sin(math.radians(a))) for a in range(0, 181, 15)]
+    b.prism_x([(-x, z) for x, z in semi2], yf - 0.015, yf - 0.012, IVP, M=Rz(90))
+    for i in range(7):
+        a = math.radians(165 - i * 25)
+        b.box((-0.003, -0.002, -0.012), (0.003, 0, 0.012), BLK,
+              M=Tr(cx + (R - 0.05) * math.cos(a), yf - 0.015, cz + 0.01 + (R - 0.06) * math.sin(a)) @ Ry(90 - math.degrees(a)))
+    b.box((-0.003, -0.003, 0), (0.003, 0, R - 0.06), BLK, M=Tr(cx, yf - 0.017, cz + 0.01) @ Ry(-40))       # needle stuck on a floor
+    b.sphere((cx, yf - 0.018, cz + 0.01), 0.01, BR, 8, 5)
+    b.box((lx1 + 0.16, yf - 0.012, 1.0), (lx1 + 0.26, yf, 1.25), BR, bevel=0.004)  # call-button plate
+    for z in (1.07, 1.18):
+        b.cyl(0.018, 0, 0.012, IVP, 12, Tr(lx1 + 0.21, yf - 0.012, z) @ Rx(90))
+    finish('SM_ElevatorDoors', b, 'Hub', 'Lift front: fills the SM_Wall_4x3_DoubleDoor opening with a 1.2 x 2.1 m lift door, brass surround and floor dial',
+           'opening bottom-left corner on wall back plane (y=0) - place at wall x=1.0 like SM_DoorFrame_2x2p5',
+           ucx_boxes=[((0, -T, 0), (lx0, 0, OH)), ((lx0, -T, lz1), (lx1, 0, OH)), ((lx1, -T, 0), (OW, 0, OH))],
+           notes='Doors: two SM_ElevatorDoor_Panel at local (0.4, 0.035, 0) and (1.0, 0.035, 0); they sit just behind the wall and '
+                 'slide sideways 0.6 m each to open. Dial needle is part of this mesh.')
+    tag('Hub', 'box')
+    b = MB()
+    w, h, t = 0.6, 2.1, 0.03
+    b.box((0, -t, 0), (w, 0, h), BR)
+    for z0, z1 in ((0.15, 0.95), (1.1, 1.95)):
+        b.box((0.08, -t - 0.006, z0), (w - 0.08, -t, z1), BR, bevel=0.003)
+        b.box((0.14, -t - 0.009, z0 + 0.06), (w - 0.14, -t - 0.006, z1 - 0.06), BR, bevel=0.002)
+    finish('SM_ElevatorDoor_Panel', b, 'Hub', 'Sliding brass lift door panel (use two)', 'bottom-left-back corner',
+           ucx_boxes=[((0, -t - 0.009, 0), (w, 0, h))], notes='0.6 x 2.1 x 0.03 m; slide along X to open.')
+    tag('Hub', 'box')
+    ATTACH['SM_ElevatorDoor_Panel'] = ('SM_ElevatorDoors', Tr(0.4, 0.035, 0))
+    # lectern for the guest register
+    b = MB()
+    b.box((-0.27, -0.22, 0), (0.27, 0.22, 0.06), WDK, bevel=0.01)
+    b.box((-0.15, -0.12, 0.06), (0.15, 0.12, 0.95), WD, bevel=0.01)
+    b.box((-0.18, -0.15, 0.86), (0.18, 0.15, 0.95), WDK, bevel=0.008)
+    top = Tr(0, 0, 1.0) @ Rx(15)
+    b.box((-0.31, -0.24, -0.02), (0.31, 0.24, 0.02), WD, bevel=0.006, M=top)
+    b.box((-0.29, -0.245, 0.02), (0.29, -0.225, 0.045), BR, M=top)               # brass book lip
+    finish('SM_GuestRegister_Stand', b, 'Hub', 'Lectern for the guest register (hub save point / ledger)', 'bottom centre',
+           ucx_boxes=[((-0.27, -0.22, 0), (0.27, 0.22, 0.95)), ((-0.31, -0.25, 0.92), (0.31, 0.25, 1.09))],
+           notes='Top slopes 15 deg toward -Y; place SM_GuestRegister on it at local (0, 0, 1.02) rotated 15 deg about X.')
+    tag('Hub', 'box')
+    # large key with oversized tag
+    b = MB()
+    ring = [(0.016 + 0.003 * math.cos(a), 0.003 + 0.003 * math.sin(a)) for a in [i * math.pi / 4 for i in range(8)]]
+    b.lathe(ring, BR, 14, Tr(-0.05, 0, 0))
+    b.tube((-0.034, 0, 0.003), (0.05, 0, 0.003), 0.0035, BR, 8)
+    b.box((0.03, -0.012, 0), (0.036, 0, 0.006), BR)
+    b.box((0.042, -0.016, 0), (0.05, 0, 0.006), BR)
+    b.box((-0.11, -0.003, 0), (-0.066, 0.003, 0.004), BR)                       # split ring link
+    tag_pts = [(-0.24, -0.026), (-0.12, -0.026), (-0.105, 0), (-0.12, 0.026), (-0.24, 0.026), (-0.255, 0)]
+    slab_poly(b, tag_pts, 0, 0.008, 'M_Enamel_Burgundy', fit=True)
+    slab_poly(b, [(x * 1.0, y * 1.12) for x, y in tag_pts], 0, 0.006, BR, fit=False, M=Tr(-0.0, 0, 0))
+    finish('SM_KeyRingLarge', b, 'Hub', 'Master key on an oversized enamel tag (hub key item)', 'bottom centre (lying flat)',
+           ucx_boxes=[((-0.255, -0.03, 0), (0.07, 0.02, 0.009))], notes='Tag is blank and UV-fitted for a decal.')
+    tag('Hub', 'box')
+
+
+# ---------------------------------------------------------------- interiors: ballroom, kitchen, dining, library, study, bar, games, stair, service
+OLV = 'M_Paint_Olive'
+BOOK_MATS = ['M_Fabric_Burgundy', 'M_Fabric_ForestGreen', 'M_Fabric_Mustard', 'M_Paint_Ochre', LEA, WDK, 'M_Fabric_Sage', 'M_Paint_Teal', LIN]
+
+
+def inr(name, b, use, boxes=(), pivot=FLOOR_PIVOT, notes='', hulls=(), large=False):
+    finish(name, b, 'Interiors', use, pivot, ucx_boxes=list(boxes), ucx_hulls=list(hulls), notes=notes)
+    tag('InteriorsLarge' if large else 'Interiors', 'box' if boxes and not hulls else 'hull')
+
+
+def book_run(b, x0, x1, y_back, z, rnd, max_h):
+    x = x0
+    while x < x1 - 0.02:
+        w = rnd.uniform(0.022, 0.05)
+        if x + w > x1:
+            break
+        if rnd.random() < 0.06:                                    # occasional gap or leaning book
+            x += w
+            continue
+        h = rnd.uniform(0.6, 1.0) * max_h
+        d = rnd.uniform(0.2, 0.27)
+        b.box((x, y_back - d, z), (x + w, y_back, z + h), rnd.choice(BOOK_MATS))
+        x += w + 0.002
+
+
+def mini_bottle(b, x, y, z, h, r, mat):
+    b.lathe([(0, 0), (r, 0), (r, h * 0.62), (r * 0.42, h * 0.8), (r * 0.36, h), (0, h)], mat, 8, Tr(x, y, z))
+
+
+def build_interiors():
+    rnd = random.Random(1972)
+    # --- library
+    b = MB()
+    W, D, H = 1.0, 0.35, 2.4
+    b.box((0, -D, 0), (0.03, 0, H), WD); b.box((W - 0.03, -D, 0), (W, 0, H), WD)
+    b.box((0, -0.015, 0), (W, 0, H), WDK)
+    b.box((-0.02, -D - 0.03, H - 0.06), (W + 0.02, 0, H), WDK, bevel=0.008)
+    b.box((0, -D - 0.01, 0), (W, -D + 0.02, 0.1), WDK)
+    zs = [0.1, 0.5, 0.88, 1.26, 1.64, 2.02]
+    for i, z in enumerate(zs):
+        b.box((0.03, -D, z), (W - 0.03, -0.015, z + 0.025), WD)
+        top = zs[i + 1] if i + 1 < len(zs) else H - 0.06
+        book_run(b, 0.04, W - 0.04, -0.02, z + 0.025, rnd, min(0.3, top - z - 0.06))
+    inr('SM_Bookshelf_Tall', b, 'Library bookcase with baked-in book spines', [((0, -D, 0), (W, 0, H))],
+        notes='1.0 x 0.35 x 2.4 m, six shelves of random-width books in the palette colours (no titles or text).')
+    b = MB()
+    Wl, top, foot = 0.45, (0.0, 2.45), (-0.9, 0.0)
+    for x in (0.0, Wl):
+        ttube(b, (x, foot[0], 0.05), (x, top[0] - 0.04, top[1]), 0.022, 0.02, WD, 8)
+        b.cyl(0.045, -0.015, 0.015, 'M_Rubber_Black', 12, Tr(x, foot[0], 0.045) @ Ry(90))
+        b.tube((x, -0.04, top[1]), (x, 0.0, top[1] + 0.06), 0.012, BR, 6)
+        b.tube((x, 0.0, top[1] + 0.06), (x, 0.03, top[1] - 0.02), 0.012, BR, 6)
+    for i in range(1, 9):
+        f = i / 9
+        y = foot[0] + (top[0] - 0.04 - foot[0]) * f
+        z = 0.05 + (top[1] - 0.05) * f
+        b.box((0, y - 0.03, z - 0.012), (Wl, y + 0.03, z + 0.012), WD)
+    inr('SM_Bookshelf_Ladder', b, 'Rolling library ladder leaning on SM_Bookshelf_Tall', [], pivot='bottom-left at the wheels; top hooks at y=0 (hang on the shelf face)',
+        hulls=[[(x, y, z) for x in (0, Wl) for (y, z) in ((foot[0] - 0.05, 0), (foot[0] + 0.05, 0), (0.03, top[1] + 0.06), (-0.06, top[1]))]],
+        notes='0.45 m wide, 2.5 m tall, eight treads, brass top hooks, rubber wheels. Place with y=0 on the bookcase front.')
+    # --- stone fireplace (mountain-lodge style)
+    b = MB()
+    W, D = 2.4, 0.5
+    for x0, x1 in ((0, 0.55), (W - 0.55, W)):
+        z = 0.0
+        k = 0
+        while z < 1.25:
+            hh = 0.22 + 0.06 * rnd.random()
+            j = 0.03 * rnd.random()
+            b.box((x0 + j * (k % 2), -D + j, z), (x1 - j * ((k + 1) % 2), 0, min(1.25, z + hh)), STONE, bevel=0.02)
+            z += hh + 0.008
+            k += 1
+    b.box((0.55, -D + 0.04, 0.95), (W - 0.55, 0, 1.25), STONE, bevel=0.02)           # lintel
+    b.box((0.55, -0.12, 0.0), (W - 0.55, 0, 0.95), IRON)                             # firebox back
+    b.box((0.55, -D, 0.0), (W - 0.55, -0.12, 0.04), IRON)
+    b.box((-0.1, -D - 0.08, 1.25), (W + 0.1, 0, 1.33), WDK, bevel=0.01)              # walnut mantel
+    b.box((-0.3, -D - 0.6, 0), (W + 0.3, -D + 0.02, 0.1), STONE, bevel=0.015)        # hearth
+    for x in (0.85, W - 0.85):
+        b.box((x - 0.02, -0.42, 0.04), (x + 0.02, -0.12, 0.08), IRON)
+        b.tube((x, -0.42, 0.08), (x, -0.42, 0.24), 0.02, IRON, 6)
+    for i, (y, z) in enumerate(((-0.3, 0.14), (-0.22, 0.14), (-0.26, 0.22))):
+        b.cyl(0.055, 0.75, W - 0.75, WDK, 8, Tr(0, y, z) @ Ry(90))
+    inr('SM_Fireplace_Stone', b, 'Stacked-stone lodge fireplace with walnut mantel, back against a wall', [((-0.3, -D - 0.6, 0), (W + 0.3, 0, 0.1)),
+        ((0, -D, 0), (0.55, 0, 1.33)), ((W - 0.55, -D, 0), (W, 0, 1.33)), ((0.55, -D, 0.95), (W - 0.55, 0, 1.33))],
+        notes='2.4 m wide, mantel at 1.33 m, hearth 0.6 m deep. Iron firebox with dogs and three logs; add a fire light/VFX in UE.')
+    # --- wingback reading chair and round side table
+    b = MB()
+    F = 'M_Fabric_ForestGreen'
+    b.box((0.08, -0.78, 0.12), (0.77, -0.12, 0.42), F, bevel=0.03, segs=2)
+    b.box((0.1, -0.76, 0.42), (0.75, -0.16, 0.5), F, bevel=0.04, segs=2)
+    b.hull([(x, y, z) for x in (0.1, 0.75) for (y, z) in ((-0.2, 0.42), (-0.06, 0.42), (-0.06, 1.12), (-0.16, 1.1))], F)
+    for sx, x in ((-1, 0.0), (1, 0.85)):
+        xi = x + (0.1 if sx < 0 else -0.1)
+        b.hull([(xx, y, z) for xx in (x, xi) for (y, z) in ((-0.8, 0.12), (-0.1, 0.12), (-0.08, 1.05), (-0.4, 0.95), (-0.8, 0.62))], F)
+        b.cyl(0.06, -0.82, -0.3, F, 10, Tr((x + xi) / 2, 0, 0.64) @ Rx(-90))
+    for x in (0.06, 0.79):
+        for y in (-0.76, -0.08):
+            b.cyl(0.025, 0, 0.12, WD, 8, Tr(x, y, 0), r2=0.03)
+    inr('SM_ReadingChair_Wingback', b, 'Wingback reading chair (library/study)', [((0, -0.85, 0), (0.85, 0, 0.5)), ((0, -0.2, 0.5), (0.85, 0, 1.12))],
+        notes='Forest-green fabric, walnut feet. High wings hide a seated figure from the side.')
+    b = MB()
+    b.lathe([(0, 0), (0.2, 0), (0.2, 0.025), (0.06, 0.05), (0.035, 0.12), (0.03, 0.5), (0.06, 0.56), (0, 0.56)], WD, 16)
+    b.cyl(0.26, 0.56, 0.6, WD, 24)
+    inr('SM_SideTable_Round', b, 'Round pedestal side table (0.52 m, 0.6 m high)', [], pivot='bottom centre',
+        hulls=[[(0.26 * math.cos(a), 0.26 * math.sin(a), z) for a in [i * math.pi / 4 for i in range(8)] for z in (0, 0.6)]])
+    # --- dining
+    b = MB()
+    W, D, H = 3.2, 1.0, 0.76
+    b.box((0, -D, H - 0.04), (W, 0, H), WD, bevel=0.008)
+    b.box((0.08, -D + 0.08, H - 0.14), (W - 0.08, -0.08, H - 0.04), WD)
+    for x in (0.1, W / 2 - 0.04, W - 0.18):
+        for y in (-D + 0.1, -0.18):
+            b.cyl(0.04, 0, H - 0.14, WD, 10, Tr(x + 0.04, y + 0.04, 0), r2=0.035)
+    inr('SM_DiningTable_Long', b, 'Long walnut dining table, seats ten (four a side, one at each end)', [((0, -D, 0), (W, 0, H))],
+        notes='3.2 x 1.0 m; six turned legs. Chairs at 0.6 m spacing.')
+    b = MB()
+    W, D = 0.48, 0.5
+    for x in (0.02, W - 0.05):
+        b.box((x, -D + 0.02, 0), (x + 0.03, -D + 0.05, 0.46), WD)
+        b.box((x, -0.05, 0), (x + 0.03, -0.02, 1.0), WD)
+    b.box((0.0, -D, 0.43), (W, 0, 0.47), WD, bevel=0.005)
+    b.box((0.02, -D + 0.02, 0.47), (W - 0.02, -0.03, 0.51), 'M_Fabric_Burgundy', bevel=0.015, segs=2)
+    b.box((0.05, -0.06, 0.58), (W - 0.05, -0.02, 0.94), 'M_Fabric_Burgundy', bevel=0.012, segs=2)
+    b.box((0.02, -0.05, 0.94), (W - 0.02, -0.02, 1.0), WD, bevel=0.005)
+    inr('SM_DiningChair', b, 'Dining chair, walnut with burgundy upholstery', [((0, -D, 0), (W, 0, 0.51)), ((0, -0.06, 0.51), (W, 0, 1.0))])
+    # --- kitchen
+    b = MB()
+    W, D, H = 1.8, 0.9, 0.9
+    b.box((0, -D, 0.1), (W, 0, H), STEEL)
+    for x in (0.05, W - 0.05):
+        for y in (-D + 0.05, -0.05):
+            b.cyl(0.03, 0, 0.1, STEEL, 8, Tr(x, y, 0))
+    b.box((0, -0.06, H), (W, 0, H + 0.35), STEEL)                                    # backsplash
+    for i in range(3):
+        for j in range(2):
+            cx, cy = 0.3 + i * 0.6, -0.62 + j * 0.32
+            b.box((cx - 0.13, cy - 0.13, H), (cx + 0.13, cy + 0.13, H + 0.012), IRON)
+            b.cyl(0.07, H + 0.012, H + 0.03, IRON, 10, Tr(cx, cy, 0))
+    for x0 in (0.05, W / 2 + 0.025):
+        b.box((x0, -D - 0.01, 0.18), (x0 + W / 2 - 0.075, -D, 0.62), STEEL, bevel=0.004)
+        b.tube((x0 + 0.06, -D - 0.05, 0.58), (x0 + W / 2 - 0.135, -D - 0.05, 0.58), 0.012, STEEL, 8)
+        b.box((x0 + 0.08, -D - 0.012, 0.3), (x0 + W / 2 - 0.155, -D - 0.01, 0.48), 'M_Glass_Frosted')
+    for i in range(6):
+        b.cyl(0.02, 0, 0.03, BLK, 10, Tr(0.25 + i * 0.26, -D, 0.75) @ Rx(90))
+    b.hull([(x, y, z) for x in (-0.05, W + 0.05) for (y, z) in ((-D - 0.1, 1.95), (0, 1.95), (0, 2.5), (-0.35, 2.5), (-D - 0.1, 2.05))], STEEL)
+    b.box((W / 2 - 0.25, -0.45, 2.5), (W / 2 + 0.25, -0.05, 3.0), STEEL)
+    inr('SM_KitchenRange', b, '1970s commercial steel range (six burners, twin ovens) with extraction hood', [((0, -D - 0.06, 0), (W, 0, H + 0.35)),
+        ((-0.05, -D - 0.1, 1.95), (W + 0.05, 0, 3.0))], notes='1.8 m wide; hood 1.95-2.5 m with duct to 3.0 m (ceiling). Knobs are black, no branding.')
+    b = MB()
+    W, D, H = 2.0, 0.65, 0.92
+    b.box((0, -D + 0.06, 0), (W, 0, 0.1), BLK)
+    b.box((0, -D + 0.02, 0.1), (W, 0, H - 0.04), STEEL)
+    b.box((-0.01, -D - 0.01, H - 0.04), (W + 0.01, 0, H), STEEL, bevel=0.004)
+    b.box((0, -0.03, H), (W, 0, H + 0.15), STEEL)
+    for i in range(4):
+        x0 = 0.03 + i * 0.4925
+        b.box((x0, -D + 0.012, 0.14), (x0 + 0.47, -D + 0.02, H - 0.08), STEEL, bevel=0.003)
+        b.tube((x0 + 0.38, -D, H - 0.2), (x0 + 0.38, -D, H - 0.32), 0.008, STEEL, 6)
+    inr('SM_KitchenCounter_2m', b, 'Steel base-cabinet counter run, 2 m', [((0, -D, 0), (W, 0, H + 0.15))], notes='Tiles every 2 m; upstand at the back.')
+    b = MB()
+    W, D, H = 2.4, 1.0, 0.92
+    b.box((0, -D, H - 0.04), (W, 0, H), STEEL, bevel=0.004)
+    b.box((W - 0.8, -D + 0.05, H), (W - 0.05, -0.05, H + 0.06), WD)                  # butcher block
+    b.box((0.05, -D + 0.05, 0.18), (W - 0.05, -0.05, 0.2), STEEL)
+    for x in (0.05, W - 0.05):
+        for y in (-D + 0.05, -0.05):
+            b.tube((x, y, 0), (x, y, H - 0.04), 0.022, STEEL, 8)
+    inr('SM_KitchenIsland', b, 'Steel prep island with an undershelf and a walnut butcher block', [((0, -D, 0), (W, 0, H + 0.06))],
+        notes='Open underneath (crouch cover between the legs).')
+    b = MB()
+    w, h, t = 0.955, 2.175, 0.1
+    b.box((0, -t, 0), (w, 0, h), STEEL)
+    b.box((0.05, -t - 0.004, 0.05), (w - 0.05, -t, h - 0.05), STEEL, bevel=0.003)
+    for z in (0.35, h - 0.35):
+        b.box((-0.02, -t - 0.03, z - 0.06), (0.22, -t, z + 0.06), STEEL, bevel=0.005)
+        b.cyl(0.025, z - 0.1, z + 0.1, STEEL, 10, Tr(-0.01, -t - 0.02, 0))
+    b.box((w - 0.16, -t - 0.06, 0.95), (w - 0.06, -t, 1.15), STEEL, bevel=0.01)
+    b.tube((w - 0.11, -t - 0.06, 1.05), (w - 0.38, -t - 0.08, 1.05), 0.018, STEEL, 8)
+    b.box((0.25, -t - 0.006, 1.45), (0.7, -t - 0.004, 1.65), 'M_Glass_Frosted')
+    inr('SM_WalkInFridgeDoor', b, 'Insulated walk-in cold-room door leaf with lever latch and strap hinges', [((0, -t, 0), (w, 0, h))],
+        pivot='hinge axis: left-back edge, bottom (like SM_Door_Leaf)', notes='Fits SM_DoorFrame_1x2p2 / SM_Wall_4x3_Door; 0.1 m thick, so it fills more of the reveal.')
+    b = MB()
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.tube((sx * 0.5, sy * 0.18, 0), (sx * 0.55, sy * 0.22, -0.9), 0.008, IRON, 6)
+    loft(b, [se_ring(0, 0, 0.62, 0.26, -0.9, 24, 2.0), se_ring(0, 0, 0.62, 0.26, -0.93, 24, 2.0),
+             se_ring(0, 0, 0.58, 0.22, -0.93, 24, 2.0), se_ring(0, 0, 0.58, 0.22, -0.9, 24, 2.0)], IRON, smooth=False)
+    b.cyl(0.06, -0.01, 0, IRON, 8)
+    for i, a in enumerate(range(0, 360, 36)):
+        x, y = 0.6 * math.cos(math.radians(a)), 0.24 * math.sin(math.radians(a))
+        b.tube((x, y, -0.93), (x, y, -1.0), 0.005, IRON, 6)
+        r = 0.08 + 0.03 * (i % 3)
+        b.lathe([(0, -0.1 - r * 0.9), (r, -0.1 - r * 0.9), (r, -0.1), (r * 1.05, -0.1), (0, -0.1)], STEEL, 12, Tr(x, y, -0.9))
+        b.tube((x, y, -1.0), (x + 0.02, y, -1.0), 0.006, BLK, 6)
+    inr('SM_PotRack', b, 'Hanging iron pot rack with ten steel pans', [], pivot='top centre (ceiling mount)',
+        hulls=[[(x, y, z) for x in (-0.65, 0.65) for y in (-0.3, 0.3) for z in (0, -1.3)]],
+        notes='Hangs 0.9 m below the ceiling on four rods; pots swing nicely as physics props if split later.')
+    b = MB()
+    W, D, H = 1.5, 0.65, 0.92
+    b.box((0, -D, H - 0.04), (W, 0, H), STEEL)
+    for x0 in (0.08, 0.78):
+        b.box((x0, -D + 0.08, H - 0.32), (x0 + 0.64, -0.08, H - 0.3), STEEL)
+        for a, c in (((x0, -D + 0.08), (x0 + 0.64, -D + 0.1)), ((x0, -0.1), (x0 + 0.64, -0.08)),
+                     ((x0, -D + 0.08), (x0 + 0.02, -0.08)), ((x0 + 0.62, -D + 0.08), (x0 + 0.64, -0.08))):
+            b.box((a[0], a[1], H - 0.32), (c[0], c[1], H), STEEL)
+    for x in (0.04, W - 0.04):
+        for y in (-D + 0.04, -0.04):
+            b.tube((x, y, 0), (x, y, H - 0.04), 0.02, STEEL, 8)
+    b.box((0, -0.04, H), (W, 0, H + 0.3), STEEL)
+    b.tube((W / 2, -0.02, H + 0.12), (W / 2, -0.02, H + 0.45), 0.015, STEEL, 8)
+    b.tube((W / 2, -0.02, H + 0.45), (W / 2, -0.32, H + 0.4), 0.014, STEEL, 8)
+    inr('SM_Sink_Steel', b, 'Double-bowl commercial steel sink on legs with a swan-neck tap', [((0, -D, 0), (W, 0, H + 0.3))],
+        notes='Bowls are open boxes 0.3 m deep (collision solid).')
+    # --- bar
+    b = MB()
+    W, D, H = 4.0, 0.7, 1.1
+    b.box((0, -D + 0.05, 0), (W, -D + 0.12, H - 0.06), WD)
+    for i in range(1, 8):
+        b.box((i * 0.5 - 0.01, -D + 0.04, 0.12), (i * 0.5 + 0.01, -D + 0.05, H - 0.12), BR)
+    b.box((-0.03, -D - 0.06, H - 0.05), (W + 0.03, -0.25, H), 'M_Marble_Cream', bevel=0.006)
+    b.cyl(0.04, -0.02, W + 0.02, LEA, 10, Tr(0, -D - 0.04, H - 0.07) @ Ry(90))      # padded arm rest
+    b.tube((0.05, -D - 0.2, 0.2), (W - 0.05, -D - 0.2, 0.2), 0.025, BR, 10)          # foot rail
+    for x in (0.3, 1.3, 2.3, 3.3):
+        b.tube((x, -D + 0.05, 0.2), (x, -D - 0.2, 0.2), 0.012, BR, 6)
+    b.box((0, -D + 0.12, 0.75), (W, -0.25, 0.78), WD)
+    b.box((0, -0.35, 0.3), (W, -0.25, 0.32), WD)
+    for x0, x1 in ((0, 0.06), (W - 0.06, W)):
+        b.box((x0, -D + 0.05, 0), (x1, -0.25, H - 0.05), WD)
+    inr('SM_BarCounter_4m', b, 'Lounge bar counter, 4 m: walnut front with brass strips, marble top, leather arm rest, brass foot rail',
+        [((0, -D - 0.06, 0), (W, -D + 0.12, H)), ((0, -D - 0.06, H - 0.06), (W, -0.25, H))],
+        notes='Guests at -Y; open service side behind with two shelves. Pair with SM_BarBackShelf 1.2 m behind.')
+    b = MB()
+    W, D, H = 3.0, 0.4, 2.4
+    b.box((0, -0.5, 0), (W, 0, 0.9), WDK)
+    b.box((-0.02, -0.52, 0.9), (W + 0.02, 0, 0.94), 'M_Marble_Cream', bevel=0.004)
+    for i in range(4):
+        b.box((0.08 + i * 0.73, -0.505, 0.1), (0.73 + i * 0.73, -0.5, 0.8), WD, bevel=0.003)
+    b.box((0, -0.02, 0.94), (W, 0, H), WDK)
+    b.box((0.08, -0.025, 1.0), (W - 0.08, -0.02, H - 0.1), 'M_Mirror_Glass', fit=True)
+    for x0, x1 in ((0, 0.06), (W - 0.06, W)):
+        b.box((x0, -D, 0.94), (x1, 0, H), WD)
+    b.box((-0.03, -D - 0.03, H - 0.08), (W + 0.03, 0, H), WD, bevel=0.006)
+    GM = ['M_Glass_Green', 'M_Glass_Frosted', 'M_Paint_Ochre', 'M_Enamel_Burgundy', 'M_Glass_Green', 'M_Paint_Ochre']
+    for z in (0.94, 1.42, 1.86):
+        if z > 1:
+            b.box((0.06, -D + 0.05, z - 0.012), (W - 0.06, -0.02, z), 'M_Glass_Frosted')
+        x = 0.12
+        while x < W - 0.12:
+            h = rnd.uniform(0.24, 0.33)
+            mini_bottle(b, x, -0.2 + rnd.uniform(-0.05, 0.05), z, h, rnd.uniform(0.03, 0.042), rnd.choice(GM))
+            x += rnd.uniform(0.1, 0.16)
+    inr('SM_BarBackShelf', b, 'Back bar: cabinet base, mirror panel and two glass shelves of unlabelled bottles', [((0, -0.52, 0), (W, 0, 0.94)), ((0, -D - 0.03, 0.94), (W, 0, H))],
+        notes='3 x 2.4 m. Mirror is an M_Mirror_Glass plane (UV 0-1). Bottles are baked in, no labels.')
+    b = MB()
+    b.lathe([(0, 0), (0.22, 0), (0.2, 0.025), (0.05, 0.04), (0, 0.04)], BR, 18)
+    b.cyl(0.03, 0.04, 0.7, STEEL, 10)
+    b.lathe([(0.16, 0.28), (0.18, 0.29), (0.16, 0.3), (0.14, 0.29)], BR, 18)
+    b.lathe([(0, 0.7), (0.2, 0.7), (0.21, 0.74), (0.19, 0.78), (0, 0.79)], LEA, 20)
+    inr('SM_BarStool', b, 'Bar stool, leather seat on a brass base', [], pivot='bottom centre',
+        hulls=[[(0.21 * math.cos(a), 0.21 * math.sin(a), z) for a in [i * math.pi / 4 for i in range(8)] for z in (0, 0.79)]])
+    # --- games room
+    b = MB()
+    W, D, H = 2.7, 1.5, 0.8
+    b.box((0, -D, H - 0.2), (W, 0, H - 0.05), WD, bevel=0.01)
+    b.box((0.14, -D + 0.14, H - 0.05), (W - 0.14, -0.14, H - 0.04), 'M_Fabric_ForestGreen')
+    for a, c in (((0.08, -D + 0.08), (W - 0.08, -D + 0.14)), ((0.08, -0.14), (W - 0.08, -0.08)),
+                 ((0.08, -D + 0.08), (0.14, -0.08)), ((W - 0.14, -D + 0.08), (W - 0.08, -0.08))):
+        b.box((a[0], a[1], H - 0.05), (c[0], c[1], H), 'M_Fabric_ForestGreen', bevel=0.006)
+    b.box((0, -D, H - 0.05), (W, -D + 0.08, H), WD); b.box((0, -0.08, H - 0.05), (W, 0, H), WD)
+    b.box((0, -D, H - 0.05), (0.08, 0, H), WD); b.box((W - 0.08, -D, H - 0.05), (W, 0, H), WD)
+    for x in (0.12, W / 2, W - 0.12):
+        for y in (-D + 0.12, -0.12):
+            b.cyl(0.045, H - 0.06, H + 0.001, BLK, 10, Tr(x, y, 0))
+    for x in (0.25, W / 2, W - 0.25):
+        for y in (-D + 0.2, -0.2):
+            b.lathe([(0, 0), (0.07, 0), (0.06, 0.06), (0.05, 0.3), (0.075, 0.42), (0.06, H - 0.2), (0, H - 0.2)], WD, 10, Tr(x, y, 0))
+    for i, (x, y, m) in enumerate(((0.8, -0.7, IVP), (1.9, -0.6, 'M_Enamel_Burgundy'), (2.0, -0.85, 'M_Paint_Ochre'))):
+        b.sphere((x, y, H - 0.04 + 0.026), 0.026, m, 10, 6)
+    inr('SM_BilliardTable', b, 'Billiard table, walnut with green cloth and three balls', [((0, -D, 0), (W, 0, H))],
+        notes='2.7 x 1.5 m, bed at 0.76 m; six pockets. Cue rack not included.')
+    b = MB()
+    W, H = 0.9, 0.75
+    b.box((0, -W, H - 0.04), (W, 0, H), WD, bevel=0.006)
+    b.box((0.06, -W + 0.06, H), (W - 0.06, -0.06, H + 0.004), 'M_Fabric_ForestGreen')
+    for x in (0.04, W - 0.08):
+        for y in (-W + 0.04, -0.08):
+            b.box((x, y, 0), (x + 0.04, y + 0.04, H - 0.04), WD)
+    inr('SM_CardTable', b, 'Square card table with green baize top', [((0, -W, 0), (W, 0, H))])
+    # --- grand stair (two straight flights with a landing), rising toward +Y
+    b = MB()
+    W, R, G, n, LND = 3.0, 0.15, 0.30, 10, 1.5
+    y0 = -(2 * n * G + LND)
+    def flight(ys, zs):
+        for i in range(n):
+            ya, yb, zt = ys + i * G, ys + (i + 1) * G, zs + (i + 1) * R
+            b.box((0, ya, 0), (W, yb, zt), 'M_Marble_Cream')
+            b.box((0.4, ya - 0.012, zt - R), (W - 0.4, ya, zt), 'M_Carpet_Burgundy')
+            b.box((0.4, ya - 0.012, zt), (W - 0.4, yb, zt + 0.01), 'M_Carpet_Burgundy')
+    flight(y0, 0.0)
+    yl = y0 + n * G
+    b.box((0, yl, 0), (W, yl + LND, n * R), 'M_Marble_Cream')
+    b.box((0.4, yl, n * R), (W - 0.4, yl + LND, n * R + 0.01), 'M_Carpet_Burgundy')
+    flight(yl + LND, n * R)
+    for x in (0.1, W - 0.1):
+        pts = [(y0, 0.0), (yl, n * R), (yl + LND, n * R), (0.0, 2 * n * R)]
+        for (ya, za), (yb, zb) in zip(pts[:-1], pts[1:]):
+            L = math.hypot(yb - ya, zb - za)
+            k = max(1, int(L / 0.32))
+            for j in range(k):
+                yy = ya + (yb - ya) * (j + 0.5) / k
+                zz = za + (zb - za) * (j + 0.5) / k + R
+                b.cyl(0.012, zz, zz + 0.88, BR, 8, Tr(x, yy, 0))
+            b.tube((x, ya, za + R + 0.9), (x, yb, zb + R + 0.9), 0.028, BR, 10)
+        for (yy, zz) in pts:
+            b.box((x - 0.07, yy - 0.07 if yy < -0.01 else -0.14, zz), (x + 0.07, (yy + 0.07) if yy < -0.01 else 0.0, zz + R + 1.05), WD, bevel=0.01)
+            b.sphere((x, (yy if yy < -0.01 else -0.07), zz + R + 1.1), 0.05, BR, 10, 6)
+    ramp = lambda ya, za, yb, zb: [(x, y, z) for x in (0, W) for (y, z) in ((ya, 0), (ya, za + 0.01), (yb, zb), (yb, 0))]
+    inr('SM_GrandStair_Flight', b, 'Grand stair: two 10-step marble flights with a mid landing, carpet runner and brass balustrades',
+        [((0, yl, 0), (W, yl + LND, n * R))], pivot='bottom-left-back corner (top landing edge at y=0, z=3.0)',
+        hulls=[ramp(y0, 0.0, yl, n * R), ramp(yl + LND, n * R, 0.0, 2 * n * R)], large=True,
+        notes='3 m wide, 3 m rise, 7.5 m run (150 mm rise / 300 mm going). Collision is two ramps and the landing. '
+              'Walnut newel posts with brass caps; continue with SM_Balustrade_2m on the gallery.')
+    b = MB()
+    L = 2.0
+    b.box((0, -0.1, 0), (L, 0, 0.08), WD, bevel=0.006)
+    b.box((0, -0.11, 0.92), (L, 0.01, 0.99), WD, bevel=0.012)
+    k = 16
+    for j in range(k):
+        x = (j + 0.5) * L / k
+        b.lathe([(0, 0.08), (0.018, 0.08), (0.025, 0.2), (0.012, 0.35), (0.012, 0.75), (0.02, 0.85), (0.015, 0.92), (0, 0.92)], BR, 8, Tr(x, -0.05, 0))
+    inr('SM_Balustrade_2m', b, 'Gallery balustrade, 2 m: walnut rails with turned brass balusters', [((0, -0.11, 0), (L, 0.01, 0.99))],
+        pivot='bottom-left-back (back face at y=0)', notes='Tiles every 2 m; 0.99 m high.')
+    # --- ballroom stage
+    b = MB()
+    W, D, H = 6.0, 3.0, 0.6
+    b.box((0, -D, H - 0.05), (W, 0, H), WD)
+    b.box((0, -D, 0), (W, 0, H - 0.05), 'M_Velvet_Burgundy')
+    b.box((-0.01, -D - 0.01, H - 0.05), (W + 0.01, -D + 0.02, H), BR)
+    b.box((W / 2 - 1.0, -D - 0.4, 0), (W / 2 + 1.0, -D, 0.3), WD, bevel=0.006)
+    b.box((W / 2 - 1.0, -D - 0.405, 0.28), (W / 2 + 1.0, -D - 0.39, 0.3), BR)
+    for x in (0.15, W - 0.15):
+        b.cyl(0.08, H, H + 0.05, BR, 12, Tr(x, -D + 0.15, 0))
+    inr('SM_BallroomStage', b, 'Ballroom bandstand stage, 6 x 3 m, 0.6 m high with a low front step', [((0, -D, 0), (W, 0, H)), ((W / 2 - 1.0, -D - 0.4, 0), (W / 2 + 1.0, -D, 0.3))],
+        large=True, notes='Walnut boards, burgundy velvet skirt, brass nosing; 2 m wide step at the front centre.')
+    # --- large chandelier (top centre)
+    b = MB()
+    b.cyl(0.2, -0.08, 0, BR, 16)
+    b.cyl(0.02, -0.55, -0.08, BR, 8)
+    b.lathe([(0, -0.55), (0.06, -0.55), (0.09, -0.7), (0.05, -0.85), (0.12, -1.05), (0.1, -1.25), (0.05, -1.4), (0, -1.48)], BR, 16)
+    for R, z, k in ((0.85, -1.2, 12), (0.58, -0.98, 8), (0.34, -0.78, 6)):
+        b.lathe([(R + 0.015 * math.cos(a), z + 0.015 * math.sin(a)) for a in [i * math.pi / 3 for i in range(6)]], BR, 32)
+        for j in range(k):
+            a = 2 * math.pi * (j + 0.5) / k
+            p = Vector((R * math.cos(a), R * math.sin(a), z))
+            b.tube((0.08 * math.cos(a), 0.08 * math.sin(a), z + 0.05), tuple(p), 0.008, BR, 6)
+            b.cyl(0.03, z, z + 0.03, BR, 8, Tr(p.x, p.y, 0))
+            b.cyl(0.012, z + 0.03, z + 0.1, IVP, 6, Tr(p.x, p.y, 0))
+            b.sphere((p.x, p.y, z + 0.12), 0.018, 'M_Emissive_Bulb', 6, 4)
+        for j in range(k * 2):
+            a = 2 * math.pi * j / (k * 2)
+            c = Vector((R * math.cos(a), R * math.sin(a), z - 0.07))
+            b.hull([tuple(c + Vector(d)) for d in ((0, 0, 0.04), (0, 0, -0.05), (0.012, 0, 0), (-0.012, 0, 0), (0, 0.012, 0), (0, -0.012, 0))], 'M_Glass_Frosted')
+    b.hull([(0, 0, -1.48), (0, 0, -1.62), (0.03, 0, -1.53), (-0.03, 0, -1.53), (0, 0.03, -1.53), (0, -0.03, -1.53)], 'M_Glass_Frosted')
+    inr('SM_Chandelier_Large', b, 'Ballroom chandelier, 1.8 m: three brass tiers, 26 candle bulbs and glass drops', [], pivot='top centre (ceiling mount)',
+        hulls=[[(0.9 * math.cos(a), 0.9 * math.sin(a), z) for a in [i * math.pi / 4 for i in range(8)] for z in (-0.7, -1.3)] + [(0, 0, 0), (0, 0, -1.62)]],
+        notes='1.8 m across, 1.62 m drop. Keep its light dim and flickering in UE.')
+    # --- study / office
+    b = MB()
+    W, D, H = 2.0, 0.95, 0.78
+    b.box((-0.02, -D - 0.02, H - 0.04), (W + 0.02, 0.02, H), WD, bevel=0.008)
+    b.box((0.12, -D + 0.1, H - 0.001), (W - 0.12, -0.1, H + 0.003), LEA)
+    for x0 in (0.0, W - 0.5):
+        b.box((x0, -D, 0.05), (x0 + 0.5, 0, H - 0.04), WD)
+        b.box((x0 + 0.02, -D + 0.02, 0), (x0 + 0.48, -0.02, 0.05), WDK)
+        for z0, z1 in ((0.08, 0.32), (0.35, 0.52), (0.55, 0.72)):
+            b.box((x0 + 0.03, -0.0, z0), (x0 + 0.47, 0.01, z1), WDK, bevel=0.003)
+            b.box((x0 + 0.21, 0.01, (z0 + z1) / 2 - 0.008), (x0 + 0.29, 0.022, (z0 + z1) / 2 + 0.008), BR)
+    b.box((0.5, -D + 0.02, 0.25), (W - 0.5, -D + 0.05, H - 0.04), WD)
+    b.box((0.5, -0.12, H - 0.14), (W - 0.5, 0, H - 0.04), WD)
+    inr('SM_ManagerDesk', b, 'Manager\'s large walnut desk with leather top; drawers face the manager (+Y)', [((0, -D, 0), (W, 0.02, H))],
+        notes='2.0 x 0.95 m; visitors see the modesty panel at -Y. Leather inset is a decal surface.')
+    b = MB()
+    W, D, H = 0.47, 0.65, 1.32
+    b.box((0, -D, 0), (W, 0, H), OLV, bevel=0.006)
+    for i in range(4):
+        z0 = 0.04 + i * 0.32
+        b.box((0.02, -D - 0.01, z0), (W - 0.02, -D, z0 + 0.3), OLV, bevel=0.004)
+        b.box((W / 2 - 0.07, -D - 0.035, z0 + 0.17), (W / 2 + 0.07, -D - 0.01, z0 + 0.2), STEEL, bevel=0.004)
+        b.box((W / 2 - 0.05, -D - 0.012, z0 + 0.22), (W / 2 + 0.05, -D - 0.01, z0 + 0.26), STEEL)
+    inr('SM_FilingCabinet', b, 'Four-drawer olive steel filing cabinet', [((0, -D - 0.035, 0), (W, 0, H))],
+        notes='Blank label holders. Drawers are baked in.')
+    b = MB()
+    sl = (0.11 - 0.03) / 0.29
+    b.hull([(x, y, z) for x in (-0.2, 0.2) for (y, z) in ((-0.19, 0.0), (-0.19, 0.03), (0.1, 0.11), (0.19, 0.11), (0.19, 0.0))], 'M_Paint_Ochre')
+    for r, (n, y) in enumerate(((11, -0.16), (11, -0.125), (10, -0.09), (9, -0.055))):
+        for i in range(n):
+            x = (i - (n - 1) / 2) * 0.031 + r * 0.006
+            zb = 0.03 + sl * (y + 0.19)
+            b.cyl(0.0085, zb, zb + 0.022, BLK, 6, Tr(x, y, 0))
+    b.box((-0.09, -0.2, 0.012), (0.09, -0.17, 0.03), BLK, bevel=0.004)
+    b.box((-0.24, 0.08, 0.11), (0.24, 0.17, 0.14), STEEL, bevel=0.004)
+    b.cyl(0.026, -0.23, 0.23, BLK, 12, Tr(0, 0.13, 0.165) @ Ry(90))
+    for x in (-0.24, 0.24):
+        b.cyl(0.018, -0.01, 0.01, BLK, 10, Tr(x, 0.13, 0.165) @ Ry(90))
+    b.box((-0.18, 0.15, 0.17), (0.18, 0.16, 0.26), STEEL, M=None)
+    b.tube((-0.24, 0.1, 0.17), (-0.3, 0.02, 0.2), 0.005, STEEL, 6)
+    inr('SM_Typewriter', b, 'Period office typewriter (generic, unbranded; olive-ochre body)', [((-0.3, -0.2, 0), (0.25, 0.19, 0.26))],
+        pivot='bottom centre', notes='Generic 1970s office machine, not modelled on any real brand or film prop. Platen at the back takes a paper sheet decal.')
+    b = MB()
+    W, H, Dp = 0.5, 0.5, 0.18
+    b.box((-W / 2, 0, -H / 2), (W / 2, Dp, H / 2), IRON)
+    b.box((-W / 2 - 0.03, -0.01, -H / 2 - 0.03), (W / 2 + 0.03, 0.0, H / 2 + 0.03), IRON, bevel=0.004)
+    b.box((-W / 2 + 0.03, -0.04, -H / 2 + 0.03), (W / 2 - 0.03, -0.01, H / 2 - 0.03), IRON, bevel=0.008)
+    b.lathe([(0, 0), (0.06, 0), (0.065, 0.012), (0.05, 0.03), (0, 0.032)], STEEL, 24, Tr(-0.05, -0.04, 0.05) @ Rx(90))
+    b.tube((0.12, -0.04, -0.06), (0.12, -0.09, -0.06), 0.012, STEEL, 8)
+    b.tube((0.12, -0.09, -0.06), (0.12, -0.09, -0.16), 0.012, STEEL, 8)
+    for z in (-0.16, 0.16):
+        b.cyl(0.015, -0.03, 0.03, STEEL, 8, Tr(-W / 2 + 0.03, -0.04, z) @ Rx(0))
+    inr('SM_Safe_Wall', b, 'Wall safe: iron door with combination dial and handle, body set into the wall',
+        [((-W / 2 - 0.03, -0.09, -H / 2 - 0.03), (W / 2 + 0.03, Dp, H / 2 + 0.03))],
+        pivot='centre of the wall face (y=0 is the wall surface; body extends 0.18 m into the wall, +Y)',
+        notes='Cut a 0.5 x 0.5 m hole in the wall or hide it behind SM_PictureFrame. Dial and handle are baked in.')
+    b = MB()
+    W, D, H = 0.9, 0.5, 1.9
+    b.box((0, -D, 0.1), (W, 0, H), OLV)
+    b.box((0.02, -D + 0.02, 0), (W - 0.02, -0.02, 0.1), BLK)
+    for i in range(3):
+        x0 = 0.015 + i * 0.29
+        b.box((x0, -D - 0.008, 0.12), (x0 + 0.28, -D, H - 0.02), OLV, bevel=0.003)
+        for k in range(6):
+            z = H - 0.2 - k * 0.03
+            b.box((x0 + 0.08, -D - 0.011, z), (x0 + 0.2, -D - 0.008, z + 0.012), BLK)
+        for k in range(6):
+            z = 0.25 + k * 0.03
+            b.box((x0 + 0.08, -D - 0.011, z), (x0 + 0.2, -D - 0.008, z + 0.012), BLK)
+        b.box((x0 + 0.22, -D - 0.03, 1.0), (x0 + 0.25, -D - 0.008, 1.12), STEEL, bevel=0.004)
+        b.box((x0 + 0.09, -D - 0.01, H - 0.32), (x0 + 0.19, -D - 0.008, H - 0.27), BR)
+    inr('SM_Locker_Staff', b, 'Bank of three olive staff lockers with vents and blank brass number plates', [((0, -D - 0.03, 0), (W, 0, H))],
+        notes='Doors are baked in; a hiding spot would need a split door later.')
+    # --- laundry
+    b = MB()
+    W, D = 1.6, 0.7
+    b.box((0.1, -D + 0.1, 0), (W - 0.1, -0.1, 0.75), STEEL, bevel=0.01)
+    b.box((0.05, -D + 0.05, 0.75), (W - 0.05, -0.15, 0.85), STEEL, bevel=0.01)
+    b.box((0.08, -D + 0.08, 0.85), (W - 0.08, -0.2, 0.9), LIN, bevel=0.02, segs=2)
+    b.hull([(x, y, z) for x in (0.08, W - 0.08) for (y, z) in ((-0.2, 0.97), (-D + 0.1, 1.08), (-D + 0.1, 1.0), (-0.12, 0.95), (-0.05, 1.12))], STEEL)
+    b.box((0.15, -0.15, 0.85), (W - 0.15, -0.0, 1.15), STEEL)
+    b.tube((0.3, -D - 0.05, 1.05), (W - 0.3, -D - 0.05, 1.05), 0.016, BLK, 8)
+    for x in (0.3, W - 0.3):
+        b.tube((x, -D + 0.1, 1.05), (x, -D - 0.05, 1.05), 0.014, STEEL, 6)
+    for x in (0.6, 1.0):
+        b.box((x - 0.06, -D - 0.12, 0.02), (x + 0.06, -D + 0.1, 0.05), IRON)
+    inr('SM_Ironing_Press', b, 'Laundry steam press: padded buck, steel head and foot pedals', [((0.05, -D - 0.12, 0), (W - 0.05, 0, 1.15))],
+        notes='1.6 x 0.7 m; head shown closed over the buck.')
+    b = MB()
+    W, D, H = 1.0, 1.0, 1.5
+    b.box((0, -D, 0.08), (W, 0, H), STEEL, bevel=0.01)
+    b.box((0.04, -D + 0.04, 0), (W - 0.04, -0.04, 0.08), BLK)
+    cz = 0.72
+    b.lathe([(0.27, 0), (0.33, 0), (0.33, 0.04), (0.3, 0.07), (0.27, 0.06)], STEEL, 32, Tr(W / 2, -D, cz) @ Rx(90))
+    b.cyl(0.275, 0.03, 0.045, 'M_Glass_Frosted', 32, Tr(W / 2, -D, cz) @ Rx(90))
+    b.box((W / 2 + 0.3, -D - 0.08, cz - 0.04), (W / 2 + 0.36, -D - 0.02, cz + 0.04), BLK, bevel=0.006)
+    b.box((0.05, -D - 0.02, 1.25), (W - 0.05, -D, 1.45), OLV, bevel=0.004)
+    for i, x in enumerate((0.2, 0.4, 0.6, 0.8)):
+        b.cyl(0.035, 0, 0.025, BLK if i % 2 else IVP, 12, Tr(x, -D - 0.02, 1.35) @ Rx(90))
+    inr('SM_WashingMachine_Industrial', b, 'Industrial front-loading washer with a porthole door and dial panel', [((0, -D - 0.08, 0), (W, 0, H))],
+        notes='1.0 x 1.0 x 1.5 m. Porthole glass is frosted (a dark drum shape could be added behind it).')
+
+
+# ---------------------------------------------------------------- expedition kit (bottom-left-back unless stated)
+def ex(name, b, use, boxes, pivot=FLOOR_PIVOT, notes='', hulls=()):
+    finish(name, b, 'Expedition', use, pivot, ucx_boxes=boxes, ucx_hulls=hulls, notes=notes)
+    tag('Expedition', 'box' if boxes and not hulls else 'hull')
+
+
+def build_expedition():
+    # clawfoot bathtub
+    b = MB()
+    cx, cy = 0.85, -0.375
+    rings = [se_ring(cx, cy, 0.70, 0.30, 0.20), se_ring(cx, cy, 0.79, 0.345, 0.36), se_ring(cx, cy, 0.84, 0.37, 0.60),
+             se_ring(cx, cy, 0.85, 0.375, 0.625), se_ring(cx, cy, 0.82, 0.35, 0.645), se_ring(cx, cy, 0.79, 0.32, 0.625),
+             se_ring(cx, cy, 0.74, 0.28, 0.36), se_ring(cx, cy, 0.64, 0.20, 0.27)]
+    loft(b, rings, ENW, cap0=(cx, cy, 0.20), cap1=(cx, cy, 0.27))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = cx + sx * 0.55, cy + sy * 0.19
+            ttube(b, (x + sx * 0.03, y + sy * 0.02, 0.07), (x, y, 0.24), 0.035, 0.06, BR, 10)
+            b.sphere((x + sx * 0.035, y + sy * 0.025, 0.045), 0.045, BR, 10, 6)
+    b.tube((0.12, cy, 0.62), (0.12, cy, 0.78), 0.016, BR, 10)
+    b.tube((0.12, cy, 0.78), (0.24, cy, 0.76), 0.014, BR, 10)
+    for dy in (-0.08, 0.08):
+        b.cyl(0.02, 0.645, 0.70, BR, 8, Tr(0.12, cy + dy, 0))
+    ex('SM_Bathtub', b, 'Clawfoot bathtub (guest bathrooms; hiding/look-in spot)', [((0, -0.75, 0), (1.7, 0, 0.65))],
+       notes='1.7 x 0.75 m, rim at 0.645 m, hollow inside (collision is a solid box). Brass claw feet and mixer tap at the -X end.')
+    # pedestal sink
+    b = MB()
+    cx, cy = 0.28, -0.24
+    b.lathe([(0, 0), (0.13, 0), (0.12, 0.03), (0.075, 0.12), (0.07, 0.55), (0.11, 0.72), (0, 0.72)], ENW, 18, Tr(cx, cy, 0))
+    loft(b, [se_ring(cx, cy, 0.25, 0.19, 0.70, 24, 2.4), se_ring(cx, cy, 0.28, 0.22, 0.85, 24, 2.4), se_ring(cx, cy, 0.28, 0.22, 0.87, 24, 2.4),
+             se_ring(cx, cy, 0.25, 0.19, 0.87, 24, 2.4), se_ring(cx, cy, 0.19, 0.13, 0.78, 24, 2.4)], ENW, cap0=(cx, cy, 0.70), cap1=(cx, cy, 0.78))
+    b.box((0.03, -0.06, 0.85), (0.53, -0.0, 0.92), ENW, bevel=0.01)              # splash back
+    for dx in (-0.09, 0.09):
+        b.cyl(0.018, 0.87, 0.93, BR, 10, Tr(cx + dx, -0.06, 0))
+        b.cyl(0.026, 0.93, 0.945, BR, 10, Tr(cx + dx, -0.06, 0))
+    b.tube((cx, -0.05, 0.89), (cx, -0.12, 0.90), 0.01, BR, 8)
+    ex('SM_Sink_Pedestal', b, 'Pedestal wash basin (guest bathroom)', [((0.0, -0.46, 0), (0.56, 0, 0.93))],
+       notes='Basin rim at 0.87 m; hollow bowl. Two brass taps and a spout. Hang a SM_Mirror_Wall above it.')
+    # linen cart
+    b = MB()
+    W, D, H = 0.9, 0.55, 0.95
+    for x in (0.03, W - 0.03):
+        for y in (-0.03, -D + 0.03):
+            b.tube((x, y, 0.1), (x, y, H), 0.012, STEEL, 8)
+            b.cyl(0.045, -0.012, 0.012, 'M_Rubber_Black', 12, Tr(x, y, 0.045) @ Ry(90))
+    for z in (0.12, H):
+        for (a, c) in (((0.03, -0.03), (W - 0.03, -0.03)), ((0.03, -D + 0.03), (W - 0.03, -D + 0.03)),
+                       ((0.03, -0.03), (0.03, -D + 0.03)), ((W - 0.03, -0.03), (W - 0.03, -D + 0.03))):
+            b.tube((a[0], a[1], z), (c[0], c[1], z), 0.011, STEEL, 8)
+    b.box((0.05, -D + 0.05, 0.15), (W - 0.05, -0.05, H - 0.02), 'M_Fabric_Sage', bevel=0.02)
+    for i, (x, z) in enumerate(((0.2, H - 0.02), (0.45, H - 0.01), (0.68, H - 0.03))):
+        b.box((x - 0.11, -D + 0.12, z), (x + 0.11, -0.12, z + 0.06 + 0.02 * i), LIN, bevel=0.015)
+    ex('SM_LinenCart', b, 'Housekeeping linen cart (corridor cover / obstacle; push-able)', [((0, -D, 0), (W, 0, H + 0.1))],
+       notes='Steel frame, sage canvas bag, folded linen on top, rubber castors.')
+    # tall linen shelf
+    b = MB()
+    W, D, H = 1.0, 0.45, 2.1
+    b.box((0, -D, 0), (0.025, 0, H), WD); b.box((W - 0.025, -D, 0), (W, 0, H), WD)
+    b.box((0, -0.012, 0), (W, 0, H), WDK)
+    rnd = random.Random(5)
+    for i, z in enumerate((0.0, 0.45, 0.85, 1.25, 1.65, 2.07)):
+        b.box((0.025, -D, z), (W - 0.025, 0, z + 0.03), WD)
+        if z < 2.0:
+            x = 0.05
+            while x < W - 0.25:
+                w = rnd.uniform(0.18, 0.28)
+                b.box((x, -D + 0.05, z + 0.03), (x + w, -0.04, z + 0.03 + rnd.uniform(0.12, 0.26)), LIN if rnd.random() < 0.8 else 'M_Fabric_Sage', bevel=0.012)
+                x += w + 0.03
+    ex('SM_LinenShelf', b, 'Tall walnut linen shelving with folded stacks', [((0, -D, 0), (W, 0, H + 0.03))])
+    # ballroom chair
+    b = MB()
+    W, D = 0.42, 0.45
+    for x in (0.03, W - 0.03):
+        b.tube((x, -D + 0.04, 0), (x, -D + 0.04, 0.45), 0.012, BR, 8)
+        b.tube((x, -0.03, 0), (x, -0.02, 0.92), 0.012, BR, 8)
+        for z in (0.62, 0.76, 0.90):
+            pass
+    for z in (0.15, 0.62, 0.76, 0.90):
+        b.tube((0.03, -0.025 if z > 0.5 else -0.03, z), (W - 0.03, -0.025 if z > 0.5 else -0.03, z), 0.009, BR, 8)
+    b.tube((0.03, -D + 0.04, 0.15), (W - 0.03, -D + 0.04, 0.15), 0.008, BR, 8)
+    b.box((0.01, -D, 0.43), (W - 0.01, -0.01, 0.50), 'M_Velvet_Burgundy', bevel=0.02, segs=2)
+    ex('SM_BallroomChair', b, 'Gilt ballroom chair with burgundy velvet seat', [((0, -D, 0), (W, 0, 0.5)), ((0, -0.05, 0.5), (W, 0, 0.92))],
+       notes='Stack or set around SM_BallroomTable_Round.')
+    # round ballroom table with cloth
+    b = MB()
+    R = 0.75
+    prof = [(0, 0.76), (R, 0.76), (R + 0.02, 0.745), (R + 0.03, 0.70), (R + 0.05, 0.30), (R + 0.08, 0.01), (R + 0.06, 0.0), (0, 0.0)]
+    b.lathe(prof, LIN, 32, Tr(R + 0.08, -(R + 0.08), 0))
+    b.cyl(0.07, 0.76, 0.84, 'M_Glass_Frosted', 12, Tr(R + 0.08, -(R + 0.08), 0), r2=0.05)
+    b.cyl(0.02, 0.84, 0.90, BR, 8, Tr(R + 0.08, -(R + 0.08), 0))
+    ex('SM_BallroomTable_Round', b, 'Round ballroom table with a floor-length cloth and a centre candle glass',
+       [((0, -1.66, 0), (1.66, 0, 0.77))], notes='1.5 m top at 0.76 m; footprint 1.66 m square (bottom-left-back of bounds).')
+    # upright piano
+    b = MB()
+    W = 1.5
+    b.box((0, -0.42, 0.06), (W, 0, 1.25), WDK, bevel=0.008)
+    b.box((-0.01, -0.44, 1.24), (W + 0.01, 0.01, 1.28), WDK, bevel=0.006)
+    b.box((0.06, -0.62, 0.66), (W - 0.06, -0.42, 0.72), WDK)
+    b.box((0.08, -0.60, 0.72), (W - 0.08, -0.43, 0.745), IVP)
+    keys_x0, kw = 0.08, (W - 0.16) / 36
+    for i in range(36):
+        if i % 7 in (0, 1, 3, 4, 5):
+            x = keys_x0 + (i + 0.7) * kw
+            b.box((x, -0.52, 0.745), (x + kw * 0.55, -0.43, 0.765), BLK)
+    b.box((0.06, -0.48, 0.76), (W - 0.06, -0.42, 0.95), WDK, M=None)
+    b.box((0.0, -0.62, 0.66), (0.06, -0.42, 0.80), WD); b.box((W - 0.06, -0.62, 0.66), (W, -0.42, 0.80), WD)
+    for x in (0.03, W - 0.09):
+        b.box((x, -0.60, 0), (x + 0.06, -0.42, 0.66), WD)
+    b.box((0.25, -0.43, 0.95), (W - 0.25, -0.40, 1.15), WD, bevel=0.004)          # music desk panel
+    for x in (0.68, 0.80):
+        b.box((x, -0.50, 0.04), (x + 0.03, -0.42, 0.06), BR)
+    b.box((0.02, -0.44, 0), (W - 0.02, -0.02, 0.06), WDK)
+    ex('SM_PianoUpright', b, 'Upright piano (ballroom / lounge; may play itself)', [((0, -0.62, 0), (W, 0, 1.28))],
+       notes='Keyboard at 0.745 m; keys are blocks (36 white span, black keys raised).')
+    # large iron boiler
+    b = MB()
+    yc, zc, Rb = -0.8, 1.0, 0.7
+    b.cyl(Rb, 0.35, 2.45, IRON, 24, Tr(0, yc, zc) @ Ry(90))
+    for x in (0.35, 2.45):
+        b.sphere((0, 0, 0), Rb, IRON, 24, 8, Tr(x, yc, zc) @ Ry(90 if x > 1 else -90), sz=0.25)
+    for x in (0.6, 1.1, 1.6, 2.1):
+        b.cyl(Rb + 0.02, x, x + 0.04, IRON, 24, Tr(0, yc, zc) @ Ry(90))
+    for x in (0.7, 2.1):
+        b.box((x - 0.12, yc - 0.6, 0), (x + 0.12, yc + 0.6, zc - 0.45), STONE, bevel=0.02)
+    b.box((0.0, yc - 0.45, 0.25), (0.25, yc + 0.45, 1.35), IRON, bevel=0.02)       # firebox front
+    b.box((-0.02, yc - 0.22, 0.45), (0.0, yc + 0.22, 0.85), IRON, bevel=0.01)       # fire door
+    b.tube((-0.06, yc - 0.12, 0.65), (-0.06, yc + 0.12, 0.65), 0.012, BR, 8)
+    b.tube((-0.02, yc - 0.12, 0.65), (-0.06, yc - 0.12, 0.65), 0.01, BR, 6); b.tube((-0.02, yc + 0.12, 0.65), (-0.06, yc + 0.12, 0.65), 0.01, BR, 6)
+    for dy in (-0.25, 0.25):
+        b.cyl(0.08, -0.04, 0.0, BR, 16, Tr(0.0, yc + dy, 1.15) @ Ry(90))
+        b.cyl(0.065, -0.045, -0.04, IVP, 16, Tr(0.0, yc + dy, 1.15) @ Ry(90))
+    b.cyl(0.16, zc + Rb - 0.05, 2.35, IRON, 16, Tr(2.0, yc, 0))                   # flue
+    b.cyl(0.19, 2.3, 2.38, IRON, 16, Tr(2.0, yc, 0))
+    b.cyl(0.07, zc + Rb - 0.05, 2.0, IRON, 12, Tr(1.0, yc, 0))                      # steam riser
+    b.cyl(0.11, 1.75, 1.8, IRON, 12, Tr(1.0, yc, 0))
+    b.lathe([(0.10, -0.01), (0.12, 0), (0.10, 0.01), (0.08, 0)], 'M_Enamel_Burgundy', 16, Tr(1.0, yc, 1.88))   # valve wheel
+    b.cyl(0.012, 1.8, 1.88, IRON, 6, Tr(1.0, yc, 0))
+    ex('SM_Boiler', b, 'Large riveted-iron boiler for the basement boiler room', [((0, -1.6, 0), (2.62, 0, 1.75)), ((1.82, -0.99, 1.7), (2.2, -0.61, 2.38))],
+       notes='2.6 x 1.6 m on stone saddles; flue to 2.38 m. Firebox door at the -X end (good for an orange emissive glow in UE).')
+    # pipe run
+    b = MB()
+    L = 4.0
+    for (y, z, r) in ((-0.12, 0.12, 0.05), (-0.11, 0.32, 0.035)):
+        b.cyl(r, 0, L, IRON, 12, Tr(0, y, z) @ Ry(90))
+        for x in (0.0, 2.0, 4.0):
+            b.cyl(r + 0.02, max(0, x - 0.02), min(L, x + 0.02), IRON, 12, Tr(0, y, z) @ Ry(90))
+    for x in (0.5, 1.5, 2.5, 3.5):
+        b.box((x - 0.04, -0.012, 0.0), (x + 0.04, 0, 0.44), IRON)
+        for (y, z, r) in ((-0.12, 0.12, 0.05), (-0.11, 0.32, 0.035)):
+            b.box((x - 0.015, y - r - 0.01, z - 0.012), (x + 0.015, -0.012, z + 0.012), IRON)
+    b.cyl(0.012, 0.36, 0.48, IRON, 8, Tr(3.0, -0.11, 0))
+    b.lathe([(0.07, -0.008), (0.08, 0), (0.07, 0.008), (0.06, 0)], 'M_Enamel_Burgundy', 16, Tr(3.0, -0.11, 0.48))
+    ex('SM_PipeRun_4m', b, 'Wall pipe run, 4 m, two pipes with flanges, brackets and a valve', [((0, -0.18, 0), (L, 0, 0.44))],
+       pivot='bottom-left-back (back on the wall plane y=0); mount at any height', notes='Tiles end to end every 4 m (flanges at the ends).')
+    # room-service cart with tray
+    b = MB()
+    W, D, H = 0.9, 0.5, 0.82
+    for x in (0.04, W - 0.04):
+        for y in (-0.04, -D + 0.04):
+            b.tube((x, y, 0.08), (x, y, H - 0.02), 0.011, STEEL, 8)
+            b.cyl(0.04, -0.01, 0.01, 'M_Rubber_Black', 12, Tr(x, y, 0.04) @ Ry(90))
+    b.box((0.02, -D + 0.02, 0.25), (W - 0.02, -0.02, 0.27), STEEL)
+    b.box((0, -D, H - 0.02), (W, 0, H), LIN)
+    b.box((0, -D - 0.005, H - 0.22), (W, -D, H), LIN); b.box((0, 0, H - 0.22), (W, 0.005, H), LIN)
+    b.box((-0.005, -D, H - 0.22), (0, 0, H), LIN); b.box((W, -D, H - 0.22), (W + 0.005, 0, H), LIN)
+    b.cyl(0.15, H, H + 0.012, IVP, 20, Tr(0.32, -0.25, 0))
+    prof = [(0, 0), (0.135, 0)] + [(0.135 * math.cos(a), 0.11 * math.sin(a)) for a in [i * math.pi / 2 / 6 for i in range(1, 6)]] + [(0, 0.11)]
+    b.lathe(prof, BR, 20, Tr(0.32, -0.25, H + 0.012))
+    b.sphere((0.32, -0.25, H + 0.13), 0.015, BR, 8, 5)
+    b.cyl(0.035, H, H + 0.09, 'M_Glass_Frosted', 10, Tr(0.7, -0.15, 0))
+    b.cyl(0.11, H, H + 0.01, IVP, 16, Tr(0.68, -0.34, 0))
+    b.box((0.55, -0.45, H), (0.62, -0.44, H + 0.004), STEEL)
+    ex('SM_ServiceCart_Tray', b, 'Room-service trolley with a brass cloche, plates and a glass', [((-0.005, -D - 0.005, 0), (W + 0.005, 0.005, H + 0.15))],
+       notes='Linen skirt on the top tier. The cloche can hide a pickup.')
+    # tailor's mannequin
+    b = MB()
+    for a in (270, 30, 150):
+        d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
+        ttube(b, (0, 0, 0.12), tuple(d * 0.28 + Vector((0, 0, 0.016))), 0.018, 0.014, WD, 8)
+        b.sphere(tuple(d * 0.28 + Vector((0, 0, 0.016))), 0.016, BR, 8, 5)
+    b.cyl(0.03, 0.08, 0.16, WD, 10)
+    b.cyl(0.012, 0.16, 0.95, BR, 10)
+    secs = [(0.15, 0.11, 0.92), (0.18, 0.13, 1.0), (0.17, 0.12, 1.10), (0.135, 0.10, 1.20), (0.17, 0.125, 1.33), (0.18, 0.11, 1.43),
+            (0.16, 0.085, 1.49), (0.07, 0.06, 1.53), (0.05, 0.05, 1.58)]
+    loft(b, [se_ring(0, 0, a, d_, z, 20, 2.2) for a, d_, z in secs], LIN, cap0=(0, 0, 0.92), cap1=(0, 0, 1.58))
+    b.sphere((0, 0, 1.61), 0.035, WD, 10, 6)
+    ex('SM_Mannequin_Stand', b, 'Tailor\'s dress form on a tripod (no head or face)', [], pivot='bottom centre',
+       hulls=[[(0.28 * math.cos(math.radians(a)), 0.28 * math.sin(math.radians(a)), z) for a in range(0, 360, 60) for z in (0, 0.02)] + [(0, 0, 0.95)],
+              [(x * 0.18, y * 0.13, z) for x in (-1, 1) for y in (-1, 1) for z in (0.92, 1.6)]],
+       notes='Linen-covered form, walnut finial, brass pole. Reads as a figure in the dark.')
+    # old suitcase standing on its long edge
+    b = MB()
+    W, D, H = 0.7, 0.2, 0.46
+    b.box((0, -D, 0), (W, 0, H), LEA, bevel=0.02, segs=2)
+    for x in (0.0, W - 0.04):
+        for z in (0.0, H - 0.04):
+            b.box((x - 0.004, -D - 0.004, max(0.0, z - 0.004)), (x + 0.044, 0.004, z + 0.044), BR, bevel=0.006)
+    for x in (0.16, W - 0.2):
+        b.box((x, -D - 0.006, 0.03), (x + 0.04, 0.006, H - 0.03), WDK)
+        b.box((x - 0.005, -D - 0.008, H * 0.55), (x + 0.045, -D - 0.004, H * 0.55 + 0.05), BR)
+    b.tube((W / 2 - 0.1, -D / 2, H), (W / 2 - 0.08, -D / 2, H + 0.05), 0.011, WDK, 8)
+    b.tube((W / 2 - 0.08, -D / 2, H + 0.05), (W / 2 + 0.08, -D / 2, H + 0.05), 0.011, WDK, 8)
+    b.tube((W / 2 + 0.08, -D / 2, H + 0.05), (W / 2 + 0.1, -D / 2, H), 0.011, WDK, 8)
+    ex('SM_Suitcase_Old', b, 'Battered 1960s leather suitcase (dressing / lost-luggage room)', [((0, -D, 0), (W, 0, H + 0.06))])
+    # oval rug (no collision)
+    b = MB()
+    ring0 = se_ring(1.2, -0.8, 1.2, 0.8, 0.0, 40, 2.0)
+    ring1 = se_ring(1.2, -0.8, 1.2, 0.8, 0.012, 40, 2.0)
+    loft(b, [ring0, ring1], 'M_Carpet_Burgundy', cap0=(1.2, -0.8, 0.0), cap1=(1.2, -0.8, 0.012), smooth=False)
+    loft(b, [se_ring(1.2, -0.8, 1.15, 0.75, 0.012, 40, 2.0), se_ring(1.2, -0.8, 1.10, 0.70, 0.012, 40, 2.0),
+             se_ring(1.2, -0.8, 1.10, 0.70, 0.014, 40, 2.0), se_ring(1.2, -0.8, 1.15, 0.75, 0.014, 40, 2.0)], 'M_Fabric_Mustard', smooth=False)
+    ex('SM_Rug_Oval', b, 'Oval rug, 2.4 x 1.6 m, burgundy pattern with a mustard border', [],
+       notes='No collision (walk-over decal-like mesh). Uses the carpet texture at world scale.')
+    # tall closed velvet curtains
+    b = MB(); b.begin()
+    W, H, n = 2.4, 3.0, 64
+    fr, bk = [], []
+    for i in range(n + 1):
+        x = W * i / n
+        fold = 0.045 * math.sin(2 * math.pi * x / 0.2) + (0.03 if abs(x - W / 2) < 0.12 else 0)
+        fr.append((x, -0.10 - fold))
+        bk.append((x, -0.085 - fold))
+    z0, z1 = 0.02, H - 0.06
+    for i in range(n):
+        b.face([(fr[i][0], fr[i][1], z0), (fr[i + 1][0], fr[i + 1][1], z0), (fr[i + 1][0], fr[i + 1][1], z1), (fr[i][0], fr[i][1], z1)])
+        b.face([(bk[i][0], bk[i][1], z0), (bk[i][0], bk[i][1], z1), (bk[i + 1][0], bk[i + 1][1], z1), (bk[i + 1][0], bk[i + 1][1], z0)])
+        b.face([(fr[i][0], fr[i][1], z0), (bk[i][0], bk[i][1], z0), (bk[i + 1][0], bk[i + 1][1], z0), (fr[i + 1][0], fr[i + 1][1], z0)])
+        b.face([(fr[i][0], fr[i][1], z1), (fr[i + 1][0], fr[i + 1][1], z1), (bk[i + 1][0], bk[i + 1][1], z1), (bk[i][0], bk[i][1], z1)])
+    for p, q in ((fr[0], bk[0]), (fr[-1], bk[-1])):
+        b.face([(p[0], p[1], z0), (p[0], p[1], z1), (q[0], q[1], z1), (q[0], q[1], z0)])
+    b.end('M_Velvet_Burgundy', smooth=True)
+    b.tube((-0.08, -0.09, H - 0.03), (W + 0.08, -0.09, H - 0.03), 0.018, BR, 10)
+    for x in (-0.1, W + 0.1):
+        b.sphere((x, -0.09, H - 0.03), 0.035, BR, 10, 6)
+    for x in (0.05, W - 0.05):
+        b.box((x - 0.015, -0.09, H - 0.045), (x + 0.015, 0, H - 0.015), BR)
+    ex('SM_Curtain_Tall', b, 'Closed velvet drapes on a brass rod, 2.4 x 3 m (cover SM_Wall_4x3_Window or a blank wall)',
+       [((0, -0.16, 0), (W, -0.03, H))], notes='Back on the wall plane; deeper centre fold where the two drapes meet. Slight gap at the floor.')
+    # single bed
+    b = MB()
+    W, L = 1.0, 2.05
+    b.box((0, -L, 0.2), (W, -0.05, 0.33), WD, bevel=0.006)
+    for x in (0.02, W - 0.07):
+        for y in (-L + 0.02, -0.12):
+            b.box((x, y, 0), (x + 0.05, y + 0.05, 0.2), WD)
+    b.box((0, -0.05, 0), (W, 0, 1.05), WD, bevel=0.006)
+    b.box((-0.02, -0.07, 1.02), (W + 0.02, 0.02, 1.07), WDK, bevel=0.006)
+    b.box((0, -L - 0.04, 0), (W, -L, 0.7), WD, bevel=0.006)
+    b.box((0.03, -L + 0.02, 0.33), (W - 0.03, -0.07, 0.53), LIN, bevel=0.03, segs=2)
+    b.box((0.0, -L + 0.0, 0.42), (W, -0.6, 0.56), 'M_Fabric_ForestGreen', bevel=0.02, segs=2)
+    b.box((0.12, -0.5, 0.53), (W - 0.12, -0.1, 0.65), LIN, bevel=0.05, segs=2)
+    ex('SM_Bed_Single', b, 'Single guest/staff bed (1.0 x 2.05 m)', [((0, -L - 0.04, 0), (W, 0, 0.6)), ((0, -0.07, 0.6), (W, 0.02, 1.07))],
+       notes='Under-bed clearance 0.2 m (too low to hide; use SM_GuestBed for hiding).')
+    # writing desk
+    b = MB()
+    W, D, H = 1.2, 0.6, 0.76
+    b.box((-0.01, -D - 0.01, H - 0.03), (W + 0.01, 0.01, H), WD, bevel=0.006)
+    b.box((0.1, -D + 0.08, H - 0.002), (W - 0.1, -0.08, H + 0.002), LEA)
+    for x in (0.02, W - 0.06):
+        for y in (-D + 0.02, -0.06):
+            b.box((x, y, 0), (x + 0.04, y + 0.04, H - 0.03), WD)
+    b.box((0.02, -D + 0.02, H - 0.15), (W - 0.02, -0.02, H - 0.03), WD)
+    b.box((W - 0.42, -D + 0.02, 0.12), (W - 0.02, -0.02, H - 0.15), WD)
+    for i, (z0, z1) in enumerate(((0.14, 0.33), (0.35, 0.47), (0.49, 0.6))):
+        b.box((W - 0.40, -D + 0.012, z0), (W - 0.04, -D + 0.02, z1), WDK, bevel=0.003)
+        b.box((W - 0.25, -D + 0.0, (z0 + z1) / 2 - 0.008), (W - 0.19, -D + 0.012, (z0 + z1) / 2 + 0.008), BR)
+    b.box((0.25, -D + 0.012, H - 0.13), (W - 0.45, -D + 0.02, H - 0.05), WDK, bevel=0.003)
+    b.box((0.5, -D, H - 0.098), (0.56, -D + 0.012, H - 0.082), BR)
+    ex('SM_Desk_Writing', b, 'Walnut writing desk with drawers and leather inset', [((0, -D, 0), (W, 0, H))],
+       notes='Drawers are part of the mesh (not separate); inset is a decal surface for notes.')
+    # desk chair
+    b = MB()
+    W, D = 0.46, 0.48
+    for x in (0.02, W - 0.05):
+        b.box((x, -D + 0.02, 0), (x + 0.03, -D + 0.05, 0.45), WD)
+        b.box((x, -0.05, 0), (x + 0.03, -0.02, 0.9), WD)
+    b.box((0.0, -D, 0.42), (W, -0.0, 0.46), WD, bevel=0.005)
+    b.box((0.02, -D + 0.02, 0.46), (W - 0.02, -0.03, 0.5), 'M_Fabric_Mustard', bevel=0.015, segs=2)
+    b.box((0.02, -0.05, 0.78), (W - 0.02, -0.02, 0.9), WD, bevel=0.005)
+    for x in (0.14, 0.215, 0.29):
+        b.box((x, -0.045, 0.5), (x + 0.03, -0.025, 0.78), WD)
+    ex('SM_Chair_Desk', b, 'Walnut desk chair with mustard seat pad', [((0, -D, 0), (W, 0, 0.5)), ((0, -0.05, 0.5), (W, 0, 0.9))])
+    # floor lamp
+    b = MB()
+    b.lathe([(0, 0), (0.17, 0), (0.17, 0.02), (0.12, 0.05), (0.04, 0.06), (0, 0.06)], BR, 20)
+    b.cyl(0.012, 0.06, 1.42, BR, 10)
+    for z in (0.5, 1.0):
+        b.cyl(0.02, z, z + 0.03, BR, 10)
+    b.lathe([(0.2, 1.28), (0.15, 1.6), (0.146, 1.6), (0.196, 1.28)], 'M_Lampshade_Ivory', 24)
+    b.sphere((0, 0, 1.44), 0.035, 'M_Emissive_Bulb', 10, 6)
+    for a in (0, 180):
+        ttube(b, (0, 0, 1.38), (0.17 * math.cos(math.radians(a)), 0.17 * math.sin(math.radians(a)), 1.4), 0.004, 0.004, BR, 6)
+    ex('SM_Lamp_Floor', b, 'Floor lamp with an ivory drum shade (dim warm practical light)', [], pivot='bottom centre',
+       hulls=[[(0.17 * math.cos(a), 0.17 * math.sin(a), z) for a in [i * math.pi / 4 for i in range(8)] for z in (0, 0.06)] + [(0, 0, 1.3)],
+              [(0.2 * math.cos(a), 0.2 * math.sin(a), z) for a in [i * math.pi / 4 for i in range(8)] for z in (1.28, 1.6)]],
+       notes='Add a dim warm point light at (0, 0, 1.44). Keep it low; darkness is the point.')
+    # wall mirror frame (glass is a material slot)
+    b = MB()
+    S = Matrix.Diagonal(Vector((1.0, 1.0, 1.45, 1.0))) @ Rx(90)
+    b.lathe([(0.24, 0), (0.3, 0), (0.305, 0.02), (0.29, 0.035), (0.26, 0.04), (0.245, 0.025)], WD, 40, S)
+    b.lathe([(0.243, 0.025), (0.25, 0.03), (0.243, 0.035), (0.237, 0.03)], BR, 40, S)
+    b.cyl(0.25, 0.0, 0.006, WDK, 40, S)
+    b.begin()
+    b.face([tuple(S @ Vector((0.246 * math.cos(2 * math.pi * j / 40), 0.246 * math.sin(2 * math.pi * j / 40), 0.018))) for j in range(40)])
+    b.end('M_Mirror_Glass', fit=True)
+    finish('SM_Mirror_Wall', b, 'Expedition', 'Oval walnut wall mirror; glass is a separate M_Mirror_Glass slot (planar reflection / scare swap)',
+           'back centre (wall plane y=0, mirror centre at x=0, z=0)', ucx_boxes=[((-0.305, -0.04, -0.44), (0.305, 0, 0.44))],
+           notes='0.61 x 0.88 m. Mirror face is one plane, UV 0-1, facing -Y.')
+    tag('Expedition', 'box')
+
+
+# ---------------------------------------------------------------- ending set
+def build_ending():
+    b = MB()
+    W, T, H, st = 6.0, 0.3, 4.5, 0.45
+    ox0, ox1, oz0, oz1 = 2.0, 4.0, st, st + 2.5
+    xs, zs = [0, ox0, ox1, W], [0, oz0, oz1, H]
+    solid = lambda i, k: 0 <= i < 3 and 0 <= k < 3 and not (i == 1 and k == 1)
+    for mat, zr in ((STONE, (0, 1)), ('M_Plaster_Cream', (1, 3))):
+        b.begin()
+        for i in range(3):
+            for k in range(*zr):
+                if not solid(i, k):
+                    continue
+                x0, x1, z0, z1 = xs[i], xs[i + 1], zs[k], zs[k + 1]
+                b.face([(x0, -T, z0), (x1, -T, z0), (x1, -T, z1), (x0, -T, z1)])
+                b.face([(x0, 0, z0), (x0, 0, z1), (x1, 0, z1), (x1, 0, z0)])
+                for cond, quad in ((i == 0 or not solid(i - 1, k), [(x0, -T, z0), (x0, -T, z1), (x0, 0, z1), (x0, 0, z0)]),
+                                   (i == 2 or not solid(i + 1, k), [(x1, -T, z0), (x1, 0, z0), (x1, 0, z1), (x1, -T, z1)]),
+                                   (not solid(i, k + 1) and k + 1 < 3, [(x0, -T, z1), (x1, -T, z1), (x1, 0, z1), (x0, 0, z1)]),
+                                   (k == 2, [(x0, -T, z1), (x1, -T, z1), (x1, 0, z1), (x0, 0, z1)]),
+                                   (k > 0 and not solid(i, k - 1), [(x0, -T, z0), (x0, 0, z0), (x1, 0, z0), (x1, -T, z0)])):
+                    if cond:
+                        b.face(quad)
+        b.end(mat)
+    for (x0, x1) in ((0, ox0), (ox1, W)):                                          # stone plinth band
+        b.box((x0, -T - 0.04, oz0), (x1, -T, 0.75), STONE, bevel=0.01)
+    b.box((-0.05, -T - 0.08, H - 0.25), (W + 0.05, -T, H), WDK, bevel=0.01)          # eaves fascia
+    for (a, c) in (((ox0 - 0.15, oz0), (ox0, oz1 + 0.15)), ((ox1, oz0), (ox1 + 0.15, oz1 + 0.15)), ((ox0, oz1), (ox1, oz1 + 0.15))):
+        b.box((a[0], -T - 0.05, a[1]), (c[0], -T, c[1]), WDK, bevel=0.006)
+    lw, lt = 0.975, 0.055                                                         # two closed glazed leaves
+    for x in (ox0 + 0.02, ox0 + 0.02 + lw + 0.01):
+        y0 = -0.16
+        b.box((x, y0 - lt, oz0), (x + 0.14, y0, oz1 - 0.02), WD)
+        b.box((x + lw - 0.14, y0 - lt, oz0), (x + lw, y0, oz1 - 0.02), WD)
+        b.box((x + 0.14, y0 - lt, oz0), (x + lw - 0.14, y0, oz0 + 0.4), WD)
+        b.box((x + 0.14, y0 - lt, oz1 - 0.22), (x + lw - 0.14, y0, oz1 - 0.02), WD)
+        b.box((x + 0.14, y0 - lt * 0.6, oz0 + 0.4), (x + lw - 0.14, y0 - lt * 0.4, oz1 - 0.22), 'M_Glass_Frosted')
+        b.tube((x + 0.22, y0 - lt - 0.06, oz0 + 1.05), (x + lw - 0.18, y0 - lt - 0.06, oz0 + 1.05), 0.016, BR, 10)
+    b.box((ox0, -0.16, oz0 - 0.002), (ox1, 0, oz0), STONE)
+    for i, (y0, y1) in enumerate(((-T - 1.0, -T), (-T - 1.35, -T - 1.0), (-T - 1.7, -T - 1.35))):   # three stone steps
+        b.box((1.5, y0, 0), (4.5, y1, st - 0.15 * i), STONE, bevel=0.01)
+        b.box((1.55 + (0.2 if i else 0), y0 + 0.03, st - 0.15 * i), (1.9, y1 - 0.02, st - 0.15 * i + 0.05), SNOW, bevel=0.02)
+        b.box((4.1, y0 + 0.03, st - 0.15 * i), (4.45 - (0.2 if i else 0), y1 - 0.02, st - 0.15 * i + 0.06), SNOW, bevel=0.02)
+    for x in (1.55, 4.3):                                                         # lantern sconces flanking the door
+        b.box((x, -T - 0.02, 2.0), (x + 0.15, -T, 2.3), BR)
+        b.box((x + 0.02, -T - 0.2, 1.95), (x + 0.13, -T - 0.05, 2.25), 'M_Glass_Frosted')
+        b.sphere((x + 0.075, -T - 0.125, 2.08), 0.03, 'M_Emissive_Bulb', 8, 5)
+        b.box((x, -T - 0.22, 2.25), (x + 0.15, -T - 0.03, 2.29), BR)
+    PL = 9.0                                                                      # snowy ground and trodden path
+    b.box((0, -T - PL, -0.1), (W, -T - 1.7, 0.0), SNOW)
+    b.box((2.35, -T - PL, 0.0), (3.65, -T - 1.7, 0.012), STONE)
+    for side, (x0, x1) in ((-1, (0.0, 2.25)), (1, (3.75, W))):
+        rings = []
+        for j in range(7):
+            y = -T - 1.75 - (PL - 1.75) * j / 6
+            hh = 0.28 + 0.12 * math.sin(j * 1.3 + side)
+            prof = [(x0, 0.0), (x0, hh * 0.85), ((x0 + x1) / 2, hh), (x1, hh * 0.6), (x1, 0.0)]
+            rings.append([(x, y, z) for x, z in prof])
+        b.begin()
+        for j in range(6):
+            A, B = rings[j], rings[j + 1]
+            for k in range(4):
+                b.face([A[k], A[k + 1], B[k + 1], B[k]])
+        b.face(rings[0]); b.face(list(reversed(rings[-1])))
+        b.end(SNOW, smooth=True)
+    boxes = [((0, -T, 0), (ox0, 0, H)), ((ox0, -T, oz1), (ox1, 0, H)), ((ox1, -T, 0), (W, 0, H)), ((ox0, -0.24, 0), (ox1, 0, oz1)),
+             ((0, -T - PL, -0.1), (W, -T, 0.0))] + \
+            [((1.5, y0, 0), (4.5, y1, st - 0.15 * i)) for i, (y0, y1) in enumerate(((-T - 1.0, -T), (-T - 1.35, -T - 1.0), (-T - 1.7, -T - 1.35)))]
+    finish('SM_FrontDoors_Exterior_Dawn', b, 'Exterior', 'Ending set: the hotel entrance seen from outside at dawn, with steps and a snowy path',
+           'bottom-left-back of the facade (facade back plane y=0, path ground z=0); the path runs toward -Y',
+           ucx_boxes=boxes, notes='6 m facade, 2 x 2.5 m doorway at 0.45 m up three stone steps, closed glazed doors, two lanterns, '
+                                  '9 m of snow-covered ground with a trodden stone path between low banks. Dawn is lighting, not geometry. '
+                                  'SM_EntranceCanopy fits over the door (place at x=1, y=-0.3).')
+    tag('Ending', 'box')
+
+
+def build_batch3():
+    build_characters()
+    build_shear()
+    build_evidence()
+    build_hub()
+    build_interiors()
+    build_expedition()
+    build_ending()
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -1434,7 +2767,10 @@ GRID = {'Greybox': (0, 30, 7.0, 1.0, 20), 'Furniture': (0, 0, 3.2, 0.8, 12),
         'Props': (0, -12, 0.6, 0.25, 1.8), 'Lighting': (3, -12, 1.6, 0.5, 3)}
 
 GRID.update({'ExtrasSmall': (-25, 50, 0.7, 0.25, 2.2), 'Extras': (-50, 50, 4.5, 0.8, 14),
-             'Creature': (-75, 50, 3.0, 0.8, 12)})
+             'Creature': (-75, 50, 3.0, 0.8, 12),
+             'Characters': (-100, 50, 3.0, 0.5, 9), 'Evidence': (-120, 50, 0.3, 0.1, 1.0),
+             'Hub': (-140, 50, 3.0, 0.6, 7), 'Expedition': (-170, 50, 3.2, 0.6, 12), 'Ending': (-200, 50, 10, 1.0, 20),
+             'Interiors': (-240, 50, 3.6, 0.6, 16), 'InteriorsLarge': (-290, 50, 9.0, 1.0, 20)})
 ATTACH = {}   # name -> (parent name, matrix relative to parent): display placement for attached parts
 
 def layout():
@@ -1477,6 +2813,7 @@ def build_all():
     build_kit()
     build_props()
     build_extras()
+    build_batch3()
     layout()
     return ASSETS
 

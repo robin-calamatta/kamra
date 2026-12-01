@@ -4,7 +4,7 @@ Generated 2026-12-01 by `SourceAssets/Generated/Blender/kamra_export.py` (do not
 **Provenance:** every model and texture below is original work, modelled procedurally in Blender 5.3 (bpy/bmesh) for KAMRA.
 No third-party models, textures, scans, AI generators or asset libraries were used. No logos or text from real brands.
 
-60 meshes, 35666 triangles in total.
+138 meshes, 96898 triangles in total.
 
 ## Conventions
 
@@ -35,6 +35,24 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   joint; each lower leg runs from the knee to a spike tip on the ground 0.95 m from the centre (diagonals); claws hang from the
   shoulders (splayed 14° outward, pitched 8° back); head pitched 35° down. Original design: four stilt legs, two claw arms,
   faceless head. Not based on any existing creature.
+- **Characters (batch 3):** every character is a static, faceless placeholder plus parts pivoted at their upper joint.
+  Torso = pelvis root (upright, front -Y); Head = neck base, extends +Z; Arm = shoulder, hangs -Z; Leg = hip, extends -Z.
+  Combined pose: pelvis at the leg length (Attendant 0.98 m, Hollow 1.04 m); hips at (±hip/2, 0, 0); shoulders at
+  (±(shoulder/2 + 0.02), 0, torso - 0.07); neck at (0, 0, torso). The exact numbers are in each part's pivot column.
+  `SM_HollowGuest_B` reuses the Hollow parts under a gown (legs hidden). The attendant's cap brim keeps the dark face in shadow.
+- **Shear:** body = pelvis root at z 1.03 m in the combined pose; head extends -Y from the neck; upper arm hangs -Z from the
+  shoulder to the elbow (0.6 m); the blade part starts at the elbow, and its two bone blades hinge about local X at
+  (0, 0, -0.26) so they can scissor; the leg is a three-segment digitigrade piece from the hip. Original design.
+- **Evidence pickups:** 2.5–22 cm, lying flat, bottom-centre pivot. Paper, label and photo faces are UV-fitted 0–1 for decals.
+- **Hub lift:** `SM_ElevatorDoors` fills the 2 × 2.5 m opening of `SM_Wall_4x3_DoubleDoor` (place it like the 2 m door frame);
+  the two `SM_ElevatorDoor_Panel` leaves sit just behind the wall and slide 0.6 m apart.
+- **Interiors (ballroom, kitchen, dining, library, study, bar, games, stair, service):** bottom-left-back footprints, guests'
+  side at -Y (bar counter, manager desk drawers face +Y). Exceptions: round side table, bar stool and typewriter use bottom
+  centre; the pot rack and large chandelier hang from top centre; the wall safe pivots on the wall surface with its body in +Y;
+  the walk-in fridge door is a hinge-pivot leaf that fits SM_DoorFrame_1x2p2. The grand stair rises toward +Y like
+  SM_Stair_1p5x5 (top at y=0, z=3). Original 1970s mountain-resort designs; no film set pieces.
+- **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
+  free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
 ## Models
 
@@ -100,6 +118,84 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `SM_Stilt_LegUpper` | `SourceAssets/Generated/Models/Creature/SM_Stilt_LegUpper.fbx` | 0.10 × 0.12 × 0.75 | 276 | 1 UCX hull | hip joint; segment extends along -Z, knee at (0, 0, -0.636) | Stiltwalker part for procedural animation. Use 4x. Combined pose: hip -> knee rises 0.45 m while splaying 0.45 m out. | original, made in Blender for KAMRA |
 | `SM_Stilt_LegLower` | `SourceAssets/Generated/Models/Creature/SM_Stilt_LegLower.fbx` | 0.07 × 0.07 × 2.27 | 208 | 1 UCX hull | knee joint; segment extends along -Z, spike tip at (0, 0, -2.266) | Stiltwalker part for procedural animation. Use 4x. Includes two knuckle joints and the bone spike tip (foot contact point). | original, made in Blender for KAMRA |
 | `SM_Stilt_Claw` | `SourceAssets/Generated/Models/Creature/SM_Stilt_Claw.fbx` | 0.12 × 0.66 × 1.51 | 496 | 1 UCX hull | shoulder joint; arm hangs along -Z, curling toward -Y | Stiltwalker part for procedural animation. Use 2x (mirror not needed). Joints at (0, -0.05, -0.62), (0, -0.32, -1.08), (0, -0.52, -1.30); three hooked talons at the end. | original, made in Blender for KAMRA |
+| `SM_Attendant` | `SourceAssets/Generated/Models/Characters/SM_Attendant.fbx` | 0.62 × 0.33 × 1.93 | 2316 | 1 UCX box | bottom centre (between the feet), front -Y | Night clerk (static placeholder). Stands very still behind the desk or at corridor ends. ~1.98 m with cap. 1970s burgundy staff jacket with brass buttons and a blank brass name bar; peaked cap brim shades a dark, featureless face. No likeness of any real person. Parts: SM_Attendant_*. | original, made in Blender for KAMRA |
+| `SM_Attendant_Torso` | `SourceAssets/Generated/Models/Characters/SM_Attendant_Torso.fbx` | 0.44 × 0.25 × 0.83 | 384 | 1 UCX hull | pelvis centre (root); hips at (+/-0.095, 0, 0), shoulders at (+/-0.240, 0, 0.53), neck base at (0, 0, 0.60) | Attendant part for procedural animation. Use with the other SM_Attendant_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Attendant_Head` | `SourceAssets/Generated/Models/Characters/SM_Attendant_Head.fbx` | 0.22 × 0.26 × 0.33 | 436 | 1 UCX hull | neck base; head extends along +Z | Attendant part for procedural animation. Use with the other SM_Attendant_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Attendant_Arm` | `SourceAssets/Generated/Models/Characters/SM_Attendant_Arm.fbx` | 0.12 × 0.17 × 0.81 | 360 | 1 UCX hull | shoulder; arm hangs along -Z (elbow at (0, -0.03, -0.32)) | Attendant part for procedural animation. Use with the other SM_Attendant_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Attendant_Leg` | `SourceAssets/Generated/Models/Characters/SM_Attendant_Leg.fbx` | 0.15 × 0.28 × 1.05 | 388 | 1 UCX hull | hip; leg extends along -Z, sole at z = -0.98 (knee at -0.47) | Attendant part for procedural animation. Use with the other SM_Attendant_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_HollowGuest_A` | `SourceAssets/Generated/Models/Characters/SM_HollowGuest_A.fbx` | 0.56 × 0.32 × 1.95 | 2076 | 1 UCX box | bottom centre (between the feet), front -Y | Former guest in 1970s evening suit (static placeholder). Porcelain-pale, faceless egg head on a long neck; narrow shoulders and arms that reach the knees. Parts: SM_Hollow_Torso/Head/Arm/Leg (made from this guest). | original, made in Blender for KAMRA |
+| `SM_HollowGuest_B` | `SourceAssets/Generated/Models/Characters/SM_HollowGuest_B.fbx` | 0.88 × 0.70 × 1.95 | 1412 | 1 UCX box | bottom centre (between the feet), front -Y | Former guest in a 1970s evening gown (static placeholder). Floor-length forest-green gown, bare porcelain arms, head tilted to one side. Uses the same SM_Hollow_* parts (legs hidden by the gown; recolour the torso to the gown slot). | original, made in Blender for KAMRA |
+| `SM_Hollow_Torso` | `SourceAssets/Generated/Models/Characters/SM_Hollow_Torso.fbx` | 0.36 × 0.22 × 0.67 | 236 | 1 UCX hull | pelvis centre (root); hips at (+/-0.080, 0, 0), shoulders at (+/-0.200, 0, 0.47), neck base at (0, 0, 0.54) | Hollow guest part for procedural animation. Use with the other SM_Hollow_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Hollow_Head` | `SourceAssets/Generated/Models/Characters/SM_Hollow_Head.fbx` | 0.14 × 0.16 × 0.39 | 264 | 1 UCX hull | neck base; head extends along +Z | Hollow guest part for procedural animation. Use with the other SM_Hollow_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Hollow_Arm` | `SourceAssets/Generated/Models/Characters/SM_Hollow_Arm.fbx` | 0.12 × 0.17 × 1.00 | 400 | 1 UCX hull | shoulder; arm hangs along -Z (elbow at (0, -0.03, -0.38)) | Hollow guest part for procedural animation. Use with the other SM_Hollow_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Hollow_Leg` | `SourceAssets/Generated/Models/Characters/SM_Hollow_Leg.fbx` | 0.15 × 0.28 × 1.11 | 388 | 1 UCX hull | hip; leg extends along -Z, sole at z = -1.04 (knee at -0.50) | Hollow guest part for procedural animation. Use with the other SM_Hollow_* parts; offsets match the combined placeholder. | original, made in Blender for KAMRA |
+| `SM_Shear_Placeholder` | `SourceAssets/Generated/Models/Characters/SM_Shear_Placeholder.fbx` | 0.76 × 1.86 × 1.85 | 2948 | 8 UCX hulls | bottom centre (between the feet), front -Y | Hunched blade-armed creature (static placeholder). ~1.86 m to the top of the dorsal spines. Digitigrade legs, barrel body leaning forward, eyeless wedge head, long arms whose forearms end in paired bone blades that close like shears. Original design. | original, made in Blender for KAMRA |
+| `SM_Shear_Body` | `SourceAssets/Generated/Models/Characters/SM_Shear_Body.fbx` | 0.57 × 0.90 × 0.96 | 1280 | 1 UCX hull | pelvis centre (root); hips at (+/-0.14, 0, -0.03), shoulders at (+/-0.21, -0.42, 0.50), neck at (0, -0.62, 0.50) | Shear part for procedural animation. Combined pose in the manifest conventions. | original, made in Blender for KAMRA |
+| `SM_Shear_Head` | `SourceAssets/Generated/Models/Characters/SM_Shear_Head.fbx` | 0.20 × 0.38 × 0.16 | 44 | 1 UCX hull | neck joint; head extends along -Y | Shear part for procedural animation. Combined pose in the manifest conventions. | original, made in Blender for KAMRA |
+| `SM_Shear_ArmUpper` | `SourceAssets/Generated/Models/Characters/SM_Shear_ArmUpper.fbx` | 0.13 × 0.12 × 0.72 | 240 | 1 UCX hull | shoulder; extends along -Z, elbow at (0, 0, -0.60) | Shear part for procedural animation. Combined pose in the manifest conventions. | original, made in Blender for KAMRA |
+| `SM_Shear_Blade` | `SourceAssets/Generated/Models/Characters/SM_Shear_Blade.fbx` | 0.09 × 0.20 × 1.07 | 160 | 1 UCX hull | elbow; forearm and paired blades extend along -Z; blade hinge at (0, 0, -0.26) about local X | Shear part for procedural animation. Combined pose in the manifest conventions. | original, made in Blender for KAMRA |
+| `SM_Shear_Leg` | `SourceAssets/Generated/Models/Characters/SM_Shear_Leg.fbx` | 0.16 × 0.52 × 1.03 | 408 | 1 UCX hull | hip; three-segment digitigrade leg along -Z, sole at z = -0.96 | Shear part for procedural animation. Combined pose in the manifest conventions. | original, made in Blender for KAMRA |
+| `SM_Evidence_LedgerPage` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_LedgerPage.fbx` | 0.16 × 0.22 × 0.00 | 152 | 1 UCX box | bottom centre (lying flat) | Torn guest-ledger page (pickup, readable). Paper faces UV-fitted 0-1 for a handwriting decal; ruled lines are geometry. | original, made in Blender for KAMRA |
+| `SM_Evidence_Cassette` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_Cassette.fbx` | 0.10 × 0.06 × 0.01 | 164 | 1 UCX box | bottom centre (lying flat) | Unlabelled cassette tape (pickup; plays a recording). Blank cream label, fitted UVs. | original, made in Blender for KAMRA |
+| `SM_Evidence_Badge` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_Badge.fbx` | 0.08 × 0.02 × 0.00 | 56 | 1 UCX box | bottom centre (lying flat) | Blank staff name badge (pickup). Brass bar with a blank ivory insert (decal area). | original, made in Blender for KAMRA |
+| `SM_Evidence_Polaroid` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_Polaroid.fbx` | 0.09 × 0.11 × 0.00 | 24 | 1 UCX box | bottom centre (lying flat) | Instant photo (pickup; swap the photo texture per clue). Photo window UV 0-1 on M_Photo_Placeholder. | original, made in Blender for KAMRA |
+| `SM_Evidence_RoomServiceTicket` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_RoomServiceTicket.fbx` | 0.08 × 0.15 × 0.00 | 60 | 1 UCX box | bottom centre (lying flat) | Room-service order ticket (pickup). Perforated top edge, burgundy header band; UV-fitted for a decal. | original, made in Blender for KAMRA |
+| `SM_Evidence_ChildDrawing` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_ChildDrawing.fbx` | 0.15 × 0.11 × 0.04 | 72 | 1 UCX box | bottom centre (lying flat) | Folded child's drawing (pickup; unfolds in the inspect view). Crayon strokes are abstract geometry; paper faces UV-fitted for the drawing texture. | original, made in Blender for KAMRA |
+| `SM_Evidence_KeyTag` | `SourceAssets/Generated/Models/Evidence/SM_Evidence_KeyTag.fbx` | 0.07 × 0.03 × 0.00 | 252 | 1 UCX box | bottom centre (lying flat) | Brass key tag with no number (pickup). Oval tag with a split ring; face is blank. | original, made in Blender for KAMRA |
+| `SM_EvidenceBoard` | `SourceAssets/Generated/Models/Hub/SM_EvidenceBoard.fbx` | 1.80 × 0.10 × 1.23 | 1024 | 1 UCX box | back centre (wall plane y=0, board centre at x=0, z=0) | Hub evidence board: pin evidence and string between clues. 1.8 x 1.2 m cork in a walnut frame, small ledge and nine loose pins. Hang the centre ~1.5 m up. Cork face is a flat plane at y=-0.025 for pinned decals. | original, made in Blender for KAMRA |
+| `SM_ElevatorDoors` | `SourceAssets/Generated/Models/Hub/SM_ElevatorDoors.fbx` | 2.00 × 0.23 × 2.50 | 572 | 3 UCX boxes | opening bottom-left corner on wall back plane (y=0) - place at wall x=1.0 like SM_DoorFrame_2x2p5 | Lift front: fills the SM_Wall_4x3_DoubleDoor opening with a 1.2 x 2.1 m lift door, brass surround and floor dial. Doors: two SM_ElevatorDoor_Panel at local (0.4, 0.035, 0) and (1.0, 0.035, 0); they sit just behind the wall and slide sideways 0.6 m each to open. Dial needle is part of this mesh. | original, made in Blender for KAMRA |
+| `SM_ElevatorDoor_Panel` | `SourceAssets/Generated/Models/Hub/SM_ElevatorDoor_Panel.fbx` | 0.60 × 0.04 × 2.10 | 188 | 1 UCX box | bottom-left-back corner | Sliding brass lift door panel (use two). 0.6 x 2.1 x 0.03 m; slide along X to open. | original, made in Blender for KAMRA |
+| `SM_GuestRegister_Stand` | `SourceAssets/Generated/Models/Hub/SM_GuestRegister_Stand.fbx` | 0.62 × 0.48 × 1.08 | 188 | 2 UCX boxes | bottom centre | Lectern for the guest register (hub save point / ledger). Top slopes 15 deg toward -Y; place SM_GuestRegister on it at local (0, 0, 1.02) rotated 15 deg about X. | original, made in Blender for KAMRA |
+| `SM_KeyRingLarge` | `SourceAssets/Generated/Models/Hub/SM_KeyRingLarge.fbx` | 0.30 × 0.06 × 0.01 | 332 | 1 UCX box | bottom centre (lying flat) | Master key on an oversized enamel tag (hub key item). Tag is blank and UV-fitted for a decal. | original, made in Blender for KAMRA |
+| `SM_Bookshelf_Tall` | `SourceAssets/Generated/Models/Interiors/SM_Bookshelf_Tall.fbx` | 1.04 × 0.38 × 2.40 | 1748 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Library bookcase with baked-in book spines. 1.0 x 0.35 x 2.4 m, six shelves of random-width books in the palette colours (no titles or text). | original, made in Blender for KAMRA |
+| `SM_Bookshelf_Ladder` | `SourceAssets/Generated/Models/Interiors/SM_Bookshelf_Ladder.fbx` | 0.49 × 0.98 × 2.52 | 352 | 1 UCX hull | bottom-left at the wheels; top hooks at y=0 (hang on the shelf face) | Rolling library ladder leaning on SM_Bookshelf_Tall. 0.45 m wide, 2.5 m tall, eight treads, brass top hooks, rubber wheels. Place with y=0 on the bookcase front. | original, made in Blender for KAMRA |
+| `SM_Fireplace_Stone` | `SourceAssets/Generated/Models/Interiors/SM_Fireplace_Stone.fbx` | 3.00 × 1.10 × 1.33 | 764 | 4 UCX boxes | bottom-left-back corner (back against wall at y=0) | Stacked-stone lodge fireplace with walnut mantel, back against a wall. 2.4 m wide, mantel at 1.33 m, hearth 0.6 m deep. Iron firebox with dogs and three logs; add a fire light/VFX in UE. | original, made in Blender for KAMRA |
+| `SM_ReadingChair_Wingback` | `SourceAssets/Generated/Models/Interiors/SM_ReadingChair_Wingback.fbx` | 0.87 × 0.77 × 1.12 | 468 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Wingback reading chair (library/study). Forest-green fabric, walnut feet. High wings hide a seated figure from the side. | original, made in Blender for KAMRA |
+| `SM_SideTable_Round` | `SourceAssets/Generated/Models/Interiors/SM_SideTable_Round.fbx` | 0.52 × 0.52 × 0.60 | 288 | 1 UCX hull | bottom centre | Round pedestal side table (0.52 m, 0.6 m high) | original, made in Blender for KAMRA |
+| `SM_DiningTable_Long` | `SourceAssets/Generated/Models/Interiors/SM_DiningTable_Long.fbx` | 3.20 × 1.00 × 0.76 | 296 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Long walnut dining table, seats ten (four a side, one at each end). 3.2 x 1.0 m; six turned legs. Chairs at 0.6 m spacing. | original, made in Blender for KAMRA |
+| `SM_DiningChair` | `SourceAssets/Generated/Models/Interiors/SM_DiningChair.fbx` | 0.48 × 0.50 × 1.00 | 352 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Dining chair, walnut with burgundy upholstery | original, made in Blender for KAMRA |
+| `SM_KitchenRange` | `SourceAssets/Generated/Models/Interiors/SM_KitchenRange.fbx` | 1.90 × 1.00 × 3.00 | 908 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | 1970s commercial steel range (six burners, twin ovens) with extraction hood. 1.8 m wide; hood 1.95-2.5 m with duct to 3.0 m (ceiling). Knobs are black, no branding. | original, made in Blender for KAMRA |
+| `SM_KitchenCounter_2m` | `SourceAssets/Generated/Models/Interiors/SM_KitchenCounter_2m.fbx` | 2.02 × 0.66 × 1.07 | 352 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Steel base-cabinet counter run, 2 m. Tiles every 2 m; upstand at the back. | original, made in Blender for KAMRA |
+| `SM_KitchenIsland` | `SourceAssets/Generated/Models/Interiors/SM_KitchenIsland.fbx` | 2.40 × 1.00 × 0.98 | 196 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Steel prep island with an undershelf and a walnut butcher block. Open underneath (crouch cover between the legs). | original, made in Blender for KAMRA |
+| `SM_WalkInFridgeDoor` | `SourceAssets/Generated/Models/Interiors/SM_WalkInFridgeDoor.fbx` | 0.99 × 0.20 × 2.17 | 312 | 1 UCX box | hinge axis: left-back edge, bottom (like SM_Door_Leaf) | Insulated walk-in cold-room door leaf with lever latch and strap hinges. Fits SM_DoorFrame_1x2p2 / SM_Wall_4x3_Door; 0.1 m thick, so it fills more of the reveal. | original, made in Blender for KAMRA |
+| `SM_PotRack` | `SourceAssets/Generated/Models/Interiors/SM_PotRack.fbx` | 1.43 × 0.75 × 1.13 | 1472 | 1 UCX hull | top centre (ceiling mount) | Hanging iron pot rack with ten steel pans. Hangs 0.9 m below the ceiling on four rods; pots swing nicely as physics props if split later. | original, made in Blender for KAMRA |
+| `SM_Sink_Steel` | `SourceAssets/Generated/Models/Interiors/SM_Sink_Steel.fbx` | 1.50 × 0.65 × 1.38 | 336 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Double-bowl commercial steel sink on legs with a swan-neck tap. Bowls are open boxes 0.3 m deep (collision solid). | original, made in Blender for KAMRA |
+| `SM_BarCounter_4m` | `SourceAssets/Generated/Models/Interiors/SM_BarCounter_4m.fbx` | 4.06 × 0.67 × 1.10 | 364 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Lounge bar counter, 4 m: walnut front with brass strips, marble top, leather arm rest, brass foot rail. Guests at -Y; open service side behind with two shelves. Pair with SM_BarBackShelf 1.2 m behind. | original, made in Blender for KAMRA |
+| `SM_BarBackShelf` | `SourceAssets/Generated/Models/Interiors/SM_BarBackShelf.fbx` | 3.06 × 0.52 × 2.40 | 4636 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Back bar: cabinet base, mirror panel and two glass shelves of unlabelled bottles. 3 x 2.4 m. Mirror is an M_Mirror_Glass plane (UV 0-1). Bottles are baked in, no labels. | original, made in Blender for KAMRA |
+| `SM_BarStool` | `SourceAssets/Generated/Models/Interiors/SM_BarStool.fbx` | 0.44 × 0.43 × 0.79 | 412 | 1 UCX hull | bottom centre | Bar stool, leather seat on a brass base | original, made in Blender for KAMRA |
+| `SM_BilliardTable` | `SourceAssets/Generated/Models/Interiors/SM_BilliardTable.fbx` | 2.70 × 1.50 × 0.81 | 1420 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Billiard table, walnut with green cloth and three balls. 2.7 x 1.5 m, bed at 0.76 m; six pockets. Cue rack not included. | original, made in Blender for KAMRA |
+| `SM_CardTable` | `SourceAssets/Generated/Models/Interiors/SM_CardTable.fbx` | 0.90 × 0.90 × 0.75 | 104 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Square card table with green baize top | original, made in Blender for KAMRA |
+| `SM_GrandStair_Flight` | `SourceAssets/Generated/Models/Interiors/SM_GrandStair_Flight.fbx` | 3.00 × 7.58 × 4.30 | 3672 | 3 UCX hulls | bottom-left-back corner (top landing edge at y=0, z=3.0) | Grand stair: two 10-step marble flights with a mid landing, carpet runner and brass balustrades. 3 m wide, 3 m rise, 7.5 m run (150 mm rise / 300 mm going). Collision is two ramps and the landing. Walnut newel posts with brass caps; continue with SM_Balustrade_2m on the gallery. | original, made in Blender for KAMRA |
+| `SM_Balustrade_2m` | `SourceAssets/Generated/Models/Interiors/SM_Balustrade_2m.fbx` | 2.00 × 0.12 × 0.99 | 1624 | 1 UCX box | bottom-left-back (back face at y=0) | Gallery balustrade, 2 m: walnut rails with turned brass balusters. Tiles every 2 m; 0.99 m high. | original, made in Blender for KAMRA |
+| `SM_BallroomStage` | `SourceAssets/Generated/Models/Interiors/SM_BallroomStage.fbx` | 6.02 × 3.40 × 0.65 | 188 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Ballroom bandstand stage, 6 x 3 m, 0.6 m high with a low front step. Walnut boards, burgundy velvet skirt, brass nosing; 2 m wide step at the front centre. | original, made in Blender for KAMRA |
+| `SM_Chandelier_Large` | `SourceAssets/Generated/Models/Interiors/SM_Chandelier_Large.fbx` | 1.73 × 1.73 × 1.62 | 4880 | 1 UCX hull | top centre (ceiling mount) | Ballroom chandelier, 1.8 m: three brass tiers, 26 candle bulbs and glass drops. 1.8 m across, 1.62 m drop. Keep its light dim and flickering in UE. | original, made in Blender for KAMRA |
+| `SM_ManagerDesk` | `SourceAssets/Generated/Models/Interiors/SM_ManagerDesk.fbx` | 2.04 × 0.99 × 0.78 | 464 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Manager's large walnut desk with leather top; drawers face the manager (+Y). 2.0 x 0.95 m; visitors see the modesty panel at -Y. Leather inset is a decal surface. | original, made in Blender for KAMRA |
+| `SM_FilingCabinet` | `SourceAssets/Generated/Models/Interiors/SM_FilingCabinet.fbx` | 0.47 × 0.69 × 1.32 | 444 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Four-drawer olive steel filing cabinet. Blank label holders. Drawers are baked in. | original, made in Blender for KAMRA |
+| `SM_Typewriter` | `SourceAssets/Generated/Models/Interiors/SM_Typewriter.fbx` | 0.55 × 0.39 × 0.26 | 1252 | 1 UCX box | bottom centre | Period office typewriter (generic, unbranded; olive-ochre body). Generic 1970s office machine, not modelled on any real brand or film prop. Platen at the back takes a paper sheet decal. | original, made in Blender for KAMRA |
+| `SM_Safe_Wall` | `SourceAssets/Generated/Models/Interiors/SM_Safe_Wall.fbx` | 0.56 × 0.28 × 0.56 | 372 | 1 UCX box | centre of the wall face (y=0 is the wall surface; body extends 0.18 m into the wall, +Y) | Wall safe: iron door with combination dial and handle, body set into the wall. Cut a 0.5 x 0.5 m hole in the wall or hide it behind SM_PictureFrame. Dial and handle are baked in. | original, made in Blender for KAMRA |
+| `SM_Locker_Staff` | `SourceAssets/Generated/Models/Interiors/SM_Locker_Staff.fbx` | 0.90 × 0.53 × 1.90 | 756 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Bank of three olive staff lockers with vents and blank brass number plates. Doors are baked in; a hiding spot would need a split door later. | original, made in Blender for KAMRA |
+| `SM_Ironing_Press` | `SourceAssets/Generated/Models/Interiors/SM_Ironing_Press.fbx` | 1.50 × 0.82 × 1.15 | 324 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Laundry steam press: padded buck, steel head and foot pedals. 1.6 x 0.7 m; head shown closed over the buck. | original, made in Blender for KAMRA |
+| `SM_WashingMachine_Industrial` | `SourceAssets/Generated/Models/Interiors/SM_WashingMachine_Industrial.fbx` | 1.00 × 1.08 × 1.50 | 784 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Industrial front-loading washer with a porthole door and dial panel. 1.0 x 1.0 x 1.5 m. Porthole glass is frosted (a dark drum shape could be added behind it). | original, made in Blender for KAMRA |
+| `SM_Bathtub` | `SourceAssets/Generated/Models/Expedition/SM_Bathtub.fbx` | 1.70 × 0.75 × 0.79 | 1152 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Clawfoot bathtub (guest bathrooms; hiding/look-in spot). 1.7 x 0.75 m, rim at 0.645 m, hollow inside (collision is a solid box). Brass claw feet and mixer tap at the -X end. | original, made in Blender for KAMRA |
+| `SM_Sink_Pedestal` | `SourceAssets/Generated/Models/Expedition/SM_Sink_Pedestal.fbx` | 0.56 × 0.46 × 0.94 | 656 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Pedestal wash basin (guest bathroom). Basin rim at 0.87 m; hollow bowl. Two brass taps and a spout. Hang a SM_Mirror_Wall above it. | original, made in Blender for KAMRA |
+| `SM_LinenCart` | `SourceAssets/Generated/Models/Expedition/SM_LinenCart.fbx` | 0.86 × 0.58 × 1.02 | 752 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Housekeeping linen cart (corridor cover / obstacle; push-able). Steel frame, sage canvas bag, folded linen on top, rubber castors. | original, made in Blender for KAMRA |
+| `SM_LinenShelf` | `SourceAssets/Generated/Models/Expedition/SM_LinenShelf.fbx` | 1.00 × 0.45 × 2.10 | 768 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Tall walnut linen shelving with folded stacks | original, made in Blender for KAMRA |
+| `SM_BallroomChair` | `SourceAssets/Generated/Models/Expedition/SM_BallroomChair.fbx` | 0.40 × 0.44 × 0.92 | 396 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Gilt ballroom chair with burgundy velvet seat. Stack or set around SM_BallroomTable_Round. | original, made in Blender for KAMRA |
+| `SM_BallroomTable_Round` | `SourceAssets/Generated/Models/Expedition/SM_BallroomTable_Round.fbx` | 1.66 × 1.66 × 0.90 | 464 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Round ballroom table with a floor-length cloth and a centre candle glass. 1.5 m top at 0.76 m; footprint 1.66 m square (bottom-left-back of bounds). | original, made in Blender for KAMRA |
+| `SM_PianoUpright` | `SourceAssets/Generated/Models/Expedition/SM_PianoUpright.fbx` | 1.52 × 0.63 × 1.28 | 564 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Upright piano (ballroom / lounge; may play itself). Keyboard at 0.745 m; keys are blocks (36 white span, black keys raised). | original, made in Blender for KAMRA |
+| `SM_Boiler` | `SourceAssets/Generated/Models/Expedition/SM_Boiler.fbx` | 2.70 × 1.44 × 2.38 | 2040 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Large riveted-iron boiler for the basement boiler room. 2.6 x 1.6 m on stone saddles; flue to 2.38 m. Firebox door at the -X end (good for an orange emissive glow in UE). | original, made in Blender for KAMRA |
+| `SM_PipeRun_4m` | `SourceAssets/Generated/Models/Expedition/SM_PipeRun_4m.fbx` | 4.00 × 0.19 × 0.49 | 688 | 1 UCX box | bottom-left-back (back on the wall plane y=0); mount at any height | Wall pipe run, 4 m, two pipes with flanges, brackets and a valve. Tiles end to end every 4 m (flanges at the ends). | original, made in Blender for KAMRA |
+| `SM_ServiceCart_Tray` | `SourceAssets/Generated/Models/Expedition/SM_ServiceCart_Tray.fbx` | 0.91 × 0.51 × 0.96 | 892 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Room-service trolley with a brass cloche, plates and a glass. Linen skirt on the top tier. The cloche can hide a pickup. | original, made in Blender for KAMRA |
+| `SM_Mannequin_Stand` | `SourceAssets/Generated/Models/Expedition/SM_Mannequin_Stand.fbx` | 0.52 × 0.45 × 1.64 | 828 | 2 UCX hulls | bottom centre | Tailor's dress form on a tripod (no head or face). Linen-covered form, walnut finial, brass pole. Reads as a figure in the dark. | original, made in Blender for KAMRA |
+| `SM_Suitcase_Old` | `SourceAssets/Generated/Models/Expedition/SM_Suitcase_Old.fbx` | 0.71 × 0.21 × 0.52 | 428 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Battered 1960s leather suitcase (dressing / lost-luggage room) | original, made in Blender for KAMRA |
+| `SM_Rug_Oval` | `SourceAssets/Generated/Models/Expedition/SM_Rug_Oval.fbx` | 2.40 × 1.60 × 0.01 | 400 | none (decorative) | bottom-left-back corner (back against wall at y=0) | Oval rug, 2.4 x 1.6 m, burgundy pattern with a mustard border. No collision (walk-over decal-like mesh). Uses the carpet texture at world scale. | original, made in Blender for KAMRA |
+| `SM_Curtain_Tall` | `SourceAssets/Generated/Models/Expedition/SM_Curtain_Tall.fbx` | 2.67 × 0.17 × 2.99 | 780 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Closed velvet drapes on a brass rod, 2.4 x 3 m (cover SM_Wall_4x3_Window or a blank wall). Back on the wall plane; deeper centre fold where the two drapes meet. Slight gap at the floor. | original, made in Blender for KAMRA |
+| `SM_Bed_Single` | `SourceAssets/Generated/Models/Expedition/SM_Bed_Single.fbx` | 1.04 × 2.11 × 1.07 | 548 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Single guest/staff bed (1.0 x 2.05 m). Under-bed clearance 0.2 m (too low to hide; use SM_GuestBed for hiding). | original, made in Blender for KAMRA |
+| `SM_Desk_Writing` | `SourceAssets/Generated/Models/Expedition/SM_Desk_Writing.fbx` | 1.22 × 0.62 × 0.76 | 352 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Walnut writing desk with drawers and leather inset. Drawers are part of the mesh (not separate); inset is a decal surface for notes. | original, made in Blender for KAMRA |
+| `SM_Chair_Desk` | `SourceAssets/Generated/Models/Expedition/SM_Chair_Desk.fbx` | 0.46 × 0.48 × 0.90 | 280 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Walnut desk chair with mustard seat pad | original, made in Blender for KAMRA |
+| `SM_Lamp_Floor` | `SourceAssets/Generated/Models/Expedition/SM_Lamp_Floor.fbx` | 0.40 × 0.40 × 1.60 | 620 | 2 UCX hulls | bottom centre | Floor lamp with an ivory drum shade (dim warm practical light). Add a dim warm point light at (0, 0, 1.44). Keep it low; darkness is the point. | original, made in Blender for KAMRA |
+| `SM_Mirror_Wall` | `SourceAssets/Generated/Models/Expedition/SM_Mirror_Wall.fbx` | 0.61 × 0.04 × 0.88 | 998 | 1 UCX box | back centre (wall plane y=0, mirror centre at x=0, z=0) | Oval walnut wall mirror; glass is a separate M_Mirror_Glass slot (planar reflection / scare swap). 0.61 x 0.88 m. Mirror face is one plane, UV 0-1, facing -Y. | original, made in Blender for KAMRA |
+| `SM_FrontDoors_Exterior_Dawn` | `SourceAssets/Generated/Models/Exterior/SM_FrontDoors_Exterior_Dawn.fbx` | 6.10 × 9.30 × 4.60 | 1262 | 8 UCX boxes | bottom-left-back of the facade (facade back plane y=0, path ground z=0); the path runs toward -Y | Ending set: the hotel entrance seen from outside at dawn, with steps and a snowy path. 6 m facade, 2 x 2.5 m doorway at 0.45 m up three stone steps, closed glazed doors, two lanterns, 9 m of snow-covered ground with a trodden stone path between low banks. Dawn is lighting, not geometry. SM_EntranceCanopy fits over the door (place at x=1, y=-0.3). | original, made in Blender for KAMRA |
 
 ## Placeholder materials (sRGB base colour)
 
@@ -108,29 +204,40 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `M_Bakelite_Oxblood` | #4A1218 | 0.25 | 0 | - |
 | `M_Brass` | #B08D45 | 0.35 | 1 | - |
 | `M_Carpet_Burgundy` | #6E1F2A | 0.95 | 0 | tex=T_Carpet_Geometric_1K.png |
+| `M_Cork` | #A07C52 | 0.95 | 0 | - |
 | `M_Creature_Bone` | #CFC4B0 | 0.50 | 0 | - |
 | `M_Creature_Skin` | #3A3430 | 0.60 | 0 | - |
 | `M_Emissive_Bulb` | #FFD9A0 | 0.40 | 0 | emit=6.0 |
 | `M_Enamel_Burgundy` | #6E1F2A | 0.30 | 0 | - |
+| `M_Enamel_White` | #E6E2D8 | 0.20 | 0 | - |
+| `M_Fabric_Black` | #1C1A1A | 0.85 | 0 | - |
+| `M_Fabric_Burgundy` | #5A1A22 | 0.85 | 0 | - |
 | `M_Fabric_ForestGreen` | #2F4A35 | 0.90 | 0 | - |
 | `M_Fabric_Mustard` | #C9962B | 0.90 | 0 | - |
 | `M_Fabric_Sage` | #8E9C7E | 0.90 | 0 | - |
 | `M_Glass_Frosted` | #DDE6E8 | 0.35 | 0 | alpha=0.35 |
 | `M_Glass_Green` | #2F5A3A | 0.10 | 0 | alpha=0.8 |
+| `M_Iron_Cast` | #2E2C2A | 0.60 | 1 | - |
 | `M_Lampshade_Ivory` | #E9DCC0 | 0.80 | 0 | emit=0.15 |
 | `M_Leather_Oxblood` | #4A1218 | 0.55 | 0 | - |
 | `M_Linen_Ivory` | #EFE6D0 | 0.90 | 0 | - |
 | `M_Marble_Cream` | #DDD3C0 | 0.20 | 0 | - |
+| `M_Mirror_Glass` | #C8CCCC | 0.05 | 1 | - |
 | `M_Paint_Cream` | #D9CDB0 | 0.60 | 0 | - |
 | `M_Paint_Ochre` | #B5762A | 0.60 | 0 | - |
+| `M_Paint_Olive` | #5E604A | 0.55 | 0 | - |
 | `M_Paint_Teal` | #3E6B68 | 0.60 | 0 | - |
 | `M_Paper_Cream` | #E8DFC8 | 0.90 | 0 | - |
 | `M_Photo_Placeholder` | #8C7A62 | 0.40 | 0 | - |
 | `M_Plaster_Cream` | #E6DABE | 0.90 | 0 | - |
 | `M_Plastic_Black` | #151313 | 0.30 | 0 | - |
 | `M_Plastic_Ivory` | #EFE6D0 | 0.30 | 0 | - |
+| `M_Porcelain` | #E4DED4 | 0.30 | 0 | - |
 | `M_Rubber_Black` | #1A1A1A | 0.80 | 0 | - |
+| `M_Skin_Shadow` | #2A231F | 0.70 | 0 | - |
 | `M_Snow` | #E9EEF2 | 0.70 | 0 | - |
+| `M_Steel_Brushed` | #8C8E90 | 0.35 | 1 | - |
+| `M_Stone_Grey` | #6E6A64 | 0.85 | 0 | - |
 | `M_Velvet_Burgundy` | #5E1A24 | 0.80 | 0 | - |
 | `M_Wallpaper_Cream` | #E3D6B8 | 0.85 | 0 | tex=T_Wallpaper_Pattern_1K.png |
 | `M_Wood_Walnut` | #4A2E1F | 0.55 | 0 | - |
@@ -146,7 +253,8 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 ## Previews
 
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
-`preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`) and
+`preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
+`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
@@ -154,8 +262,10 @@ linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not e
 
 - Exterior shell: roof/eaves, timber/stone facade trims, pine trees and the distant mountain backdrop (canopy and snow drifts exist).
 - Lobby dressing beyond the hero props: sofa, coffee table, signage, rugs, plants, lounge lamps.
-- Guest-room extras: desk + chair, TV/radio, bathroom fixtures, curtains.
+- Guest-room extras: TV/radio, toilet, wardrobe variants (desk, chair, bath, basin, curtains, single bed now exist).
 - Room 312 specifics: in-wall sound emitter grille.
+- Characters: no skeletons or LOD; parts are rigid meshes for procedural animation. No hands with fingers, no clothing sim.
+- Ending set: dawn sky, distant mountains and trees are not included (lighting/backdrop work in UE).
 - Stiltwalker: the parts have no skeleton; the game animates the separate meshes. The claw is one rigid three-segment piece.
   If its joints must bend individually, split it into per-segment meshes.
 - LODs (UE auto-LOD is fine for these counts), lightmap UVs (generate in UE), and baked normal/roughness maps.
