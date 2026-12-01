@@ -9,6 +9,15 @@
 - Installed the MCP for Blender add-on (`uvx mcp-for-blender install-addon`) to Blender 5.3's user add-ons folder, with Robin's approval.
 - Added README, CHANGELOG, Docs/DECISIONS, ASSET_INVENTORY and ASSET_LICENSES.
 
+### Asset integration (feature/asset-integration)
+- `KamraImportAssets` commandlet: imports the generated SFX (looping flags from `_Loop` names), textures and FBX meshes (UCX collision, generated lightmap UVs) into `/Game/Kamra`, and builds `M_Kamra_Surface` (world-projected texture, colour, roughness, metallic, emissive) with one `MI_*` per placeholder slot, assigned to meshes by slot name.
+- `UKamraFootstepComponent` on the player: random carpet footstep per stride, never the same variation twice, ±3% pitch.
+- Dev map dressed with the kit: framed walnut doors with open/close/locked sounds, reception desk, key rack, bell and phone, marble columns, chandelier, armchairs, luggage cart, sconces with their lights, beds, nightstand, wardrobe, nursery cot, toy shelf and toys, brass room plaques, empty corridor frames. Walls use the wallpaper, floors the carpet and marble.
+- Pickups use the real key, picture frame and music box (the noisemaker is now a music box) and play the pickup sound.
+- Ambience: lobby and corridor room tone, wind gusts by the entrance, and scratching inside the Room 312 wall.
+- ASSET_INVENTORY and ASSET_LICENSES list all 73 original generated assets.
+- Tests: `Kamra.Audio.Footsteps.*`, `Kamra.Assets.SliceSetImported`.
+
 ### Milestone 2 — Core interaction (feature/core-interaction)
 - `IInteractable` interface and `UKamraInteractionComponent` (sphere trace from the camera, focus events, `TryInteract`).
 - `AKamraDoor`: hinged swing that opens away from the player, lock with a key item tag, optional key consumption, sounds, events.

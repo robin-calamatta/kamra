@@ -16,6 +16,8 @@
 #include "InputMappingContext.h"
 #include "Interaction/KamraInteractionComponent.h"
 #include "Inventory/KamraInventoryComponent.h"
+#include "Audio/KamraFootstepComponent.h"
+#include "Sound/SoundBase.h"
 #include "UI/KamraHUD.h"
 
 AKamraCharacter::AKamraCharacter()
@@ -50,6 +52,14 @@ AKamraCharacter::AKamraCharacter()
 	// Interaction and inventory
 	InteractionComponent = CreateDefaultSubobject<UKamraInteractionComponent>(TEXT("Interaction"));
 	InventoryComponent = CreateDefaultSubobject<UKamraInventoryComponent>(TEXT("Inventory"));
+
+	// Footsteps: carpet variations from the generated SFX set (soft references, resolved at BeginPlay)
+	FootstepComponent = CreateDefaultSubobject<UKamraFootstepComponent>(TEXT("Footsteps"));
+	for (int32 Index = 1; Index <= 4; ++Index)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/SFX_Footstep_Carpet_%02d.SFX_Footstep_Carpet_%02d"), Index, Index);
+		FootstepComponent->FootstepSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(Path)));
+	}
 
 	// Configure character movement
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;

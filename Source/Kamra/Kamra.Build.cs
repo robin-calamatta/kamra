@@ -24,6 +24,12 @@ public class Kamra : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
+		// Editor-only: asset import and material authoring used by the KAMRA commandlets.
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetTools", "MaterialEditor" });
+		}
+
 		PublicIncludePaths.AddRange(new string[] {
 			"Kamra",
 			"Kamra/Variant_Horror",
