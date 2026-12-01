@@ -70,6 +70,14 @@ public:
 	UPROPERTY(SaveGame)
 	bool bExpeditionInProgress = false;
 
+	/** Most expeditions survived in one Endless Stay. */
+	UPROPERTY(SaveGame)
+	int32 BestEndless = 0;
+
+	/** Endings reached (Departure, Residency). */
+	UPROPERTY(SaveGame)
+	TSet<FName> Endings;
+
 	UPROPERTY(SaveGame)
 	FKamraSettings Settings;
 };

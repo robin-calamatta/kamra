@@ -103,6 +103,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Pacing")
 	float CreatureWakeDelay = 25.0f;
 
+	/** Arrival card override (expeditions set these). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	FText ArrivalTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	FText ArrivalSubtitle;
+
+	/** The hotel after the first night: doors stay shut, the Attendant waits, the Stiltwalker sleeps. */
+	UFUNCTION(BlueprintPure, Category = "Director")
+	bool IsHubMode() const { return bHubMode; }
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Pacing")
 	FVector2D QuietKnockInterval = FVector2D(70.0f, 140.0f);
 
@@ -164,6 +175,7 @@ private:
 	bool bCreatureWoken = false;
 	bool bFinale = false;
 	bool bBellAnswered = false;
+	bool bHubMode = false;
 	FTimerHandle WakeTimer;
 	FTimerHandle BeatTimer;
 	FRandomStream Random;

@@ -42,6 +42,10 @@
 #include "Gameplay/KamraNurseryPuzzle.h"
 #include "Gameplay/KamraSnowfall.h"
 #include "Gameplay/KamraClock.h"
+#include "World/KamraHotelWings.h"
+#include "Game/KamraHub.h"
+#include "Game/KamraExpedition.h"
+#include "World/KamraRuntimeBuilder.h"
 #include "Title/KamraTitle.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
@@ -50,6 +54,7 @@ namespace KamraDevMap
 {
 	const TCHAR* MapPackagePath = TEXT("/Game/Kamra/Maps/L_Hotel");
 	const TCHAR* TitlePackagePath = TEXT("/Game/Kamra/Maps/L_Title");
+	const TCHAR* ExpeditionPackagePath = TEXT("/Game/Kamra/Maps/L_Expedition");
 	const TCHAR* MaterialFolder = TEXT("/Game/Kamra/Materials/Greybox");
 
 	constexpr float WallThickness = 20.0f;
@@ -357,6 +362,7 @@ namespace KamraDevMap
 		FKit Kit;
 		int32 Counter = 0;
 		int32 PropCounter = 0;
+		FKamraHotelWingResult Wings;
 
 		AStaticMeshActor* Box(const FString& Label, const FVector& Center, const FVector& Size, UMaterialInterface* Material, const FRotator& Rotation = FRotator::ZeroRotator)
 		{
@@ -731,8 +737,8 @@ namespace KamraDevMap
 		B.Room(TEXT("Lobby"), FVector2D(-600, -500), FVector2D(600, 500), LobbyH, K.Marble, K.Plaster);
 		B.Wall(false, -500, -600, 600, LobbyH, { { 0.0f, 200.0f, 252.0f } }, K.Wallpaper, TEXT("Lobby_WallS"));
 		B.Wall(false, 500, -600, 600, LobbyH, { { 0.0f, 300.0f, 300.0f } }, K.Wallpaper, TEXT("Lobby_WallN"));
-		B.Wall(true, -600, -500, 500, LobbyH, {}, K.Wallpaper, TEXT("Lobby_WallW"));
-		B.Wall(true, 600, -500, 500, LobbyH, {}, K.Wallpaper, TEXT("Lobby_WallE"));
+		B.Wall(true, -600, -500, 500, LobbyH, { { -380.0f, 110.0f, DoorGapHeight } }, K.Wallpaper, TEXT("Lobby_WallW")); // to the west gallery
+		B.Wall(true, 600, -500, 500, LobbyH, { { 0.0f, 300.0f, 300.0f } }, K.Wallpaper, TEXT("Lobby_WallE"));             // to the grand hall
 
 		// Entrance: a framed pair of glazed doors, open when you arrive.
 		TArray<TObjectPtr<AKamraDoor>> Entrance;
@@ -807,7 +813,7 @@ namespace KamraDevMap
 		B.Box(TEXT("Corridor_RunnerBorder"), FVector(103, 1500, 0.6f), FVector(6, 2000, 1.2f), K.Brass);
 		B.Wall(true, -150, 500, 2500, CorrH, { { 1000.0f, DoorGapWidth, DoorGapHeight }, { 2200.0f, DoorGapWidth, DoorGapHeight } }, K.Wallpaper, TEXT("Corridor_WallW"));
 		B.Wall(true, 150, 500, 2500, CorrH, { { 1600.0f, DoorGapWidth, DoorGapHeight } }, K.Wallpaper, TEXT("Corridor_WallE"));
-		B.Wall(false, 2500, -150, 150, CorrH, {}, K.Wallpaper, TEXT("Corridor_WallEnd"));
+		B.Wall(false, 2500, -150, 150, CorrH, { { 0.0f, 280.0f, 280.0f } }, K.Wallpaper, TEXT("Corridor_WallEnd")); // on to rooms 313+
 		for (int32 Index = 0; Index < 5; ++Index)
 		{
 			const float Y = 700.0f + Index * 420.0f;
@@ -1041,6 +1047,17 @@ namespace KamraDevMap
 			{
 				G.Link(L.X, L.Y);
 			}
+
+			// ---- The rest of the hotel: public rooms, service wing, the long guest corridor
+			FKamraRuntimeKit RuntimeKit;
+			RuntimeKit.LoadAll();
+			FKamraRuntimeBuilder Runtime;
+			Runtime.World = B.World;
+			Runtime.Kit = &RuntimeKit;
+			FKamraHotelWingLinks WingLinks;
+			WingLinks.LobbyCentreNode = L3;
+			WingLinks.CorridorEndNode = C4;
+			B.Wings = BuildHotelWings(Runtime, G, WingLinks);
 		}
 
 		// ================================================================ Director, triggers, checkpoint
@@ -1058,12 +1075,17 @@ namespace KamraDevMap
 		Director->Bell = Bell;
 		Director->BellAnswerLocation = FVector(420, 1600, 150);
 		Director->KnockLocations = { FVector(0, 2450, 150), FVector(-420, 1100, 150), FVector(520, -440, 220), FVector(460, 1750, 150) };
+		Director->KnockLocations.Append(B.Wings.KnockLocations);
 		Director->KnockSounds = K.Knocks;
 		Director->DreadBed = K.Dread;
 		Director->ScareSting = K.Scare;
 		Director->Heartbeat = K.Heartbeat;
 		Director->HideBreath = K.HideBreath;
 		Director->FlickerSound = K.LightFlicker;
+		for (APointLight* Light : B.Wings.FlickerLights)
+		{
+			Director->FlickerLights.AddUnique(Light);
+		}
 		for (TActorIterator<APointLight> It(B.World); It; ++It)
 		{
 			if (It->GetActorLabel().Contains(TEXT("Sconce")) || It->GetActorLabel().Contains(TEXT("Room31")) || It->GetActorLabel().Contains(TEXT("Lobby_Desk")))
@@ -1085,6 +1107,23 @@ namespace KamraDevMap
 			MakeTrigger(B, TEXT("SecureEvidence"), FVector(0, 0, 100), FVector(560, 460, 200), false),
 			MakeTrigger(B, TEXT("ExitHotel"), FVector(0, -640, 100), FVector(260, 80, 200), false),
 		};
+
+		// ---- The hub: night clerk behind the desk, the register on it, the evidence board in the grand hall
+		if (AKamraAttendant* Attendant = B.World->SpawnActor<AKamraAttendant>(FVector(-470, -40, 100), FRotator(0, 0, 0)))
+		{
+			Attendant->SetActorLabel(TEXT("Attendant"));
+			Attendant->SetFolderPath(TEXT("Hub"));
+		}
+		if (AKamraRegister* Register = B.World->SpawnActor<AKamraRegister>(FVector(-312, 60, B.SurfaceZ(-312, 60, 200, 110) + 8.0f), FRotator::ZeroRotator))
+		{
+			Register->SetActorLabel(TEXT("Register"));
+			Register->SetFolderPath(TEXT("Hub"));
+		}
+		if (AKamraEvidenceBoard* Board = B.World->SpawnActor<AKamraEvidenceBoard>(B.Wings.EvidenceBoardSpot + FVector(0, -12, 30), FRotator(0, -90, 0)))
+		{
+			Board->SetActorLabel(TEXT("EvidenceBoard"));
+			Board->SetFolderPath(TEXT("Hub"));
+		}
 
 		AKamraCheckpointTrigger* Checkpoint = B.World->SpawnActor<AKamraCheckpointTrigger>(FVector(0, 600, 100), FRotator::ZeroRotator);
 		Checkpoint->Box->SetBoxExtent(FVector(140, 60, 100));
@@ -1207,6 +1246,20 @@ namespace KamraDevMap
 		B.World->GetWorldSettings()->DefaultGameMode = AKamraTitleGameMode::StaticClass();
 	}
 
+	/** The expedition level is almost empty: the generator builds the rooms at runtime from the run's seed. */
+	void BuildExpeditionMap(FBuilder& B)
+	{
+		APlayerStart* Start = B.World->SpawnActor<APlayerStart>(FVector(0, -200, 100), FRotator(0, 90, 0));
+		Start->SetActorLabel(TEXT("PlayerStart"));
+		AKamraExpedition* Expedition = B.World->SpawnActor<AKamraExpedition>(FVector::ZeroVector, FRotator::ZeroRotator);
+		Expedition->SetActorLabel(TEXT("ExpeditionGenerator"));
+		Lighting(B, 0.03f, -1.25f);
+		if (UClass* GameMode = LoadClass<AGameModeBase>(nullptr, TEXT("/Game/FirstPerson/Blueprints/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C")))
+		{
+			B.World->GetWorldSettings()->DefaultGameMode = GameMode;
+		}
+	}
+
 	bool SaveWorld(FBuilder& Builder, const TCHAR* PackagePath, TFunctionRef<void(FBuilder&)> Build)
 	{
 		UPackage* MapPackage = CreatePackage(PackagePath);
@@ -1269,8 +1322,10 @@ int32 UKamraBuildDevMapCommandlet::Main(const FString& Params)
 
 	const bool bHotel = SaveWorld(Builder, MapPackagePath, BuildLayout);
 	const bool bTitle = SaveWorld(Builder, TitlePackagePath, BuildTitle);
-	UE_LOG(LogKamra, Display, TEXT("KamraBuildDevMap: %s"), (bHotel && bTitle) ? TEXT("done") : TEXT("FAILED"));
-	return (bHotel && bTitle) ? 0 : 1;
+	const bool bExpedition = SaveWorld(Builder, ExpeditionPackagePath, BuildExpeditionMap);
+	const bool bAll = bHotel && bTitle && bExpedition;
+	UE_LOG(LogKamra, Display, TEXT("KamraBuildDevMap: %s"), bAll ? TEXT("done") : TEXT("FAILED"));
+	return bAll ? 0 : 1;
 #else
 	return 1;
 #endif

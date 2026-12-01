@@ -58,7 +58,7 @@ namespace KamraImport
 	const FSurfaceDef Surfaces[] = {
 		{ TEXT("M_Bakelite_Oxblood"),   TEXT("4A1218"), 0.25f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Brass"),              TEXT("B08D45"), 0.35f, 1.0f, 0.0f,  nullptr },
-		{ TEXT("M_Carpet_Burgundy"),    TEXT("FFFFFF"), 0.95f, 0.0f, 0.0f,  TEXT("T_Carpet_Geometric_1K") },
+		{ TEXT("M_Carpet_Burgundy"),    TEXT("6E1F2A"), 0.95f, 0.0f, 0.0f,  nullptr }, // plain: no patterned carpets (see DECISIONS)
 		{ TEXT("M_Carpet_Plain"),       TEXT("5A1620"), 0.95f, 0.0f, 0.0f,  nullptr }, // corridor/room carpet (KAMRA-only slot)
 		{ TEXT("M_Emissive_Bulb"),      TEXT("FFD9A0"), 0.40f, 0.0f, 6.0f,  nullptr },
 		{ TEXT("M_Enamel_Burgundy"),    TEXT("6E1F2A"), 0.30f, 0.0f, 0.0f,  nullptr },

@@ -151,9 +151,20 @@ void AKamraHorrorDirector::StartExpedition()
 			const int32 Deaths = Profile->GetProfile()->Deaths;
 			HUD->FadeTo(1.0f, 0.0f);
 			HUD->FadeTo(0.0f, 5.0f);
-			HUD->ShowCard(LOCTEXT("ArriveTitle", "HOTEL KAMRA"),
-				Deaths == 0 ? LOCTEXT("ArriveSub", "The pass road closed an hour ago. The lights are still on.")
-				            : LOCTEXT("ReturnSub", "The front desk has kept your room."));
+			if (!ArrivalTitle.IsEmpty())
+			{
+				HUD->ShowCard(ArrivalTitle, ArrivalSubtitle);
+			}
+			else if (Profile->GetProfile()->bCompletedSlice)
+			{
+				HUD->ShowCard(LOCTEXT("HubTitle", "THE FRONT DESK"), LOCTEXT("HubSub", "The night clerk is waiting. There are other rooms."));
+			}
+			else
+			{
+				HUD->ShowCard(LOCTEXT("ArriveTitle", "HOTEL KAMRA"),
+					Deaths == 0 ? LOCTEXT("ArriveSub", "The pass road closed an hour ago. The lights are still on.")
+					            : LOCTEXT("ReturnSub", "The front desk has kept your room."));
+			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
 			FTimerHandle CardTimer;
 			GetWorldTimerManager().SetTimer(CardTimer, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]()
@@ -163,6 +174,32 @@ void AKamraHorrorDirector::StartExpedition()
 					WeakHUD->ShowCard(FText::GetEmpty(), FText::GetEmpty());
 				}
 			}), 6.0f, false);
+		}
+	}
+
+	// After the first night the hotel is a hub: you arrive inside, the doors are shut, the creature sleeps.
+	bHubMode = Profile->GetProfile()->bCompletedSlice && Room312Door != nullptr;
+	if (bHubMode)
+	{
+		for (AKamraDoor* Door : EntranceDoors)
+		{
+			if (Door)
+			{
+				Door->SetOpen(false, nullptr, true);
+				Door->Lock();
+				Door->LockedMessage = LOCTEXT("HubLocked", "The doors won't open. Not until the bill is settled.");
+			}
+		}
+		if (Pawn)
+		{
+			Pawn->SetActorLocation(FVector(0, -150, 100), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		Profile->RecordDiscovery(KamraDiscovery::Room312Unlocked);
+		Profile->RecordDiscovery(KamraDiscovery::SecondExit);
+		if (PhotoPickup)
+		{
+			PhotoPickup->Destroy(); // it is on the board now
+			PhotoPickup = nullptr;
 		}
 	}
 
@@ -178,7 +215,10 @@ void AKamraHorrorDirector::StartExpedition()
 		{
 			KeyPickup->Destroy();
 		}
-		GetWorldTimerManager().SetTimer(WakeTimer, this, &AKamraHorrorDirector::WakeCreature, CreatureWakeDelay * 1.6f, false);
+		if (!bHubMode)
+		{
+			GetWorldTimerManager().SetTimer(WakeTimer, this, &AKamraHorrorDirector::WakeCreature, CreatureWakeDelay * 1.6f, false);
+		}
 	}
 	if (Profile->HasDiscovery(KamraDiscovery::SecondExit) && Nursery)
 	{

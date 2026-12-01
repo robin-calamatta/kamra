@@ -36,7 +36,8 @@ public:
 
 private:
 	void PlaySoft(const TSoftObjectPtr<USoundBase>& Sound, float Volume = 1.0f);
-	void CheckIn(bool bNewGame);
+	/** 0 = new story, 1 = continue story, 2 = Night Shift (one random room), 3 = Endless Stay. */
+	void Begin(int32 Mode);
 	void DrawFade();
 
 	float FadeAlpha = 1.0f;

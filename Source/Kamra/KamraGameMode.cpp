@@ -13,6 +13,7 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
+#include "Game/KamraRun.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -70,7 +71,62 @@ void AKamraGameMode::HandlePlayerCaught(AActor* Killer)
 	{
 		Profile->RecordDeath();
 	}
-	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::RestartExpedition, DeathCardSeconds, false);
+	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::TravelAfterDeath, DeathCardSeconds, false);
+}
+
+void AKamraGameMode::TravelAfterDeath()
+{
+	UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr;
+	if (!Run)
+	{
+		RestartExpedition();
+		return;
+	}
+	UGameplayStatics::OpenLevel(this, Run->AfterDeath());
+}
+
+void AKamraGameMode::HandleEnding(FName Ending)
+{
+	if (bEnding)
+	{
+		return;
+	}
+	bEnding = true;
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	if (AKamraCharacter* Character = PC ? Cast<AKamraCharacter>(PC->GetPawn()) : nullptr)
+	{
+		Character->SetControlLocked(true);
+	}
+	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+	{
+		Profile->GetProfile()->Endings.Add(Ending);
+		Profile->Save();
+	}
+	const bool bDeparture = Ending == TEXT("Departure");
+	const TCHAR* Music = bDeparture ? TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Departure") : TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Residency");
+	if (FPackageName::DoesPackageExist(Music))
+	{
+		if (USoundBase* Track = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s.%s"), Music, *FPackageName::GetShortName(Music))))
+		{
+			UGameplayStatics::PlaySound2D(this, Track);
+		}
+	}
+	if (AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr)
+	{
+		HUD->bGameplayUIHidden = true;
+		HUD->FadeTo(1.0f, 4.0f);
+		if (bDeparture)
+		{
+			HUD->ShowCard(LOCTEXT("DepartTitle", "DEPARTURE: this morning."),
+				LOCTEXT("DepartSub", "The doors open onto snow and a clear road. In the mirror, every window of the hotel is lit, and someone is waving."));
+		}
+		else
+		{
+			HUD->ShowCard(LOCTEXT("ResideTitle", "GUESTS: 1.  STAFF: 1."),
+				LOCTEXT("ResideSub", "The pen is warm. Behind the desk hangs a uniform in your size. The bell rings, and you know exactly who it is for."));
+		}
+	}
+	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::ReturnToTitle, 16.0f, false);
 }
 
 void AKamraGameMode::HandleSliceComplete()
@@ -94,9 +150,14 @@ void AKamraGameMode::HandleSliceComplete()
 	{
 		HUD->bGameplayUIHidden = true;
 		HUD->FadeTo(1.0f, 3.0f);
-		HUD->ShowCard(LOCTEXT("EndTitle", "ARRIVAL: 1974.   DEPARTURE: ________"), LOCTEXT("EndSub", "The front desk will keep your room ready."));
+		HUD->ShowCard(LOCTEXT("EndTitle", "ARRIVAL: 1974.   DEPARTURE: ________"), LOCTEXT("EndSub", "The doors open onto the lobby. Someone is waiting at the front desk."));
 	}
-	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::ReturnToTitle, 10.0f, false);
+	// The first night is over; the hotel becomes the hub (the Attendant is at the desk).
+	FTimerHandle Hub;
+	GetWorldTimerManager().SetTimer(FlowTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		UGameplayStatics::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
+	}), 9.0f, false);
 }
 
 void AKamraGameMode::RestartExpedition()

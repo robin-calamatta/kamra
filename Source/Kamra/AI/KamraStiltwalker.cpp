@@ -175,11 +175,11 @@ void AKamraStiltwalker::PlacePart(UStaticMeshComponent* Part, const FVector& Fro
 
 void AKamraStiltwalker::ApplyArtBody()
 {
-	UStaticMesh* TorsoMesh = KamraStilt::LoadMeshIfPresent(TEXT("SM_Stilt_Torso"));
-	UStaticMesh* HeadMesh = KamraStilt::LoadMeshIfPresent(TEXT("SM_Stilt_Head"));
-	UStaticMesh* UpperMesh = KamraStilt::LoadMeshIfPresent(TEXT("SM_Stilt_LegUpper"));
-	UStaticMesh* LowerMesh = KamraStilt::LoadMeshIfPresent(TEXT("SM_Stilt_LegLower"));
-	UStaticMesh* ClawMesh = KamraStilt::LoadMeshIfPresent(TEXT("SM_Stilt_Claw"));
+	UStaticMesh* TorsoMesh = KamraStilt::LoadMeshIfPresent(*ArtTorso.ToString());
+	UStaticMesh* HeadMesh = KamraStilt::LoadMeshIfPresent(*ArtHead.ToString());
+	UStaticMesh* UpperMesh = KamraStilt::LoadMeshIfPresent(*ArtUpper.ToString());
+	UStaticMesh* LowerMesh = KamraStilt::LoadMeshIfPresent(*ArtLower.ToString());
+	UStaticMesh* ClawMesh = KamraStilt::LoadMeshIfPresent(*ArtClaw.ToString());
 	if (!TorsoMesh || !HeadMesh || !UpperMesh || !LowerMesh || !ClawMesh)
 	{
 		return;
@@ -222,7 +222,7 @@ void AKamraStiltwalker::AnimateBody(float DeltaSeconds)
 		TargetSquash = FMath::Clamp((Hit.ImpactPoint.Z - Feet.Z - 12.0f) / KamraStilt::VisualHeight, 0.62f, 1.0f);
 	}
 	BodySquash = FMath::FInterpTo(BodySquash, TargetSquash, DeltaSeconds, 4.0f);
-	BodyRoot->SetRelativeScale3D(FVector(1.0f, 1.0f, BodySquash));
+	BodyRoot->SetRelativeScale3D(FVector(BodyScale, BodyScale, BodySquash * BodyScale));
 
 	const bool bAgitated = State == EKamraCreatureState::Chase || State == EKamraCreatureState::Attack;
 	const float Twitch = bAgitated ? FMath::Sin(WalkPhase * 9.0f) * 6.0f : FMath::Sin(WalkPhase * 0.7f) * 2.0f;
@@ -850,6 +850,16 @@ void AKamraStiltwalker::Think(float DeltaSeconds)
 			BeginSearch(LastKnownTargetLocation);
 			PathTo(LastKnownTargetLocation);
 			break;
+		}
+		// Ambushers lunge in bursts and freeze in between.
+		if (ChaseBurstSeconds > 0.0f)
+		{
+			const float Cycle = ChaseBurstSeconds + ChaseRestSeconds;
+			if (FMath::Fmod(StateTime, Cycle) > ChaseBurstSeconds)
+			{
+				FaceTowards(LastKnownTargetLocation, DeltaSeconds);
+				break;
+			}
 		}
 		if (bSees)
 		{

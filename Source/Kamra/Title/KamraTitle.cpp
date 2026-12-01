@@ -18,6 +18,7 @@
 #include "TimerManager.h"
 #include "UI/KamraMenuInputComponent.h"
 #include "Debug/KamraPhotoTour.h"
+#include "Game/KamraRun.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -211,7 +212,7 @@ void AKamraTitleHUD::OpenCard()
 
 	FKamraMenuItem CheckInItem;
 	CheckInItem.Label = LOCTEXT("CheckIn", "Check In");
-	CheckInItem.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->CheckIn(true); } };
+	CheckInItem.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Begin(0); } };
 	Page.Items.Add(CheckInItem);
 
 	FKamraMenuItem Return;
@@ -219,9 +220,20 @@ void AKamraTitleHUD::OpenCard()
 	Return.Label = bDied
 		? FText::Format(LOCTEXT("ReturnTicked", "Return to Room {0}          (ticked in pencil)"), Room)
 		: FText::Format(LOCTEXT("Return", "Return to Room {0}"), Room);
-	Return.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->CheckIn(false); } };
+	Return.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Begin(1); } };
 	Return.IsVisible = [bCanReturn]() { return bCanReturn; };
 	Page.Items.Add(Return);
+
+	FKamraMenuItem NightShift;
+	NightShift.Label = LOCTEXT("NightShift", "Night Shift  (one room, any room)");
+	NightShift.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Begin(2); } };
+	Page.Items.Add(NightShift);
+
+	FKamraMenuItem Endless;
+	const int32 Best = Save ? Save->BestEndless : 0;
+	Endless.Label = Best > 0 ? FText::Format(LOCTEXT("EndlessBest", "Endless Stay  (longest stay: {0} rooms)"), Best) : LOCTEXT("Endless", "Endless Stay");
+	Endless.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Begin(3); } };
+	Page.Items.Add(Endless);
 
 	FKamraMenuItem Services;
 	Services.Label = LOCTEXT("GuestServicesTitle", "Guest Services");
@@ -291,8 +303,9 @@ void AKamraTitleHUD::HandlePauseInput()
 	HandleMenuInput(EKamraMenuInput::Back);
 }
 
-void AKamraTitleHUD::CheckIn(bool bNewGame)
+void AKamraTitleHUD::Begin(int32 Mode)
 {
+	const bool bNewGame = Mode == 0;
 	bLeaving = true;
 	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
 	if (Profile && bNewGame)
@@ -303,6 +316,7 @@ void AKamraTitleHUD::CheckIn(bool bNewGame)
 		Save->Discoveries.Reset();
 		Save->bExpeditionInProgress = false;
 		Save->LastRoomNumber = 0;
+		Save->bCompletedSlice = false;
 		Profile->Save();
 	}
 	PlaySoft(BellSound, 1.0f);
@@ -315,11 +329,28 @@ void AKamraTitleHUD::CheckIn(bool bNewGame)
 	}
 	FTimerHandle Handle;
 	TWeakObjectPtr<AKamraTitleHUD> WeakThis(this);
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Level]()
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Level, Mode]()
 	{
-		if (WeakThis.IsValid())
+		if (!WeakThis.IsValid())
+		{
+			return;
+		}
+		UKamraRunSubsystem* Run = WeakThis->GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+		if (!Run)
 		{
 			UGameplayStatics::OpenLevel(WeakThis.Get(), Level);
+		}
+		else if (Mode == 2)
+		{
+			Run->StartNightmare();
+		}
+		else if (Mode == 3)
+		{
+			Run->StartEndless();
+		}
+		else
+		{
+			Run->StartStory();
 		}
 	}), 2.5f, false);
 }
