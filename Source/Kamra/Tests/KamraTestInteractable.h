@@ -34,6 +34,15 @@ public:
 
 	UFUNCTION()
 	void HandleLockedAttempt(AKamraDoor* Door, AActor* Interactor) { ++LockedAttempts; }
+
+	int32 ActorEvents = 0;
+	int32 NamedEvents = 0;
+
+	UFUNCTION()
+	void HandleActor(AActor* Actor) { ++ActorEvents; }
+
+	UFUNCTION()
+	void HandleEvent(FName EventName, AActor* Source) { ++NamedEvents; }
 };
 
 UCLASS(NotPlaceable, Hidden, Transient)

@@ -1,0 +1,141 @@
+// KAMRA — the slice's horror director: authored beats, quiet-period pacing, dread, and the escape.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Gameplay/KamraNurseryPuzzle.h"
+#include "AI/KamraStiltwalker.h"
+#include "KamraHorrorDirector.generated.h"
+
+class AKamraDoor;
+class AKamraPickup;
+class AKamraInteractProp;
+class AKamraEventTrigger;
+class UAudioComponent;
+class USoundBase;
+
+/**
+ * Story beats for the vertical slice:
+ *  arrival -> lobby doors shut behind you -> ring the bell, a knock answers from 311 (the key) -> Room 312 opens and the
+ *  Stiltwalker wakes -> toys, the hollow wall, the second exit -> the 1974 photograph -> the front doors unlatch: run.
+ * Between beats it keeps long quiet stretches, with the odd distant knock, and raises a dread bed as the creature nears.
+ * Also applies the persistent profile on start (secured evidence, permanent discoveries).
+ */
+UCLASS()
+class AKamraHorrorDirector : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraHorrorDirector();
+
+	// ---- Cast (set by the level builder)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraStiltwalker> Creature;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	FVector CreatureSpawn = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraNurseryPuzzle> Nursery;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraDoor> Room312Door;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TArray<TObjectPtr<AKamraDoor>> EntranceDoors;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraPickup> KeyPickup;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraPickup> PhotoPickup;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TArray<TObjectPtr<AKamraPickup>> ToyPickups;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TObjectPtr<AKamraInteractProp> Bell;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TArray<TObjectPtr<AKamraEventTrigger>> Triggers;
+
+	/** Where the answering knock comes from when the bell is rung (Room 311). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	FVector BellAnswerLocation = FVector::ZeroVector;
+
+	/** Far-off places distant knocks come from. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director")
+	TArray<FVector> KnockLocations;
+
+	// ---- Sound
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TArray<TObjectPtr<USoundBase>> KnockSounds;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TObjectPtr<USoundBase> DreadBed;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
+	TObjectPtr<USoundBase> ScareSting;
+
+	// ---- Pacing
+	/** Seconds after Room 312 opens before the Stiltwalker appears. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Pacing")
+	float CreatureWakeDelay = 25.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Pacing")
+	FVector2D QuietKnockInterval = FVector2D(70.0f, 140.0f);
+
+	/** Current tension 0..1 (creature distance and state). */
+	UFUNCTION(BlueprintPure, Category = "Director")
+	float GetIntensity() const { return Intensity; }
+
+	UFUNCTION(BlueprintPure, Category = "Director")
+	bool IsFinale() const { return bFinale; }
+
+	/** Raise a named beat (also used by tests). */
+	UFUNCTION(BlueprintCallable, Category = "Director")
+	void HandleEvent(FName EventName, AActor* Source);
+
+	UFUNCTION()
+	void HandleRoom312Unlocked(AKamraDoor* Door, AActor* Opener);
+
+	UFUNCTION()
+	void HandleNurseryStage(EKamraNurseryStage Stage);
+
+	UFUNCTION()
+	void HandlePhotoTaken(AKamraPickup* Pickup, AActor* Collector);
+
+	UFUNCTION()
+	void HandleCaught(AActor* Victim);
+
+	UFUNCTION()
+	void HandleCreatureState(EKamraCreatureState OldState, EKamraCreatureState NewState);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	void StartExpedition();
+	void WakeCreature();
+	void StartFinale();
+	void PlayKnock(const FVector& Location, const FText& Caption);
+	APawn* PlayerPawn() const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> DreadAudio;
+
+	float Intensity = 0.0f;
+	float NextQuietKnock = 0.0f;
+	int32 LastKnockIndex = INDEX_NONE;
+	bool bStarted = false;
+	bool bCreatureWoken = false;
+	bool bFinale = false;
+	bool bBellAnswered = false;
+	FTimerHandle WakeTimer;
+	FTimerHandle BeatTimer;
+	FRandomStream Random;
+};

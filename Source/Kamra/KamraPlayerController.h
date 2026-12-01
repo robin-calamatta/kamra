@@ -9,6 +9,7 @@
 class UInputMappingContext;
 class UUserWidget;
 struct FInputKeyEventArgs;
+class UKamraMenuInputComponent;
 
 /**
  *  Simple first person Player Controller
@@ -26,6 +27,10 @@ public:
 	AKamraPlayerController();
 
 protected:
+
+	/** Menu navigation and pause (runtime Enhanced Input actions) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Input")
+	TObjectPtr<UKamraMenuInputComponent> MenuInput;
 
 	/** Input Mapping Contexts */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")

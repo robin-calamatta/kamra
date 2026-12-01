@@ -8,6 +8,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "GameFramework/Actor.h"
 #include "Inventory/KamraInventoryComponent.h"
 #include "KamraGameplayTags.h"
@@ -26,6 +27,11 @@ struct FKamraTestWorld
 			Context.SetCurrentWorld(World);
 			World->InitializeActorsForPlay(FURL());
 			World->BeginPlay();
+			// Without a game mode the world never flags itself as begun; spawned actors would skip BeginPlay.
+			if (!World->HasBegunPlay() && World->GetWorldSettings())
+			{
+				World->GetWorldSettings()->NotifyBeginPlay();
+			}
 		}
 	}
 

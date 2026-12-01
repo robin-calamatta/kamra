@@ -11,6 +11,26 @@ Robin asked for unattended progress, and the Unreal MCP server here only exposes
 ## 2026-12-01 — Parallel production streams
 Robin asked for graphics, sound, development and QA to run at the same time. Audio (synthesised WAVs), art (Blender FBX) and QA (test plan, scripts) run as separate sessions on their own branches. Only the dev session builds or runs Unreal, because 16 GB of RAM can't take two compiles at once. All assets are original; nothing third-party is acquired.
 
+## 2026-12-01 — Vertical slice built ahead of milestone acceptance
+Robin asked to build the whole game without stopping for input. Milestones 3–7 for the slice went in as one feature branch (`feature/vertical-slice`) for review. CLAUDE.md checkboxes stay unticked until Robin accepts them.
+
+## 2026-12-01 — Creature navigation uses an authored waypoint graph, not a navmesh
+A navmesh needs a NavMeshBoundsVolume plus built nav data, or a project-wide switch to runtime generation, which is a `Config/*.ini` change. The slice layout is small and fixed, so the Stiltwalker follows a hand-placed waypoint graph with lockable zones (nursery, behind the second exit). Revisit with a navmesh when levels grow or become procedural.
+
+## 2026-12-01 — Canvas UI instead of UMG for menus
+The pause menu, Guest Services and the title registration card are drawn with the HUD canvas, driven by runtime Enhanced Input actions (keyboard and controller, working while paused). There are no widget assets to keep in sync with generated levels. A UMG pass can replace the drawing later without changing the menu model (`FKamraMenu`).
+
+## 2026-12-01 — Title screen simplifications
+The title follows `Docs/TITLE_SCREEN.md` with these changes:
+- The KAMRA lettering is gilt text on the wall above the key rack, not reflected in a mirror (no planar reflection).
+- Title variations are a fixed C++ cycle (bell moved, 312 key on its hook, phone turned, lamp lower) rather than `DT_TitleVariations`.
+- "Return to Room" after a death is marked "(ticked in pencil)" in text, not in a handwriting font.
+
+Fonts are the engine's own; no third-party fonts were added.
+
+## 2026-12-01 — Default maps left unchanged (needs Robin)
+The game should boot into `L_Title`, with the editor opening `L_Hotel`. That means changing `GameDefaultMap` and `EditorStartupMap` in `Config/DefaultEngine.ini`, a project-wide setting that is Robin's call. The permission check blocked the change. The slice runs by opening the maps directly, see README.
+
 ## 2026-12-01 — Lighting: keep it dark
 Robin: don't make the game too bright; darkness is a fear tool. Default to low exposure (negative exposure bias), little sky fill and modest light values. Use pools of light and leave areas properly dark, so light guides and rewards the player. Check lighting changes with `KamraPhotoTour` screenshots.
 

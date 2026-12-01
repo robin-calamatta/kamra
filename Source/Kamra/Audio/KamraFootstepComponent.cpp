@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Gameplay/KamraNoiseSubsystem.h"
 
 UKamraFootstepComponent::UKamraFootstepComponent()
 {
@@ -96,5 +97,13 @@ void UKamraFootstepComponent::PlayStep()
 	const AActor* Owner = GetOwner();
 	const FVector Feet = Owner->GetActorLocation() - FVector(0.0f, 0.0f, 80.0f);
 	const float Pitch = 1.0f + Random.FRandRange(-PitchVariation, PitchVariation);
-	UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[LastIndex], Feet, Volume, Pitch);
+	const ACharacter* Character = Cast<ACharacter>(Owner);
+	const bool bCrouched = Character && Character->bIsCrouched;
+	const float Speed = Owner->GetVelocity().Size2D();
+	const float StepVolume = bCrouched ? Volume * 0.35f : (Speed > LoudSpeed ? Volume * 1.3f : Volume);
+	UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[LastIndex], Feet, StepVolume, Pitch);
+
+	// Creatures hear footsteps: quiet when crouched, loud when running.
+	const float Radius = bCrouched ? CrouchNoiseRadius : (Speed > LoudSpeed ? RunNoiseRadius : WalkNoiseRadius);
+	UKamraNoiseSubsystem::Report(this, Feet, Radius, GetOwner(), TEXT("Footstep"));
 }

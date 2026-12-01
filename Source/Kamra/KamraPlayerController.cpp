@@ -14,11 +14,16 @@
 #include "Save/KamraCheckpointSubsystem.h"
 #include "UI/KamraHUD.h"
 #include "Debug/KamraPhotoTour.h"
+#include "EnhancedInputComponent.h"
+#include "UI/KamraMenuInputComponent.h"
 
 AKamraPlayerController::AKamraPlayerController()
 {
 	// set the player camera manager class
 	PlayerCameraManagerClass = AKamraCameraManager::StaticClass();
+
+	// Pause menu / menu navigation (keyboard + controller)
+	MenuInput = CreateDefaultSubobject<UKamraMenuInputComponent>(TEXT("MenuInput"));
 }
 
 void AKamraPlayerController::BeginPlay()
@@ -49,6 +54,11 @@ void AKamraPlayerController::BeginPlay()
 void AKamraPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
+
+	if (IsLocalPlayerController() && MenuInput)
+	{
+		MenuInput->Setup(Cast<UEnhancedInputComponent>(InputComponent));
+	}
 
 	// only add IMCs for local player controllers
 	if (IsLocalPlayerController())

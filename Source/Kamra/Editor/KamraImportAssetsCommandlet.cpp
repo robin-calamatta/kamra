@@ -81,6 +81,14 @@ namespace KamraImport
 		{ TEXT("M_Wallpaper_Cream"),    TEXT("FFFFFF"), 0.85f, 0.0f, 0.0f,  TEXT("T_Wallpaper_Pattern_1K") },
 		{ TEXT("M_Wood_Walnut"),        TEXT("4A2E1F"), 0.55f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Wood_WalnutDark"),    TEXT("2E1B12"), 0.50f, 0.0f, 0.0f,  nullptr },
+		// Slots added for the vertical slice (art follow-up) and level dressing
+		{ TEXT("M_Snow"),               TEXT("E9EEF2"), 0.70f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_SnowFlake"),          TEXT("DDE6F0"), 0.80f, 0.0f, 1.2f,  nullptr }, // faintly self-lit so flakes read in the dark
+		{ TEXT("M_Glass_Green"),        TEXT("2F5A3A"), 0.10f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Leather_Oxblood"),    TEXT("4A1218"), 0.55f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Paper_Cream"),        TEXT("E8DFC8"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Creature_Skin"),      TEXT("3A3430"), 0.60f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Creature_Bone"),      TEXT("CFC4B0"), 0.50f, 0.0f, 0.0f,  nullptr },
 	};
 
 	bool SaveAsset(UObject* Asset)
@@ -430,6 +438,18 @@ int32 UKamraImportAssetsCommandlet::Main(const FString& Params)
 	FParse::Value(*Params, TEXT("AudioDir="), AudioDir);
 	FParse::Value(*Params, TEXT("TextureDir="), TextureDir);
 	FParse::Value(*Params, TEXT("ModelDir="), ModelDir);
+
+	// Reimporting over an existing mesh keeps that mesh's old import settings (and scale), so by default the
+	// generated meshes are cleared first and imported fresh. Pass -NoClean to keep them.
+	if (!FParse::Param(*Params, TEXT("NoClean")))
+	{
+		const FString MeshDir = FPaths::ProjectContentDir() / TEXT("Kamra/Meshes");
+		if (IFileManager::Get().DirectoryExists(*MeshDir))
+		{
+			UE_LOG(LogKamra, Display, TEXT("Clearing generated meshes in %s"), *MeshDir);
+			IFileManager::Get().DeleteDirectory(*MeshDir, /*RequireExists*/ false, /*Tree*/ true);
+		}
+	}
 
 	const int32 Sounds = ImportAudio(AudioDir, Canonical / TEXT("Audio"));
 	const int32 Textures = ImportTextures(TextureDir, Canonical / TEXT("Textures"));

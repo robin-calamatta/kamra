@@ -7,6 +7,7 @@
 #include "Inventory/KamraInventoryComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "UI/KamraHUD.h"
+#include "Gameplay/KamraNoiseSubsystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 AKamraDoor::AKamraDoor()
@@ -102,6 +103,7 @@ void AKamraDoor::SetOpen(bool bOpen, AActor* Opener, bool bInstant)
 	{
 		SetActorTickEnabled(true);
 		PlayDoorSound(bOpen ? OpenSound : CloseSound);
+		UKamraNoiseSubsystem::Report(this, GetActorLocation(), DoorNoiseRadius, Opener, TEXT("Door"));
 	}
 
 	OnDoorStateChanged.Broadcast(this, bIsOpen);

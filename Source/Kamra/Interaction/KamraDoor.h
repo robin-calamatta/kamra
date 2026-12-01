@@ -86,6 +86,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Audio")
 	TObjectPtr<USoundBase> OpenSound;
 
+	/** How far creatures hear this door open or close (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Sound")
+	float DoorNoiseRadius = 900.0f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Door|Audio")
 	TObjectPtr<USoundBase> CloseSound;
 

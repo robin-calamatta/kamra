@@ -39,6 +39,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps", meta = (ClampMin = "0.0", ClampMax = "0.5"))
 	float PitchVariation = 0.03f;
 
+	/** Noise radius (cm) creatures hear for a walking step. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps|Noise")
+	float WalkNoiseRadius = 450.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps|Noise")
+	float RunNoiseRadius = 1300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps|Noise")
+	float CrouchNoiseRadius = 0.0f;
+
+	/** Above this ground speed a step counts as running. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps|Noise")
+	float LoudSpeed = 420.0f;
+
 	/** Adds Delta to Accumulated; returns true (and wraps the accumulator) once a full stride is covered. */
 	static bool AccumulateStride(float& Accumulated, float Delta, float Stride);
 

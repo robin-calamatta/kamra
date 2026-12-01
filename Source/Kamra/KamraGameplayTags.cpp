@@ -11,4 +11,9 @@ namespace KamraTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_Photograph1974, "Item.Evidence.Photograph1974", "Lobby photograph dated 1974.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Tool, "Item.Tool", "Usable tools.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Tool_Noisemaker, "Item.Tool.Noisemaker", "Distraction tool.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Tool_Bottle, "Item.Tool.Noisemaker.Bottle", "Glass bottle: throw it to make a noise elsewhere.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy, "Item.Toy", "Room 312 nursery toys.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_SpinningTop, "Item.Toy.SpinningTop", "Wooden spinning top.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_Block, "Item.Toy.Block", "Painted toy block.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_MusicBox, "Item.Toy.MusicBox", "Wind-up music box.");
 }
