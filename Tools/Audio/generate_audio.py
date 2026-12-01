@@ -923,12 +923,12 @@ def ui_confirm(rng):
 
 def wrap_tail(y, n):
     """Fold everything past n back onto the start (circular), for exact loops."""
-    out = y[:n].copy()
-    tail = y[n:]
-    while len(tail):
-        k = min(n, len(tail))
-        out[:k] += tail[:k]
-        tail = tail[k:]
+    out = y[..., :n].copy()
+    tail = y[..., n:]
+    while tail.shape[-1]:
+        k = min(n, tail.shape[-1])
+        out[..., :k] += tail[..., :k]
+        tail = tail[..., k:]
     return out
 
 
@@ -1361,6 +1361,7 @@ def photo_pickup(rng):
 
 
 NOTE = {n: 440 * 2 ** ((i - 9) / 12) for i, n in enumerate("C C# D D# E F F# G G# A Bb B".split())}
+NOTE.update({"A#": NOTE["Bb"], "Db": NOTE["C#"], "Eb": NOTE["D#"], "Gb": NOTE["F#"], "Ab": NOTE["G#"]})
 
 
 def hz(name):
@@ -1413,6 +1414,640 @@ def light_flicker(rng):
     for e in edges[1:]:
         place(out, nrm(hp(burst(rng, 0.002, 0.0006), 2500)), e, 0.4 * rng.uniform(.5, 1))
     return reverb(out * glide(n, [(0, 1), (.9, 1), (1, 0)]), room_ir(rng, 0.7, hf=0.4), wet=0.15)
+
+
+# ---------------------------------------------------------------------------
+# Batch 4: The Shear, Hollow Guests, The Attendant, hub
+# ---------------------------------------------------------------------------
+
+BLADE = [(1820, 30, 1.0), (3410, 35, .7), (5630, 40, .45), (7900, 45, .25)]
+
+
+def _blade_ring(rng, dur=0.6, t60=0.5, scale=1.0):
+    j = rng.uniform(.97, 1.03)
+    return [(f * j * scale, t60 * (1 - 0.15 * i), a) for i, (f, _, a) in enumerate(BLADE)]
+
+
+@sound("SFX_Shear_Blade_Scrape_Loop", loop=True,
+       use="The Shear: blade limb dragged along plaster while it searches. Spatialised, 4 s loop.")
+def shear_scrape(rng):
+    L, F, W = secs(4), secs(0.4), secs(0.3)
+    n = L + F + W
+    pressure = 0.3 + 0.7 * control(rng, n, 1.5) ** 1.5
+    rate = 150 + 250 * control(rng, n, 2)
+    squeal = creak(rng, n / SR, rate, [(f, q, g) for f, q, g in BLADE], jitter=0.3, grit=0.6, env=pressure)
+    friction = bp(white(rng, n), 1000, 6000) * pressure
+    grit = hp(ice_ticks(rng, n, 120 * pressure), 1500)
+    buf = rmsn(squeal) + 0.6 * rmsn(friction) + 0.4 * rmsn(grit)
+    out = reverb(buf, room_ir(rng, 0.6, hf=0.45), wet=0.2)
+    return loopify(out[W:], L, F)[0]
+
+
+@sound("SFX_Shear_Snip_{v:02d}", variants=[1, 2, 3],
+       use="The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03.")
+def shear_snip(rng, variant):
+    buf = np.zeros(secs(1.2))
+    slide = secs(rng.uniform(0.06, 0.12))
+    s = creak(rng, slide / SR, glide(slide, [(0, 300), (1, 900)]), BLADE, jitter=0.2, env=np.linspace(0.3, 1, slide))
+    place(buf, nrm(s), 0.01, 0.5)
+    hit = 0.01 + slide / SR
+    place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, rng.uniform(2500, 3800), 0.06), 0.2)), hit, 1.0)
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), _blade_ring(rng, t60=0.7), 1.0)), hit, 0.5)
+    if variant == 3:  # double snip
+        place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, 3100, 0.05), 0.2)), hit + 0.11, 0.6)
+    return reverb(buf, room_ir(rng, 0.7, hf=0.45), wet=0.2)
+
+
+@sound("SFX_Shear_Lunge", use="The Shear attacks: fast blade whoosh, clash and ring, heavy landing, skid.")
+def shear_lunge(rng):
+    buf = np.zeros(secs(2.0))
+    m = secs(0.35)
+    dur = m / SR
+
+    def gain(f, t):
+        k = np.clip(t / dur, 0, 1)
+        return np.interp(k, [0, .7, 1], [0, 1, 0]) ** 1.5 * gauss_band(f, 600 * 4 ** k, 0.7)
+
+    place(buf, nrm(stft_shape(white(rng, m), gain, 1024)), 0.0, 0.7)
+    hit = 0.33
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), _blade_ring(rng, t60=0.9), 1.2)), hit, 0.9)
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), _blade_ring(rng, t60=0.8, scale=1.13), 1.2)), hit + 0.012, 0.7)
+    place(buf, nrm(strike(lp(burst(rng, 0.03, 0.012), 400), [(50, .25, 1), (80, .2, .7), (130, .15, .4)], 0.5)),
+          hit + 0.02, 0.8)
+    m = secs(0.3)
+    skid = bp(white(rng, m), 800, 5000) * glide(m, [(0, 1), (1, 0)]) * (1 + 0.6 * control(rng, m, 70, -1, 1))
+    place(buf, nrm(skid), hit + 0.05, 0.4)
+    return reverb(buf, room_ir(rng, 0.8, hf=0.4), wet=0.22)
+
+
+@sound("SFX_Shear_Step_{v:02d}", variants=[1, 2, 3],
+       use="The Shear moving: a light ripple of many pointed legs. Randomise among 01-03.")
+def shear_step(rng, variant):
+    buf = np.zeros(secs(0.6))
+    t = 0.005
+    for _ in range(rng.integers(6, 9)):
+        tick = strike(hp(burst(rng, 0.001, 0.0003), 2000), metal(rng, rng.uniform(2600, 3600), 0.015, 0.1), 0.05)
+        place(buf, nrm(tick), t, rng.uniform(0.4, 1.0))
+        place(buf, nrm(lp(burst(rng, 0.006, 0.003), 700)), t, 0.2)
+        t += rng.uniform(0.01, 0.025)
+    return reverb(buf, room_ir(rng, 0.6, hf=0.4), wet=0.15)
+
+
+@sound("SFX_Hollow_Move_{v:02d}", variants=[1, 2, 3],
+       use="Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03.")
+def hollow_move(rng, variant):
+    dur = rng.uniform(0.6, 1.2)
+    buf = np.zeros(secs(dur + 1.0))
+    porcelain = [(2200 * rng.uniform(.95, 1.05), 25, 1), (3900 * rng.uniform(.95, 1.05), 28, .7), (6100, 30, .4),
+                 (900, 8, .4)]
+    m = secs(dur)
+    g = creak(rng, dur, 80 + 120 * control(rng, m, 4), porcelain, jitter=0.4, grit=0.7)
+    place(buf, nrm(g), 0.01, 0.8)
+    place(buf, nrm(hp(ice_ticks(rng, m, 200 * hump(m)), 2000)), 0.01, 0.35)
+    place(buf, nrm(strike(burst(rng, 0.001, 0.0003), [(f, .15, a) for f, _, a in porcelain[:3]], 0.5)),
+          0.01 + dur, 0.5)
+    return reverb(buf, room_ir(rng, 0.9, hf=0.5), wet=0.25)
+
+
+@sound("SFX_Hollow_Near_Loop", loop=True, target_db=AMBIENCE_DB,
+       use="Hollow Guest proximity cue: faint high beating ring (2D or wide radius). 6 s exactly periodic loop.")
+def hollow_near(rng):
+    T = 6
+    n = secs(T)
+    t = tvec(n)
+    ring = _periodic_tones(T, n, [(7200, 1), (7250, .8), (9600, .3)], rng)
+    ring *= 0.7 + 0.3 * np.sin(2 * np.pi * t / T) ** 2
+    air = fft_band(white(rng, n), 5000, 11000) * (0.6 + 0.4 * np.sin(2 * np.pi * 2 * t / T + 1) ** 2)
+    return rmsn(ring) + db(-18) * rmsn(air)
+
+
+@sound("SFX_Attendant_Hum_Loop", loop=True,
+       use="The Attendant: wordless closed-mouth hum of an original, never-resolving tune. Spatialised, 16 s loop.")
+def attendant_hum(rng):
+    L, F = secs(16), secs(0.5)
+    n = L + F + secs(0.5)
+    phrases = [[("G3", .9), ("A#3", .6), ("A3", 1.2), ("F3", 1.4)],
+               [("D3", .8), ("F3", .6), ("G#3", 1.0), ("G3", 1.6)],
+               [("A3", .7), ("G3", .7), ("F3", .6), ("E3", .6), ("F3", 1.8)]]
+    f = np.full(n, hz("F3"))
+    amp = np.zeros(n)
+    t = 0.7
+    for ph in phrases:
+        start = t
+        for name, d in ph:
+            f[secs(t):] = hz(name)
+            t += d
+        i0, i1 = secs(start), secs(t)
+        amp[i0:i1] = glide(i1 - i0, [(0, 0), (.04, 1), (.6, 1.1), (.93, .9), (1, 0)])
+        f[i0:i1] *= 2 ** (glide(i1 - i0, [(0, 0), (1, -18)]) / 1200)  # sags flat over each phrase
+        t += rng.uniform(0.6, 0.9)
+    assert t < L / SR, "hum must finish before the loop seam"
+    f = lp(f, 15)  # portamento
+    f *= 1 + 0.004 * np.sin(2 * np.pi * 5.2 * tvec(n)) + 0.002 * control(rng, n, 6, -1, 1)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    src = sum(np.sin(k * phase) / k ** 1.3 for k in range(1, 22))
+    b, a = signal.iirnotch(900, 2, fs=SR)
+    voice = signal.lfilter(b, a, reson(src, 270, 3) + 0.08 * reson(src, 2300, 8) + 0.5 * lp(src, 400))
+    voice = lp(voice, 1200) * amp
+    out = reverb(voice, room_ir(rng, 0.9, hf=0.45), wet=0.2)
+    return loopify(out, L, F)[0]
+
+
+@sound("SFX_Attendant_Appear", use="The Attendant appears: soft displacement of air, faint pressure bump.")
+def attendant_appear(rng):
+    n = secs(2.0)
+    buf = np.zeros(n)
+    m = secs(1.4)
+    air = lp(pink(rng, m), 700) * glide(m, [(0, 0), (.55, 1), (.62, .3), (1, 0)]) ** 2
+    place(buf, rmsn(air), 0.05, 1.0)
+    m = secs(0.8)
+    bump = np.sin(2 * np.pi * 32 * tvec(m)) * hump(m, 2)
+    place(buf, nrm(bump), 0.6, 1.5)
+    m = secs(0.9)
+    place(buf, rmsn(fft_band(white(rng, m), 6000, 10000)) * hump(m, 3), 0.55, 0.08)
+    return reverb(buf, room_ir(rng, 1.2, hf=0.4), wet=0.25)
+
+
+@sound("SFX_Elevator_Ding", use="Hub elevator arrival chime: striker clunk and a single struck bar tone.")
+def elevator_ding(rng):
+    buf = np.zeros(secs(3.0))
+    place(buf, nrm(strike(lp(burst(rng, 0.004, 0.0015), 3000), metal(rng, 700, 0.05), 0.2)), 0.005, 0.25)
+    m = secs(2.8)
+    tt = tvec(m)
+    f0 = 1046.5
+    bar = sum(a * np.exp(-6.91 * tt / t60) * np.sin(2 * np.pi * f0 * r * tt)
+              for r, t60, a in ((1, 2.4, 1), (2.76, 1.0, .4), (5.40, .4, .15), (8.93, .2, .06)))
+    place(buf, nrm(bar * np.minimum(1, tt / 0.001)), 0.01, 0.9)
+    return reverb(buf, room_ir(rng, 1.6, hf=0.5), wet=0.2)
+
+
+@sound("SFX_Elevator_Doors", use="Hub elevator doors: motor whine, rollers rumbling along the track, end-stop thump.")
+def elevator_doors(rng):
+    n = secs(3.2)
+    buf = np.zeros(n)
+    m = secs(2.4)
+    env = glide(m, [(0, 0), (.1, 1), (.85, 1), (1, 0)])
+    t = tvec(m)
+    whine = (np.sin(2 * np.pi * 95 * t) + 0.5 * np.sin(2 * np.pi * 190 * t) + 0.2 * np.sin(2 * np.pi * 380 * t))
+    whine *= glide(m, [(0, .6), (.2, 1), (.85, 1), (1, .5)])
+    roll = lp(brown(rng, m), 300) + 0.3 * bp(white(rng, m), 800, 3000) * control(rng, m, 12)
+    place(buf, (0.3 * rmsn(whine) + rmsn(roll)) * env, 0.15)
+    for tt in np.sort(rng.uniform(0.3, 2.4, 9)):
+        place(buf, nrm(strike(burst(rng, 0.0015, 0.0005), metal(rng, rng.uniform(1500, 2500), 0.02), 0.06)), tt, 0.2)
+    place(buf, nrm(strike(lp(burst(rng, 0.01, 0.004), 1200), metal(rng, 300, 0.15) + wood(rng, 110, 0.2), 0.6)),
+          2.55, 1.0)
+    place(buf, nrm(strike(lp(burst(rng, 0.004, 0.0015), 2500), metal(rng, 420, 0.25), 0.8)), 0.02, 0.4)  # start clunk
+    return reverb(buf, room_ir(rng, 0.9, hf=0.45), wet=0.2)
+
+
+@sound("SFX_Elevator_Travel_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Inside the moving elevator car (2D): motor drone, cable and rail rumble, rail-joint clicks. 10 s loop.")
+def elevator_travel(rng):
+    T = 10
+    L, F, W = secs(T), secs(1.5), secs(0.5)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        out[ch] = rmsn(lp(brown(rng, n), 180)) + db(-10) * rmsn(bp(white(rng, n), 300, 2500)) * (
+            0.7 + 0.3 * control(rng, n, 1.5))
+    out = loopify(out[:, W:], L, F)
+    t = tvec(L)
+    for ch in range(2):
+        motor = _periodic_tones(T, L, [(98, 1), (196, .5), (294, .25), (588, .1)], rng)
+        out[ch] += db(-8) * rmsn(motor) * (1 + 0.1 * np.sin(2 * np.pi * 2 * t / T + ch))
+    clicks = np.zeros((2, L + secs(1)))
+    for k in range(4):  # rail joints, evenly spaced so the loop stays steady
+        c = strike(lp(burst(rng, 0.004, 0.0015), 2000), metal(rng, 520, 0.12) + wood(rng, 140, 0.1), 0.5)
+        place(clicks, nrm(c), k * T / 4 + 0.7, db(-6), pan=rng.uniform(-.3, .3))
+    out += wrap_tail(reverb(clicks, room_ir(rng, 0.4, hf=0.4, stereo=True), wet=0.3), L) * np.max(np.abs(out))
+    return out
+
+
+@sound("SFX_EvidenceBoard_Pin", use="Pinning evidence to the cork board: paper rustle, pin pushed into cork, head tick.")
+def evidence_pin(rng):
+    buf = np.zeros(secs(0.7))
+    m = secs(0.2)
+    place(buf, nrm(bp(white(rng, m), 1500, 7000) * hump(m) * (1 + 0.5 * control(rng, m, 60, -1, 1))), 0.0, 0.35)
+    m = secs(0.06)
+    push = lp(white(rng, m), 1500) * glide(m, [(0, 0), (.6, 1), (1, 0)])
+    place(buf, nrm(push), 0.2, 0.4)
+    place(buf, nrm(strike(lp(burst(rng, 0.006, 0.002), 1200), [(300, .05, 1), (620, .03, .5)], 0.2)), 0.25, 0.8)
+    place(buf, nrm(strike(burst(rng, 0.0008, 0.0003), metal(rng, 4500, 0.015), 0.05)), 0.252, 0.3)
+    return reverb(buf, room_ir(rng, 0.5, hf=0.5), wet=0.1)
+
+
+@sound("SFX_Register_Sign", use="Signing the guest register at the desk: pen-down taps and scribbled strokes on paper.")
+def register_sign(rng):
+    buf = np.zeros(secs(2.2))
+    t = 0.05
+    for _ in range(rng.integers(7, 11)):
+        d = rng.uniform(0.06, 0.22)
+        m = secs(d)
+        stroke = bp(white(rng, m), 2000, 8000) * hump(m, 0.5) * (1 + 0.5 * np.sin(2 * np.pi * rng.uniform(8, 18) * tvec(m)))
+        place(buf, nrm(strike(lp(burst(rng, 0.002, 0.0008), 3000), wood(rng, 300, 0.04), 0.06)), t, 0.25)
+        place(buf, nrm(stroke + 0.3 * reson(stroke, 350, 3)), t, rng.uniform(0.5, 0.9))
+        t += d + rng.uniform(0.02, 0.12)
+        if t > 1.9:
+            break
+    place(buf, nrm(strike(lp(burst(rng, 0.002, 0.0008), 3000), wood(rng, 300, 0.05), 0.08)), t + 0.05, 0.5)  # final dot
+    return reverb(buf, room_ir(rng, 1.2, hf=0.45), wet=0.12)
+
+
+@sound("SFX_Key_Handover", use="The Attendant slides a room key across the desk: wood slide, fob tap, key jingle.")
+def key_handover(rng):
+    buf = np.zeros(secs(1.2))
+    m = secs(0.4)
+    slide = bp(white(rng, m), 400, 3000) * glide(m, [(0, 0), (.2, 1), (.8, .7), (1, 0)])
+    place(buf, nrm(slide + 0.5 * reson(slide, 240, 4)), 0.02, 0.5)
+    place(buf, nrm(strike(burst(rng, 0.002, 0.0006), [(1200, .03, 1), (2100, .02, .6)], 0.08)), 0.43, 0.6)
+    for _ in range(rng.integers(3, 6)):
+        place(buf, nrm(strike(burst(rng, 0.001, 0.0003), metal(rng, rng.uniform(3200, 4500), rng.uniform(.05, .15)), 0.3)),
+              0.43 + rng.uniform(0.0, 0.2), rng.uniform(0.25, 0.6))
+    return reverb(buf, room_ir(rng, 1.2, hf=0.45), wet=0.15)
+
+
+# ---------------------------------------------------------------------------
+# Batch 4: expedition ambiences (stereo, 30 s)
+# ---------------------------------------------------------------------------
+
+def _events_loop(L, tail, place_fn):
+    """Build a circular event layer: place_fn fills a (2, L + tail) buffer,
+    the spill past L is folded onto the start."""
+    buf = np.zeros((2, L + tail))
+    place_fn(buf)
+    return wrap_tail(buf, L)
+
+
+def _bass_pluck(rng, f, dur):
+    m = secs(dur)
+    t = tvec(m)
+    return (np.sin(2 * np.pi * f * t) + 0.4 * np.sin(4 * np.pi * f * t)) * decay_env(m, dur * 0.8, 0.005)
+
+
+def _chord_stab(rng, freqs, dur):
+    m = secs(dur)
+    t = tvec(m)
+    v = sum(sum(np.sin(2 * np.pi * f * k * t * (1 + rng.uniform(-.002, .002))) / k for k in range(1, 6)) for f in freqs)
+    return lp(v, 1200) * glide(m, [(0, 0), (.08, 1), (.6, .6), (1, 0)])
+
+
+@sound("SFX_Amb_Ballroom_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Ballroom expedition: vast empty hall, settling creaks, a faint band playing a waltz somewhere behind the walls.")
+def amb_ballroom(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(3)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        out[ch] = rmsn(lp(pink(rng, n), 300)) + db(-4) * rmsn(lp(brown(rng, n), 60, 4)) + db(-18) * _distant_storm(rng, n)
+    out = loopify(out[:, W:], L, F)
+
+    hall = room_ir(rng, 3.2, predelay=0.04, hf=0.35, stereo=True)
+
+    def band(buf):
+        beat = 60 / 84
+        chords = [("D2", ["D3", "F3", "A3"]), ("Bb1", ["D3", "F3", "Bb3"]), ("G1", ["D3", "G3", "Bb3"]),
+                  ("A1", ["C#3", "E3", "A3"])]
+        bar, t = 0, 3.0
+        while t < T - 4:
+            root, notes = chords[bar % 4]
+            place(buf, nrm(_bass_pluck(rng, hz(root), beat * 0.9)), t, 1.0, pan=-0.1)
+            for b in (1, 2):
+                place(buf, nrm(_chord_stab(rng, [hz(x) for x in notes], beat * 0.7)), t + b * beat, 0.5, pan=0.15)
+            t += 3 * beat
+            bar += 1
+        env = glide(buf.shape[1], [(0, 0), (.1, 0), (.25, 1), (.5, .35), (.7, 1), (.86, 0), (1, 0)])
+        buf *= env
+        buf[:] = lp(buf, 450, 4)  # through several walls
+
+    music = _events_loop(L, secs(4), band)
+    music = reverb(music, hall, wet=0.8, dry=0.25)
+    music = wrap_tail(music, L)
+
+    def creaks(buf):
+        for _ in range(3):
+            d = rng.uniform(0.5, 0.9)
+            c = creak(rng, d, glide(secs(d), [(0, 24), (1, 12)]), [(190, 6, 1), (430, 8, .6), (900, 10, .3)], jitter=0.25)
+            place(buf, lp(nrm(c), 1500), rng.uniform(1, T - 1), pan=rng.uniform(-.7, .7))
+
+    cr = wrap_tail(reverb(_events_loop(L, secs(1), creaks), hall, wet=0.9, dry=0.15), L)
+    level = np.max(np.abs(out))
+    return out + db(-10) * level * nrm(music) + db(-14) * level * nrm(cr)
+
+
+@sound("SFX_Amb_Boiler_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Boiler-room expedition: burner roar, pump hum, ticking pipes, steam hisses, distant metal clanks.")
+def amb_boiler(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(2)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        roar = bp(pink(rng, n), 60, 500) * (0.8 + 0.2 * control(rng, n, 3))
+        out[ch] = rmsn(roar) + db(-2) * rmsn(lp(brown(rng, n), 120, 4))
+    out = loopify(out[:, W:], L, F)
+    t = tvec(L)
+    for ch in range(2):
+        pump = _periodic_tones(T, L, [(58.5, 1), (117, .6), (175.5, .3), (234, .15)], rng)
+        out[ch] += db(-6) * rmsn(pump) * (1 + 0.15 * np.sin(2 * np.pi * 6 * t / T))
+    concrete = room_ir(rng, 1.6, hf=0.5, stereo=True)
+
+    def events(buf):
+        for _ in range(8):  # pipe ticks
+            c = strike(burst(rng, 0.003, 0.001, hi=5000), metal(rng, rng.uniform(350, 650), 0.2), 0.6)
+            place(buf, nrm(c), rng.uniform(0, T), rng.uniform(.2, .5), pan=rng.uniform(-.8, .8))
+        for _ in range(3):  # steam
+            m = secs(rng.uniform(0.6, 1.4))
+            place(buf, rmsn(bp(white(rng, m), 2500, 9000)) * hump(m, 0.5) * 0.25, rng.uniform(0, T),
+                  pan=rng.uniform(-.8, .8))
+        for _ in range(2):  # far clanks
+            c = strike(lp(burst(rng, 0.006, 0.002), 2000), metal(rng, rng.uniform(180, 260), 0.6), 1.5)
+            place(buf, lp(nrm(c), 1500), rng.uniform(0, T), 0.6, pan=rng.uniform(-.8, .8))
+
+    ev = wrap_tail(reverb(_events_loop(L, secs(2), events), concrete, wet=0.6), L)
+    return out + db(-8) * np.max(np.abs(out)) * nrm(ev)
+
+
+def _drip(rng):
+    m = secs(0.08)
+    t = tvec(m)
+    f0 = rng.uniform(700, 1400)
+    f = f0 * (1 + 0.9 * np.minimum(t / 0.03, 1))  # bubble resonance rises as it shrinks
+    d = np.sin(2 * np.pi * np.cumsum(f) / SR) * decay_env(m, 0.03, 0.0005)
+    return mix(nrm(d), 0.3 * nrm(hp(burst(rng, 0.002, 0.0006), 3000)))
+
+
+@sound("SFX_Amb_Bathrooms_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Communal bathrooms expedition: tiled reverb, several drips, water moving in pipes, occasional pipe knock.")
+def amb_bathrooms(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(2)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        flow = bp(pink(rng, n), 300, 2000) * (0.4 + 0.6 * control(rng, n, 0.3) ** 2)
+        out[ch] = rmsn(lp(pink(rng, n), 400)) + db(-8) * rmsn(flow)
+    out = loopify(out[:, W:], L, F)
+    tiles = room_ir(rng, 1.4, hf=0.85, stereo=True)
+
+    def events(buf):
+        for src in range(3):  # each drip source keeps its own pace and position
+            pan = rng.uniform(-.8, .8)
+            period = rng.uniform(1.1, 3.2)
+            t = rng.uniform(0, period)
+            while t < T:
+                place(buf, _drip(rng), t, rng.uniform(.5, 1.0), pan=pan)
+                t += period * rng.uniform(0.9, 1.1)
+        for _ in range(2):  # water hammer
+            c = strike(lp(burst(rng, 0.01, 0.004), 1200), metal(rng, rng.uniform(200, 300), 0.3), 1.0)
+            place(buf, nrm(c), rng.uniform(0, T), 0.5, pan=rng.uniform(-.6, .6))
+
+    ev = wrap_tail(reverb(_events_loop(L, secs(1), events), tiles, wet=0.5), L)
+    return out + db(-4) * np.max(np.abs(out)) * nrm(ev)
+
+
+@sound("SFX_Amb_Linen_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Linen-room expedition: close, dead, fabric-damped air, muffled storm, the odd soft shift of cloth.")
+def amb_linen(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(2)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        out[ch] = rmsn(lp(pink(rng, n), 200)) + db(-6) * rmsn(lp(brown(rng, n), 70, 4)) + db(-16) * _distant_storm(rng, n, 120)
+    out = loopify(out[:, W:], L, F)
+    cloth = room_ir(rng, 0.25, hf=0.2, stereo=True)
+
+    def events(buf):
+        for _ in range(4):
+            m = secs(rng.uniform(0.3, 0.8))
+            r = lp(bp(white(rng, m), 500, 4000), 2000) * hump(m) * (1 + 0.6 * control(rng, m, 25, -1, 1))
+            place(buf, nrm(r), rng.uniform(0, T), rng.uniform(.3, .6), pan=rng.uniform(-.7, .7))
+
+    ev = wrap_tail(reverb(_events_loop(L, secs(1), events), cloth, wet=0.3), L)
+    return out + db(-12) * np.max(np.abs(out)) * nrm(ev)
+
+
+def _periodic_fm(T, n, f0, depth, k, rng):
+    """Sinusoid whose pitch wobbles by `depth` k times per loop; still exactly periodic."""
+    fq = round(f0 * T) / T
+    t = tvec(n)
+    phase = 2 * np.pi * fq * t - fq * depth * T / k * np.cos(2 * np.pi * k * t / T)
+    return np.sin(phase + rng.uniform(0, 2 * np.pi))
+
+
+@sound("SFX_Amb_Nightmare_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Nightmare expeditions: wrongness bed, a slow detuned drone that bends against itself, distant metal groans.")
+def amb_nightmare(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(3)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        out[ch] = rmsn(fft_band(pink(rng, n), 40, 600)) * (0.6 + 0.4 * control(rng, n, 0.2))
+    big = room_ir(rng, 4.0, predelay=0.05, hf=0.3, stereo=True)
+    for _ in range(3):
+        d = rng.uniform(1.5, 2.5)
+        g = creak(rng, d, glide(secs(d), [(0, 6), (1, 14)]), [(95, 6, 1), (210, 8, .6), (460, 10, .3)], jitter=0.4)
+        g = reverb(lp(nrm(g), 1200), big, wet=0.9, dry=0.1)
+        place(out, g / np.max(np.abs(g)) * 0.5, rng.uniform(3, T))
+    out = loopify(out[:, W:], L, F)
+    t = tvec(L)
+    for ch in range(2):
+        drone = np.zeros(L)
+        for f, a, depth, k in ((41.2, 1, .006, 1), (43.6, .8, .008, 2), (61.7, .5, .01, 3), (87.3, .3, .012, 5),
+                               (123.5, .2, .015, 4)):
+            drone += a * _periodic_fm(T, L, f * (1 + 0.003 * ch), depth, k, rng)
+        drone *= 0.7 + 0.3 * np.sin(2 * np.pi * 2 * t / T + ch) ** 2
+        out[ch] = rmsn(out[ch]) * db(-6) + rmsn(np.tanh(1.5 * nrm(drone)))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Batch 4: piano, stingers, music
+# ---------------------------------------------------------------------------
+
+def piano_note(rng, f0, vel, length, damp_at=None, detune=0.6):
+    """Additive piano: stiff-string inharmonicity, strike-position spectrum,
+    two-stage decay, two slightly detuned strings, hammer thump."""
+    n = secs(length)
+    t = tvec(n)
+    B = 1e-4 * (f0 / 110) ** 0.6
+    t60 = np.clip(9 * (110 / f0) ** 0.5, 1.5, 12)
+    y = np.zeros(n)
+    for k in range(1, min(40, int(6000 / f0)) + 1):
+        fk = k * f0 * np.sqrt(1 + B * k * k)
+        a = abs(np.sin(np.pi * k / 7)) / k ** 0.9 * np.exp(-k * (1 - vel) * 0.25)
+        tk = t60 / (1 + 0.25 * (k - 1))
+        env = 0.7 * np.exp(-6.91 * t / (tk * 0.25)) + 0.3 * np.exp(-6.91 * t / tk)
+        dets = (-detune, detune) if k <= 12 else (0.0,)
+        for d in dets:
+            y += a * env * np.sin(2 * np.pi * fk * 2 ** (d / 1200) * t + rng.uniform(0, 0.2)) / len(dets)
+    y *= 1 - np.exp(-t / 0.002)
+    y = nrm(y) + 0.06 * vel * mix(nrm(lp(burst(rng, 0.01, 0.004), 800 + 1500 * vel)), np.zeros(n))[:n]
+    if damp_at is not None and damp_at < length:
+        i = secs(damp_at)
+        y[i:] *= np.exp(-6.91 * tvec(n - i) / 0.25)
+    return vel * y
+
+
+def render_piano(rng, events, length, *, detune=0.6, detune_growth=0.0, rt60=2.4, wet=0.35):
+    """events: [(time s, note name, velocity, ring s)] -> stereo piano in a room."""
+    out = np.zeros((2, secs(length)))
+    for t, name, vel, ring in events:
+        f = hz(name)
+        d = detune + detune_growth * t / length
+        note = piano_note(rng, f, vel, min(ring + 0.4, 7.0), damp_at=ring, detune=d)
+        place(out, note, t, 1.0, pan=np.clip((np.log2(f / 260)) * 0.25, -0.5, 0.5))
+    body = out + 0.2 * reson(out, 180, 2)
+    return reverb(lp(body, 7000), room_ir(rng, rt60, predelay=0.02, hf=0.45, stereo=True), wet=wet)
+
+
+@sound("SFX_Evidence_Found", stereo=True, use="Stinger (2D): evidence secured; soft low piano dyad and a cold metallic shimmer.")
+def evidence_found(rng):
+    piano = render_piano(rng, [(0.02, "D3", .45, 3.5), (0.05, "A3", .4, 3.5), (0.5, "E4", .3, 3.0)], 4.0)
+    n = piano.shape[1]
+    out = piano.copy()
+    m = secs(3.0)
+    for ch in range(2):
+        sh = sum(reson(white(rng, m), f, 60) for f in (2637, 3951 * (1 + 0.002 * ch)))
+        place(out[ch], rmsn(sh) * glide(m, [(0, 0), (.4, 1), (1, 0)]) ** 2, 0.3, 0.06 * np.max(np.abs(piano)))
+    return out
+
+
+@sound("SFX_Expedition_Enter", stereo=True,
+       use="Stinger (2D): entering an expedition; a door slams far away and the air pressure closes in.")
+def expedition_enter(rng):
+    n = secs(5.0)
+    out = np.zeros((2, n))
+    slam = strike(lp(burst(rng, 0.015, 0.006), 1500), wood(rng, 70, 0.5), 1.2)
+    slam = reverb(lp(nrm(slam), 600), room_ir(rng, 3.0, predelay=0.05, hf=0.3, stereo=True), wet=0.9, dry=0.2)
+    place(out, slam / np.max(np.abs(slam)), 0.1)
+    m = secs(1.8)
+    place(out, nrm(np.sin(2 * np.pi * 30 * tvec(m)) * hump(m, 1.5)), 0.2, 0.6)  # pressure
+    m = n - secs(0.15)
+    for ch in range(2):
+        def ears(f, t):
+            fc = np.interp(t, [0, .2, 1.3], [6000, 6000, 300])
+            return 1 / np.sqrt(1 + (f / fc) ** 4)
+
+        room = stft_shape(pink(rng, m), ears)
+        out[ch, secs(0.15):] += 0.08 * rmsn(room) * glide(m, [(0, 0), (.05, 1), (.85, .8), (1, 0)])
+    m = secs(3.0)
+    ring = np.sin(2 * np.pi * 6800 * tvec(m)) * glide(m, [(0, 0), (.3, 1), (1, 0)]) ** 2
+    place(out, 0.02 * ring, 0.8)
+    return out
+
+
+@sound("SFX_Expedition_Exit_Relief", stereo=True,
+       use="Stinger (2D): back in the hotel hub; tension released, warm open chord, air let out.")
+def expedition_exit(rng):
+    out = render_piano(rng, [(0.02, "F2", .4, 4), (0.04, "C3", .35, 4), (0.3, "A3", .3, 4), (0.6, "C4", .25, 3.5)], 5.0)
+    n = out.shape[1]
+    t = tvec(n)
+    pad = sum(np.sin(2 * np.pi * hz(x) * t) for x in ("F2", "C3", "A3")) * glide(n, [(0, 0), (.3, 1), (.7, .6), (1, 0)])
+    m = secs(2.5)
+    air = lp(pink(rng, m), 900) * glide(m, [(0, 0), (.3, 1), (1, 0)])
+    lvl = np.max(np.abs(out))
+    for ch in range(2):
+        out[ch] += 0.15 * lvl * nrm(pad)
+        place(out[ch], 0.12 * lvl * rmsn(air) / 4, 0.1)
+    return out
+
+
+@sound("MUS_Piano_Motif", stereo=True, target_db=-6.0,
+       use="Music: sparse low piano motif (original), about 40 s; title screen after the first death.")
+def mus_piano_motif(rng):
+    beat = 1.2
+    score = [(0, "D2", .5, 6), (0, "D3", .45, 6), (1.5, "F3", .4, 5), (3, "E3", .38, 5), (4.5, "A2", .42, 6),
+             (8, "Bb1", .4, 6), (8, "D3", .45, 6), (9.5, "F3", .38, 5), (11, "G3", .4, 5), (12.5, "Bb2", .35, 6),
+             (16, "A1", .45, 6), (16, "D3", .42, 6), (17.5, "F3", .36, 5), (19, "E3", .34, 5), (20.5, "C#3", .4, 6),
+             (24, "D2", .45, 6), (24, "D3", .4, 6), (25.5, "A3", .3, 5), (27, "E4", .22, 6),
+             (28, "D2", .4, 7), (28, "A2", .35, 7)]
+    events = [(0.05 + b * beat * rng.uniform(0.99, 1.01), nm, v * rng.uniform(.93, 1.0), r) for b, nm, v, r in score]
+    out = render_piano(rng, events, 42.0, rt60=2.8, wet=0.4)
+    return out
+
+
+DEPARTURE_CHORDS = ["F", "C/E", "Dm", "Bb", "F", "C", "Bb", "Bb", "Dm", "Bb", "F", "C", "Bb", "C", "F", "F"]
+CHORD_NOTES = {"F": ["F2", "C3", "F3", "A3"], "C/E": ["E2", "C3", "G3", "C4"], "Dm": ["D2", "A2", "D3", "F3"],
+               "Bb": ["Bb1", "F2", "Bb2", "D3"], "C": ["C2", "G2", "C3", "E3"]}
+DEPARTURE_MELODY = ["A4", "G4", "A4", "F4", "C5", "G4", "F4", "D4", "F4", "D4", "C4", "E4", "D4", "E4", "F4", "F4"]
+
+
+@sound("MUS_Ending_Departure", stereo=True, target_db=-6.0,
+       use="Music: escape ending (original), about 60 s; bittersweet piano and pad, giving way to open wind.")
+def mus_ending_departure(rng):
+    beat = 60 / 66
+    events = []
+    for bar, (ch, mel) in enumerate(zip(DEPARTURE_CHORDS, DEPARTURE_MELODY)):
+        t0 = 0.3 + bar * 4 * beat
+        notes = CHORD_NOTES[ch]
+        for i in range(4):
+            events.append((t0 + i * beat, notes[i], 0.32 + 0.05 * (i == 0), 4 * beat if i == 0 else 2.5 * beat))
+        events.append((t0 + 0.02, mel, 0.42, 4 * beat))
+        if bar % 2 == 1:
+            events.append((t0 + 2 * beat, DEPARTURE_MELODY[(bar + 1) % 16], 0.3, 2 * beat))
+    events.append((0.3 + 16 * 4 * beat, "F2", 0.35, 7))
+    events.append((0.3 + 16 * 4 * beat, "C4", 0.3, 7))
+    length = 64.0
+    out = render_piano(rng, events, length, rt60=2.4, wet=0.35)
+    n = out.shape[1]
+    t = tvec(n)
+    pad = np.zeros(n)
+    for bar, ch in enumerate(DEPARTURE_CHORDS):
+        i0, i1 = secs(0.3 + bar * 4 * beat), secs(0.3 + (bar + 1) * 4 * beat)
+        seg = sum(np.sin(2 * np.pi * hz(x) * 2 * t[i0:i1]) for x in CHORD_NOTES[ch][1:])
+        pad[i0:i1] += seg * hump(i1 - i0, 0.5)
+    pad *= glide(n, [(0, 0), (.15, 1), (.8, 1), (1, 0)])
+    lvl = np.max(np.abs(out))
+    m = secs(25)
+    wind = np.zeros((2, m))
+    for c in range(2):
+        g = control(rng, m, 0.3)
+
+        def wg(f, tt, g=g):
+            fc = 200 + 900 * at(g, tt)
+            return 1 / np.sqrt(1 + (f / fc) ** 4) * (f > 25)
+
+        wind[c] = rmsn(stft_shape(pink(rng, m), wg)) * glide(m, [(0, 0), (.4, 1), (.85, 1), (1, 0)]) ** 1.5
+    for c in range(2):
+        out[c] += 0.08 * lvl * nrm(pad)
+    place(out, 0.04 * lvl * wind, n / SR - 25)
+    return out
+
+
+RESIDENCY_BARS = [("D2", ["F3", "A3", "D4"], "A4"), ("D2", ["G3", "Bb3", "D4"], "Bb4"), ("A1", ["G3", "C#4", "E4"], "A4"),
+                  ("D2", ["F3", "A3", "D4"], "F4"), ("Bb1", ["F3", "Bb3", "D4"], "D5"), ("G1", ["G3", "Bb3", "D4"], "C5"),
+                  ("E2", ["G3", "Bb3", "C#4"], "Bb4"), ("A1", ["G3", "C#4", "E4"], "A4"),
+                  ("D2", ["F3", "A3", "D4"], "A4"), ("C2", ["F3", "A3", "D4"], "G4"), ("Bb1", ["F3", "Bb3", "D4"], "F4"),
+                  ("Eb2", ["G3", "Bb3", "Eb4"], "G4"), ("D2", ["F3", "A3", "C#4"], "E4"), ("Eb2", ["G3", "Bb3", "D4"], "Eb4"),
+                  ("D2", ["F3", "A3", "C#4"], "D4"), ("D1", ["D3", "Eb3", "A3"], "Eb4")]
+
+
+@sound("MUS_Ending_Residency", stereo=True, target_db=-6.0,
+       use="Music: 'you stay' ending (original), about 60 s; a slow waltz on a piano drifting out of tune over a low drone.")
+def mus_ending_residency(rng):
+    events = []
+    t = 0.3
+    for bar, (bass, chord, mel) in enumerate(RESIDENCY_BARS):
+        beat = 60 / 64 * (1 + 0.5 * (bar / len(RESIDENCY_BARS)) ** 2)  # dragging
+        events.append((t, bass, 0.4, 3 * beat))
+        for b in (1, 2):
+            for x in chord:
+                events.append((t + b * beat + rng.uniform(0, 0.015), x, 0.25, beat * 0.8))
+        events.append((t + rng.uniform(0, 0.03), mel, 0.36, 2 * beat))
+        t += 3 * beat
+    length = t + 6.0
+    out = render_piano(rng, events, length, detune=1.0, detune_growth=14.0, rt60=3.0, wet=0.4)
+    n = out.shape[1]
+    tt = tvec(n)
+    drone = sum(a * np.sin(2 * np.pi * f * tt) for f, a in ((36.7, 1), (37.05, .8), (55.0, .3)))
+    drone = drone * glide(n, [(0, 0), (.3, 0), (.8, 1), (1, 0)])
+    lvl = np.max(np.abs(out))
+    for c in range(2):
+        out[c] += 0.25 * lvl * nrm(drone)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1516,6 +2151,11 @@ def main(argv=None):
 
 
 AUDITION_GROUPS = [
+    ("The Shear", ("Shear",)),
+    ("Hollow Guests & Attendant", ("Hollow", "Attendant")),
+    ("Hub", ("Elevator", "EvidenceBoard", "Register", "Key_Handover")),
+    ("Expedition ambience", ("Amb_",)),
+    ("Music & stingers", ("MUS_", "Evidence_Found", "Expedition_")),
     ("Ambience", ("Blizzard", "Wind_", "RoomTone", "Dread", "Clock")),
     ("Player", ("Footstep", "Heartbeat", "Player_", "Hide_", "Flashlight")),
     ("Doors & props", ("Door_", "Pickup", "Desk_Bell", "Light_", "Bottle", "Glass")),

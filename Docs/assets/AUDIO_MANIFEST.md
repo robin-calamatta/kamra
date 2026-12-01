@@ -14,7 +14,7 @@ Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9
 
 Licence for every row: **original, generated** — synthesised from scratch by the script above for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). Owned by the project; no attribution required.
 
-Total size: 46.2 MB across 51 files.
+Total size: 117.3 MB across 82 files.
 
 | File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |
 |---|---|---|---|---|---|---|---|
@@ -69,6 +69,37 @@ Total size: 46.2 MB across 51 files.
 | `SFX_Photo_Pickup.wav` | mono | 0.68 | no | -3.0 | Picking up the 1974 photograph: stiff paper slide, flex crackle. | `photo_pickup()` | original, generated |
 | `SFX_Nursery_MusicBox.wav` | mono | 8.80 | no | -3.0 | Room 312 nursery: music box playing an original tune, detuned with age, winding down. | `nursery_musicbox()` | original, generated |
 | `SFX_Light_Flicker.wav` | mono | 2.41 | no | -3.0 | Wall sconce / ceiling light flickering: ballast buzz gating on and off with switch ticks. | `light_flicker()` | original, generated |
+| `SFX_Shear_Blade_Scrape_Loop.wav` | mono | 4.00 | yes | -3.0 | The Shear: blade limb dragged along plaster while it searches. Spatialised, 4 s loop. | `shear_scrape()` | original, generated |
+| `SFX_Shear_Snip_01.wav` | mono | 0.77 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=1)` | original, generated |
+| `SFX_Shear_Snip_02.wav` | mono | 0.71 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=2)` | original, generated |
+| `SFX_Shear_Snip_03.wav` | mono | 0.78 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=3)` | original, generated |
+| `SFX_Shear_Lunge.wav` | mono | 1.23 | no | -3.0 | The Shear attacks: fast blade whoosh, clash and ring, heavy landing, skid. | `shear_lunge()` | original, generated |
+| `SFX_Shear_Step_01.wav` | mono | 0.58 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=1)` | original, generated |
+| `SFX_Shear_Step_02.wav` | mono | 0.52 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=2)` | original, generated |
+| `SFX_Shear_Step_03.wav` | mono | 0.58 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=3)` | original, generated |
+| `SFX_Hollow_Move_01.wav` | mono | 1.37 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=1)` | original, generated |
+| `SFX_Hollow_Move_02.wav` | mono | 1.91 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=2)` | original, generated |
+| `SFX_Hollow_Move_03.wav` | mono | 1.44 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=3)` | original, generated |
+| `SFX_Hollow_Near_Loop.wav` | mono | 6.00 | yes | -12.0 | Hollow Guest proximity cue: faint high beating ring (2D or wide radius). 6 s exactly periodic loop. | `hollow_near()` | original, generated |
+| `SFX_Attendant_Hum_Loop.wav` | mono | 16.00 | yes | -3.0 | The Attendant: wordless closed-mouth hum of an original, never-resolving tune. Spatialised, 16 s loop. | `attendant_hum()` | original, generated |
+| `SFX_Attendant_Appear.wav` | mono | 2.25 | no | -3.0 | The Attendant appears: soft displacement of air, faint pressure bump. | `attendant_appear()` | original, generated |
+| `SFX_Elevator_Ding.wav` | mono | 2.40 | no | -3.0 | Hub elevator arrival chime: striker clunk and a single struck bar tone. | `elevator_ding()` | original, generated |
+| `SFX_Elevator_Doors.wav` | mono | 3.30 | no | -3.0 | Hub elevator doors: motor whine, rollers rumbling along the track, end-stop thump. | `elevator_doors()` | original, generated |
+| `SFX_Elevator_Travel_Loop.wav` | stereo | 10.00 | yes | -12.0 | Inside the moving elevator car (2D): motor drone, cable and rail rumble, rail-joint clicks. 10 s loop. | `elevator_travel()` | original, generated |
+| `SFX_EvidenceBoard_Pin.wav` | mono | 0.66 | no | -3.0 | Pinning evidence to the cork board: paper rustle, pin pushed into cork, head tick. | `evidence_pin()` | original, generated |
+| `SFX_Register_Sign.wav` | mono | 2.89 | no | -3.0 | Signing the guest register at the desk: pen-down taps and scribbled strokes on paper. | `register_sign()` | original, generated |
+| `SFX_Key_Handover.wav` | mono | 1.44 | no | -3.0 | The Attendant slides a room key across the desk: wood slide, fob tap, key jingle. | `key_handover()` | original, generated |
+| `SFX_Amb_Ballroom_Loop.wav` | stereo | 30.00 | yes | -12.0 | Ballroom expedition: vast empty hall, settling creaks, a faint band playing a waltz somewhere behind the walls. | `amb_ballroom()` | original, generated |
+| `SFX_Amb_Boiler_Loop.wav` | stereo | 30.00 | yes | -12.0 | Boiler-room expedition: burner roar, pump hum, ticking pipes, steam hisses, distant metal clanks. | `amb_boiler()` | original, generated |
+| `SFX_Amb_Bathrooms_Loop.wav` | stereo | 30.00 | yes | -12.0 | Communal bathrooms expedition: tiled reverb, several drips, water moving in pipes, occasional pipe knock. | `amb_bathrooms()` | original, generated |
+| `SFX_Amb_Linen_Loop.wav` | stereo | 30.00 | yes | -12.0 | Linen-room expedition: close, dead, fabric-damped air, muffled storm, the odd soft shift of cloth. | `amb_linen()` | original, generated |
+| `SFX_Amb_Nightmare_Loop.wav` | stereo | 30.00 | yes | -12.0 | Nightmare expeditions: wrongness bed, a slow detuned drone that bends against itself, distant metal groans. | `amb_nightmare()` | original, generated |
+| `SFX_Evidence_Found.wav` | stereo | 4.00 | no | -3.0 | Stinger (2D): evidence secured; soft low piano dyad and a cold metallic shimmer. | `evidence_found()` | original, generated |
+| `SFX_Expedition_Enter.wav` | stereo | 5.00 | no | -3.0 | Stinger (2D): entering an expedition; a door slams far away and the air pressure closes in. | `expedition_enter()` | original, generated |
+| `SFX_Expedition_Exit_Relief.wav` | stereo | 8.02 | no | -3.0 | Stinger (2D): back in the hotel hub; tension released, warm open chord, air let out. | `expedition_exit()` | original, generated |
+| `MUS_Piano_Motif.wav` | stereo | 40.48 | no | -6.0 | Music: sparse low piano motif (original), about 40 s; title screen after the first death. | `mus_piano_motif()` | original, generated |
+| `MUS_Ending_Departure.wav` | stereo | 66.96 | no | -6.0 | Music: escape ending (original), about 60 s; bittersweet piano and pad, giving way to open wind. | `mus_ending_departure()` | original, generated |
+| `MUS_Ending_Residency.wav` | stereo | 61.86 | no | -6.0 | Music: 'you stay' ending (original), about 60 s; a slow waltz on a piano drifting out of tune over a low drone. | `mus_ending_residency()` | original, generated |
 
 ## Notes for import (Milestone 4)
 
