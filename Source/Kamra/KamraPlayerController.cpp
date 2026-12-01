@@ -13,6 +13,7 @@
 #include "InputKeyEventArgs.h"
 #include "Save/KamraCheckpointSubsystem.h"
 #include "UI/KamraHUD.h"
+#include "Debug/KamraPhotoTour.h"
 
 AKamraPlayerController::AKamraPlayerController()
 {
@@ -101,6 +102,17 @@ void AKamraPlayerController::KamraLoad()
 	{
 		const bool bLoaded = Checkpoints->LoadCheckpoint(GetPawn());
 		AKamraHUD::ShowMessageFor(this, bLoaded ? NSLOCTEXT("Kamra", "Loaded", "Checkpoint loaded.") : NSLOCTEXT("Kamra", "NoCheckpoint", "No checkpoint."));
+	}
+}
+
+void AKamraPlayerController::KamraPhotoTour(int32 QuitWhenDone)
+{
+	FActorSpawnParameters Params;
+	Params.bDeferConstruction = true;
+	if (AKamraPhotoTour* Tour = GetWorld()->SpawnActor<AKamraPhotoTour>(AKamraPhotoTour::StaticClass(), FTransform::Identity, Params))
+	{
+		Tour->bQuitWhenDone = QuitWhenDone != 0;
+		Tour->FinishSpawning(FTransform::Identity);
 	}
 }
 

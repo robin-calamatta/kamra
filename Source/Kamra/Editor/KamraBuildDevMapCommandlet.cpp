@@ -143,6 +143,8 @@ namespace KamraDevMap
 
 		UMaterialInterface* Wallpaper = nullptr;
 		UMaterialInterface* Carpet = nullptr;
+		UMaterialInterface* CarpetPlain = nullptr;
+		UMaterialInterface* Brass = nullptr;
 		UMaterialInterface* Marble = nullptr;
 		UMaterialInterface* Plaster = nullptr;
 		UMaterialInterface* WoodDark = nullptr;
@@ -210,6 +212,8 @@ namespace KamraDevMap
 
 			Wallpaper = Load<UMaterialInterface>(Surfaces, TEXT("MI_Wallpaper_Cream"));
 			Carpet = Load<UMaterialInterface>(Surfaces, TEXT("MI_Carpet_Burgundy"));
+			CarpetPlain = Load<UMaterialInterface>(Surfaces, TEXT("MI_Carpet_Plain"));
+			Brass = Load<UMaterialInterface>(Surfaces, TEXT("MI_Brass"));
 			Marble = Load<UMaterialInterface>(Surfaces, TEXT("MI_Marble_Cream"));
 			Plaster = Load<UMaterialInterface>(Surfaces, TEXT("MI_Plaster_Cream"));
 			WoodDark = Load<UMaterialInterface>(Surfaces, TEXT("MI_Wood_WalnutDark"));
@@ -381,7 +385,8 @@ namespace KamraDevMap
 		{
 			Prop(Label, Kit.WallSconce, WallPoint, FacingYaw);
 			const FVector Out = FRotator(0.0f, FacingYaw, 0.0f).Vector();
-			Light(TEXT("Light_") + Label, WallPoint + Out * 18.0f + FVector(0, 0, 18.0f), Intensity, Color, 450.0f);
+			APointLight* Lamp = Light(TEXT("Light_") + Label, WallPoint + Out * 32.0f + FVector(0, 0, 8.0f), Intensity, Color, 420.0f);
+			Cast<UPointLightComponent>(Lamp->GetLightComponent())->SetSourceRadius(10.0f);
 		}
 
 		/** Looping ambience that fades in inside a sphere. Stereo beds are not spatialised. */
@@ -479,8 +484,8 @@ namespace KamraDevMap
 		B.Wall(true, -600, -500, 500, LobbyH, {}, K.Wallpaper, TEXT("Lobby_WallW"));
 		B.Wall(true, 600, -500, 500, LobbyH, {}, K.Wallpaper, TEXT("Lobby_WallE"));
 
-		// Patterned carpet runner from the entrance to the corridor
-		B.Box(TEXT("Lobby_Runner"), FVector(0, 0, 0.5f), FVector(240, 1000, 1), K.Carpet);
+		// Patterned rug in the middle of the lobby (the only place the geometric carpet is used)
+		B.Box(TEXT("Lobby_Rug"), FVector(0, -60, 0.5f), FVector(300, 420, 1), K.Carpet);
 
 		// Reception: counter facing the guests, the key rack behind it (one hook empty)
 		B.Prop(TEXT("Reception_Desk"), K.ReceptionDesk, FVector(-376, 0, 0), 0.0f);
@@ -507,22 +512,25 @@ namespace KamraDevMap
 		B.Prop(TEXT("Lobby_LuggageCart"), K.LuggageCart, FVector(-450, -490, 0), 90.0f);
 
 		// Sconces either side of the (future) entrance doors
-		B.Sconce(TEXT("Lobby_Sconce_W"), FVector(-300, -490, 190), 90.0f, 30.0f, Tungsten);
-		B.Sconce(TEXT("Lobby_Sconce_E"), FVector(300, -490, 190), 90.0f, 30.0f, Tungsten);
+		B.Sconce(TEXT("Lobby_Sconce_W"), FVector(-300, -490, 190), 90.0f, 16.0f, Tungsten);
+		B.Sconce(TEXT("Lobby_Sconce_E"), FVector(300, -490, 190), 90.0f, 16.0f, Tungsten);
 
 		// ---- Corridor: X -150..150, Y 500..2500, 3 m high ----
 		const float CorrH = 300.0f;
-		B.Room(TEXT("Corridor"), FVector2D(-150, 500), FVector2D(150, 2500), CorrH, K.Carpet, K.Plaster);
+		B.Room(TEXT("Corridor"), FVector2D(-150, 500), FVector2D(150, 2500), CorrH, K.WoodDark, K.Plaster);
+		B.Box(TEXT("Corridor_Runner"), FVector(0, 1500, 0.5f), FVector(200, 2000, 1), K.CarpetPlain);
+		B.Box(TEXT("Corridor_RunnerBorder"), FVector(-103, 1500, 0.6f), FVector(6, 2000, 1.2f), K.Brass);
+		B.Box(TEXT("Corridor_RunnerBorder"), FVector(103, 1500, 0.6f), FVector(6, 2000, 1.2f), K.Brass);
 		B.Wall(true, -150, 500, 2500, CorrH, { { 1000.0f, DoorGapWidth, DoorGapHeight }, { 2200.0f, DoorGapWidth, DoorGapHeight } }, K.Wallpaper, TEXT("Corridor_WallW"));
 		B.Wall(true, 150, 500, 2500, CorrH, { { 1600.0f, DoorGapWidth, DoorGapHeight } }, K.Wallpaper, TEXT("Corridor_WallE"));
 		B.Wall(false, 2500, -150, 150, CorrH, {}, K.Wallpaper, TEXT("Corridor_WallEnd"));
 
-		// Sconces alternate sides; the fourth is nearly dead.
+		// Sconces alternate sides; the fourth is nearly dead and the last one, by Room 312, is out.
 		for (int32 Index = 0; Index < 5; ++Index)
 		{
 			const float Y = 700.0f + Index * 420.0f;
 			const bool bWest = Index % 2 == 0;
-			B.Sconce(FString::Printf(TEXT("Corridor_Sconce%d"), Index + 1), FVector(bWest ? -140.0f : 140.0f, Y, 175.0f), bWest ? 0.0f : 180.0f, Index == 3 ? 4.0f : 30.0f, Tungsten);
+			B.Sconce(FString::Printf(TEXT("Corridor_Sconce%d"), Index + 1), FVector(bWest ? -140.0f : 140.0f, Y, 175.0f), bWest ? 0.0f : 180.0f, Index == 4 ? 0.0f : (Index == 3 ? 2.5f : 16.0f), Tungsten);
 		}
 
 		// Empty frames along the corridor
@@ -540,8 +548,8 @@ namespace KamraDevMap
 			B.Wall(true, bDoorOnEast ? XMin : XMax, YCenter - 200, YCenter + 200, RoomH, {}, Walls, Name + TEXT("_WallBack"));
 		};
 
-		GuestRoom(TEXT("Room310"), -550, -150, 1000, K.Carpet, K.Wallpaper, true);
-		GuestRoom(TEXT("Room311"), 150, 550, 1600, K.Carpet, K.Wallpaper, false);
+		GuestRoom(TEXT("Room310"), -550, -150, 1000, K.CarpetPlain, K.Wallpaper, true);
+		GuestRoom(TEXT("Room311"), 150, 550, 1600, K.CarpetPlain, K.Wallpaper, false);
 		GuestRoom(TEXT("Room312"), -550, -150, 2200, K.WoodDark, K.PaintTeal, true);
 
 		// Room 310: bed and nightstand against the back wall
@@ -603,7 +611,7 @@ namespace KamraDevMap
 		Start->SetActorLabel(TEXT("PlayerStart"));
 
 		// ---- Lighting: warm interiors, a cold room 312 ----
-		B.Light(TEXT("Light_Lobby_Chandelier"), FVector(0, 0, LobbyH - ChandelierDrop * 0.6f), 220.0f, Tungsten, 1400.0f);
+		B.Light(TEXT("Light_Lobby_Chandelier"), FVector(0, 0, LobbyH - ChandelierDrop * 0.6f), 140.0f, Tungsten, 1300.0f);
 		B.Light(TEXT("Light_Lobby_Desk"), FVector(-300, 0, 260), 50.0f, Tungsten, 500.0f);
 		B.Light(TEXT("Light_Lobby_Lounge"), FVector(450, 260, 220), 40.0f, Tungsten, 550.0f);
 		B.Light(TEXT("Light_Room310"), FVector(-350, 1000, 240), 35.0f, Tungsten, 450.0f);
@@ -612,7 +620,7 @@ namespace KamraDevMap
 
 		ASkyLight* Sky = B.World->SpawnActor<ASkyLight>(FVector(0, 0, 600), FRotator::ZeroRotator);
 		Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-		Sky->GetLightComponent()->SetIntensity(0.25f);
+		Sky->GetLightComponent()->SetIntensity(0.06f);
 		Sky->GetLightComponent()->SetLightColor(FLinearColor(0.55f, 0.65f, 0.85f));
 		Sky->SetActorLabel(TEXT("SkyLight"));
 		Sky->SetFolderPath(TEXT("Lighting"));
@@ -627,13 +635,15 @@ namespace KamraDevMap
 		PostProcess->bUnbound = true;
 		FPostProcessSettings& S = PostProcess->Settings;
 		S.bOverride_VignetteIntensity = true;
-		S.VignetteIntensity = 0.55f;
+		S.VignetteIntensity = 0.7f;
 		S.bOverride_FilmGrainIntensity = true;
 		S.FilmGrainIntensity = 0.25f;
 		S.bOverride_AutoExposureMinBrightness = true;
-		S.AutoExposureMinBrightness = 0.0f; // EV100
+		S.AutoExposureMinBrightness = 1.0f; // EV100: dark rooms stay dark
 		S.bOverride_AutoExposureMaxBrightness = true;
 		S.AutoExposureMaxBrightness = 4.0f; // EV100
+		S.bOverride_AutoExposureBias = true;
+		S.AutoExposureBias = -1.25f; // darker, horror-leaning exposure
 		S.bOverride_ColorSaturation = true;
 		S.ColorSaturation = FVector4(0.9f, 0.9f, 0.9f, 1.0f);
 		PostProcess->SetActorLabel(TEXT("PostProcess"));

@@ -11,6 +11,9 @@ Robin asked for unattended progress, and the Unreal MCP server here only exposes
 ## 2026-12-01 — Parallel production streams
 Robin asked for graphics, sound, development and QA to run at the same time. Audio (synthesised WAVs), art (Blender FBX) and QA (test plan, scripts) run as separate sessions on their own branches. Only the dev session builds or runs Unreal, because 16 GB of RAM can't take two compiles at once. All assets are original; nothing third-party is acquired.
 
+## 2026-12-01 — Lighting: keep it dark
+Robin: don't make the game too bright; darkness is a fear tool. Default to low exposure (negative exposure bias), little sky fill and modest light values. Use pools of light and leave areas properly dark, so light guides and rewards the player. Check lighting changes with `KamraPhotoTour` screenshots.
+
 ## 2026-12-01 — Milestone order overridden for this push
 CLAUDE.md says not to start a milestone before the previous one is accepted. Robin asked for everything at once, so Milestone 2 work and the asset streams started before Milestone 1 was accepted. Each lands as a separate PR for Robin to review.
 
