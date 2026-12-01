@@ -10,6 +10,11 @@
 #include "GameFramework/PlayerController.h"
 #include "Interaction/KamraInteractionComponent.h"
 #include "Inventory/KamraInventoryComponent.h"
+#include "Gameplay/KamraHidingSpot.h"
+#include "KamraCharacter.h"
+#include "KamraGameMode.h"
+#include "Kismet/GameplayStatics.h"
+#include "Save/KamraProfile.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -81,11 +86,206 @@ void AKamraHUD::DrawHUD()
 		return;
 	}
 
-	DrawFocusAndPrompt();
+	if (!bGameplayUIHidden && !Menu.IsOpen())
+	{
+		DrawHidingOverlay();
+		DrawFocusAndPrompt();
+		DrawStamina();
+	}
 	DrawMessages();
-	if (bInventoryOpen)
+	if (bInventoryOpen && !Menu.IsOpen())
 	{
 		DrawInventory();
+	}
+	DrawFadeAndCard();
+	if (Menu.IsOpen())
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+		DrawMenuPanel(Canvas->ClipX * 0.5f - 300.0f * UIScale, Canvas->ClipY * 0.28f, 600.0f * UIScale,
+			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
+	}
+}
+
+void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (Profile && !Profile->GetSettings().bSoundCaptions)
+	{
+		return;
+	}
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0))
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			HUD->ShowMessage(FText::Format(LOCTEXT("CaptionFormat", "[{0}]"), Caption), 3.0f);
+		}
+	}
+}
+
+void AKamraHUD::FadeTo(float Alpha, float Seconds)
+{
+	FadeFrom = FadeAlpha;
+	FadeTarget = FMath::Clamp(Alpha, 0.0f, 1.0f);
+	FadeDuration = FMath::Max(0.0f, Seconds);
+	FadeStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	if (FadeDuration <= 0.0f)
+	{
+		FadeAlpha = FadeTarget;
+	}
+}
+
+void AKamraHUD::ShowCard(const FText& Title, const FText& Subtitle)
+{
+	CardTitle = Title;
+	CardSubtitle = Subtitle;
+	CardStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+}
+
+void AKamraHUD::DrawFadeAndCard()
+{
+	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	if (FadeDuration > 0.0f)
+	{
+		const float T = FMath::Clamp(static_cast<float>((Now - FadeStart) / FadeDuration), 0.0f, 1.0f);
+		FadeAlpha = FMath::Lerp(FadeFrom, FadeTarget, T);
+	}
+	if (FadeAlpha > 0.001f)
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, FadeAlpha), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+	}
+	if (CardTitle.IsEmpty() && CardSubtitle.IsEmpty())
+	{
+		return;
+	}
+	UFont* HUDFont = GetHUDFont();
+	UFont* Large = GEngine ? GEngine->GetLargeFont() : HUDFont;
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Alpha = FMath::Clamp(static_cast<float>((Now - CardStart) / 1.5), 0.0f, 1.0f);
+	float W = 0.0f, H = 0.0f;
+	const FString Title = CardTitle.ToString();
+	GetTextSize(Title, W, H, Large, 1.6f * UIScale);
+	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.42f, Large, 1.6f * UIScale);
+	const FString Sub = CardSubtitle.ToString();
+	float SW = 0.0f, SH = 0.0f;
+	GetTextSize(Sub, SW, SH, HUDFont, 1.0f * UIScale);
+	const float SubAlpha = FMath::Clamp(static_cast<float>((Now - CardStart - 1.0) / 1.5), 0.0f, 1.0f);
+	DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, Canvas->ClipY * 0.42f + H + 24.0f * UIScale, HUDFont, 1.0f * UIScale);
+}
+
+void AKamraHUD::DrawHidingOverlay()
+{
+	const AKamraHidingSpot* Spot = AKamraHidingSpot::FindSpotOf(GetOwningPawn());
+	if (!Spot)
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	if (Spot->SpotKind == TEXT("Wardrobe"))
+	{
+		// Looking out between louvres: dark slats with thin gaps.
+		const float Slat = H / 14.0f;
+		for (int32 Index = 0; Index < 14; ++Index)
+		{
+			DrawRect(FLinearColor(0.012f, 0.008f, 0.006f, 0.97f), 0.0f, Index * Slat, W, Slat * 0.72f);
+		}
+	}
+	else
+	{
+		// Under the bed: the frame and blanket close above, the floor ahead.
+		DrawRect(FLinearColor(0.01f, 0.008f, 0.006f, 0.98f), 0.0f, 0.0f, W, H * 0.58f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), 0.0f, H * 0.58f, W, H * 0.04f);
+	}
+	const FString Hint = bUsingGamepad ? TEXT("[X] Leave") : TEXT("[E] Leave");
+	DrawShadowedText(Hint, 40.0f, H - 60.0f, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.5f), H / 1080.0f);
+}
+
+void AKamraHUD::DrawStamina()
+{
+	const AKamraCharacter* Character = Cast<AKamraCharacter>(GetOwningPawn());
+	if (!Character || Character->GetStamina01() >= 0.999f)
+	{
+		return;
+	}
+	// A thin, quiet line under the focus dot while out of breath.
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Width = 120.0f * UIScale * Character->GetStamina01();
+	DrawRect(FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.25f), Canvas->ClipX * 0.5f - Width * 0.5f, Canvas->ClipY * 0.5f + 90.0f * UIScale, Width, 2.0f * UIScale);
+}
+
+void AKamraHUD::OpenPauseMenu()
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bHasGameMode = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)) != nullptr;
+	TWeakObjectPtr<AKamraHUD> WeakThis(this);
+
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("Paused", "PAUSED");
+
+	FKamraMenuItem Resume;
+	Resume.Label = LOCTEXT("Resume", "Resume");
+	Resume.OnConfirm = [WeakThis]()
+	{
+		if (WeakThis.IsValid()) { WeakThis->Menu.Close(); WeakThis->SyncOpenState(); }
+	};
+	Page.Items.Add(Resume);
+
+	FKamraMenuItem Settings;
+	Settings.Label = LOCTEXT("GuestServicesItem", "Guest Services");
+	Settings.OnConfirm = [WeakThis, Profile]()
+	{
+		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile)); }
+	};
+	Page.Items.Add(Settings);
+
+	FKamraMenuItem Restart;
+	Restart.Label = LOCTEXT("Restart", "Start the night again");
+	Restart.OnConfirm = [WeakThis]()
+	{
+		if (!WeakThis.IsValid()) { return; }
+		WeakThis->Menu.Close();
+		WeakThis->SyncOpenState();
+		if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(WeakThis.Get()))) { GM->RestartExpedition(); }
+	};
+	Restart.IsVisible = [bHasGameMode]() { return bHasGameMode; };
+	Page.Items.Add(Restart);
+
+	FKamraMenuItem Title;
+	Title.Label = LOCTEXT("ToTitle", "Return to the front desk");
+	Title.OnConfirm = [WeakThis]()
+	{
+		if (!WeakThis.IsValid()) { return; }
+		WeakThis->Menu.Close();
+		WeakThis->SyncOpenState();
+		if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(WeakThis.Get()))) { GM->ReturnToTitle(); }
+	};
+	Title.IsVisible = [bHasGameMode]() { return bHasGameMode; };
+	Page.Items.Add(Title);
+
+	Menu.Close();
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::HandlePauseInput()
+{
+	if (Menu.IsOpen())
+	{
+		HandleMenuInput(EKamraMenuInput::Back);
+	}
+	else if (FadeAlpha < 0.5f)
+	{
+		OpenPauseMenu();
+	}
+}
+
+void AKamraHUD::OnMenuOpenChanged(bool bOpen)
+{
+	Super::OnMenuOpenChanged(bOpen);
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->SetPause(bOpen);
 	}
 }
 

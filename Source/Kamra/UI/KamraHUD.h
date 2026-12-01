@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/HUD.h"
+#include "UI/KamraMenu.h"
 #include "KamraHUD.generated.h"
 
 class UFont;
@@ -13,7 +13,7 @@ class UFont;
  * A UMG version can replace it later; the data comes from the player's components.
  */
 UCLASS(Blueprintable)
-class KAMRA_API AKamraHUD : public AHUD
+class KAMRA_API AKamraHUD : public AKamraMenuHUD
 {
 	GENERATED_BODY()
 
@@ -55,7 +55,46 @@ public:
 
 	virtual void DrawHUD() override;
 
+	// ---- Accessibility captions ("[knocking, far away]"); shown only if the setting is on.
+	static void ShowCaptionFor(const UObject* WorldContext, const FText& Caption);
+
+	// ---- Full-screen cards and fades (death, ending, transitions)
+	/** Fade the screen to Alpha (0 clear, 1 black) over Seconds. */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void FadeTo(float Alpha, float Seconds);
+
+	/** Big centred text over the fade (empty texts clear it). */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void ShowCard(const FText& Title, const FText& Subtitle);
+
+	UFUNCTION(BlueprintPure, Category = "HUD")
+	float GetFadeAlpha() const { return FadeAlpha; }
+
+	// ---- Pause menu
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void OpenPauseMenu();
+
+	virtual void HandlePauseInput() override;
+	virtual void OnMenuOpenChanged(bool bOpen) override;
+
+	/** Hide gameplay UI (cards, cutaways). */
+	UPROPERTY(BlueprintReadWrite, Category = "HUD")
+	bool bGameplayUIHidden = false;
+
 private:
+	void DrawHidingOverlay();
+	void DrawFadeAndCard();
+	void DrawStamina();
+
+	float FadeAlpha = 0.0f;
+	float FadeFrom = 0.0f;
+	float FadeTarget = 0.0f;
+	double FadeStart = 0.0;
+	float FadeDuration = 0.0f;
+	FText CardTitle;
+	FText CardSubtitle;
+	double CardStart = 0.0;
+
 	struct FTimedMessage
 	{
 		FText Text;

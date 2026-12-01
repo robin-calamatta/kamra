@@ -27,7 +27,7 @@ struct FKamraPhotoView
  * Spawned by the `KamraPhotoTour` console command. Waits for shaders to finish compiling, then visits each view,
  * lets lighting settle, and writes Saved/Screenshots/KamraTour/<NN>_<Name>.png (no HUD). Optionally quits afterwards.
  * Run headless-free from the command line:
- *   UnrealEditor.exe Kamra.uproject /Game/Kamra/Maps/L_Dev_Interaction -game -windowed -ResX=1600 -ResY=900 -ExecCmds="KamraPhotoTour 1"
+ *   UnrealEditor.exe Kamra.uproject /Game/Kamra/Maps/L_Hotel -game -windowed -ResX=1600 -ResY=900 -ExecCmds="KamraPhotoTour 1"
  */
 UCLASS(NotPlaceable)
 class AKamraPhotoTour : public AActor
@@ -63,6 +63,7 @@ private:
 	TObjectPtr<ACameraActor> Camera;
 
 	int32 Current = INDEX_NONE;
+	bool bTitleMode = false;
 	float Timer = 0.0f;
 	bool bCaptured = false;
 };

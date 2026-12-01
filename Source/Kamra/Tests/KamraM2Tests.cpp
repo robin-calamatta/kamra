@@ -64,10 +64,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraInteractionFindsTargetInRange, "Kamra.Int
 bool FKamraInteractionFindsTargetInRange::RunTest(const FString& Parameters)
 {
 	FInteractionFixture F;
-	AKamraTestInteractable* Target = F.SpawnTarget(FVector(100, 0, 0));
 	UKamraTestListener* L = NewObject<UKamraTestListener>();
 	F.Interaction->OnFocusChanged.AddDynamic(L, &UKamraTestListener::HandleFocus);
+	AKamraTestInteractable* Target = F.SpawnTarget(FVector(100, 0, 0));
 	F.Interaction->UpdateFocus();
+	F.Interaction->UpdateFocus(); // a second update with the same target must not re-broadcast
 	TestEqual(TEXT("Focused actor"), F.Interaction->GetFocusedActor(), static_cast<AActor*>(Target));
 	TestEqual(TEXT("Focus events"), L->FocusEvents, 1);
 	TestEqual(TEXT("SetInteractionFocus(true) calls"), Target->FocusCount, 1);

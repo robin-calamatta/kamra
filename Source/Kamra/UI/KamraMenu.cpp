@@ -1,0 +1,276 @@
+// KAMRA — tiny canvas menu model shared by the pause menu and the title screen (keyboard + controller).
+
+#include "UI/KamraMenu.h"
+
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "GameFramework/PlayerController.h"
+#include "Save/KamraProfile.h"
+#include "UI/KamraMenuInputComponent.h"
+
+#define LOCTEXT_NAMESPACE "Kamra"
+
+// ------------------------------------------------------------------ Model
+
+void FKamraMenu::Push(FKamraMenuPage Page)
+{
+	Page.Selected = FMath::Clamp(Page.Selected, 0, FMath::Max(0, Page.Items.Num() - 1));
+	if (Page.Items.IsValidIndex(Page.Selected) && !Page.Items[Page.Selected].Visible())
+	{
+		MoveSelection(Page, 1);
+	}
+	Stack.Add(MoveTemp(Page));
+}
+
+void FKamraMenu::Pop()
+{
+	if (Stack.Num() > 0)
+	{
+		Stack.Pop();
+	}
+}
+
+void FKamraMenu::MoveSelection(FKamraMenuPage& Page, int32 Direction)
+{
+	const int32 Count = Page.Items.Num();
+	if (Count == 0)
+	{
+		return;
+	}
+	int32 Index = Page.Selected;
+	for (int32 Step = 0; Step < Count; ++Step)
+	{
+		Index = (Index + Direction + Count) % Count;
+		if (Page.Items[Index].Visible())
+		{
+			Page.Selected = Index;
+			return;
+		}
+	}
+}
+
+bool FKamraMenu::HandleInput(EKamraMenuInput Input)
+{
+	FKamraMenuPage* Page = Top();
+	if (!Page)
+	{
+		return false;
+	}
+	FKamraMenuItem* Item = Page->Items.IsValidIndex(Page->Selected) ? &Page->Items[Page->Selected] : nullptr;
+	switch (Input)
+	{
+	case EKamraMenuInput::Up:
+		MoveSelection(*Page, -1);
+		return true;
+	case EKamraMenuInput::Down:
+		MoveSelection(*Page, 1);
+		return true;
+	case EKamraMenuInput::Left:
+	case EKamraMenuInput::Right:
+		if (Item && Item->OnAdjust)
+		{
+			Item->OnAdjust(Input == EKamraMenuInput::Left ? -1 : 1);
+		}
+		return true;
+	case EKamraMenuInput::Confirm:
+		if (Item && Item->OnConfirm)
+		{
+			// The callback may change the stack; copy it first.
+			const TFunction<void()> Callback = Item->OnConfirm;
+			Callback();
+		}
+		else if (Item && Item->OnAdjust)
+		{
+			Item->OnAdjust(1);
+		}
+		return true;
+	case EKamraMenuInput::Back:
+		if (Page->OnBack)
+		{
+			const TFunction<void()> Callback = Page->OnBack;
+			Callback();
+		}
+		else if (Stack.Num() > 1 || Page->bRootCanClose)
+		{
+			Pop();
+		}
+		return true;
+	}
+	return false;
+}
+
+FKamraMenuPage FKamraMenu::MakeSettingsPage(UKamraProfileSubsystem* Profile)
+{
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("GuestServices", "GUEST SERVICES");
+	Page.Footer = LOCTEXT("SettingsFooter", "Left / right to adjust.   Back to return.");
+	if (!Profile)
+	{
+		return Page;
+	}
+	TWeakObjectPtr<UKamraProfileSubsystem> Weak(Profile);
+	auto Edit = [Weak](TFunction<void(FKamraSettings&)> Change)
+	{
+		if (UKamraProfileSubsystem* P = Weak.Get())
+		{
+			Change(P->EditSettings());
+			P->ApplySettings();
+			P->Save();
+		}
+	};
+	auto Percent = [](float Value) { return FText::AsPercent(Value); };
+	auto OnOff = [](bool bValue) { return bValue ? LOCTEXT("On", "On") : LOCTEXT("Off", "Off"); };
+
+	FKamraMenuItem Brightness;
+	Brightness.Label = LOCTEXT("Brightness", "Brightness");
+	Brightness.Value = [Weak, Percent]() { return Weak.IsValid() ? Percent(Weak->GetSettings().Brightness) : FText::GetEmpty(); };
+	Brightness.OnAdjust = [Edit](int32 Dir) { Edit([Dir](FKamraSettings& S) { S.Brightness = FMath::Clamp(S.Brightness + 0.05f * Dir, 0.6f, 1.4f); }); };
+	Page.Items.Add(Brightness);
+
+	FKamraMenuItem Look;
+	Look.Label = LOCTEXT("LookSensitivity", "Look sensitivity");
+	Look.Value = [Weak, Percent]() { return Weak.IsValid() ? Percent(Weak->GetSettings().LookSensitivity) : FText::GetEmpty(); };
+	Look.OnAdjust = [Edit](int32 Dir) { Edit([Dir](FKamraSettings& S) { S.LookSensitivity = FMath::Clamp(S.LookSensitivity + 0.1f * Dir, 0.2f, 3.0f); }); };
+	Page.Items.Add(Look);
+
+	FKamraMenuItem Invert;
+	Invert.Label = LOCTEXT("InvertY", "Invert look");
+	Invert.Value = [Weak, OnOff]() { return Weak.IsValid() ? OnOff(Weak->GetSettings().bInvertY) : FText::GetEmpty(); };
+	Invert.OnAdjust = [Edit](int32) { Edit([](FKamraSettings& S) { S.bInvertY = !S.bInvertY; }); };
+	Page.Items.Add(Invert);
+
+	FKamraMenuItem Motion;
+	Motion.Label = LOCTEXT("ReduceMotion", "Reduce motion");
+	Motion.Value = [Weak, OnOff]() { return Weak.IsValid() ? OnOff(Weak->GetSettings().bReduceMotion) : FText::GetEmpty(); };
+	Motion.OnAdjust = [Edit](int32) { Edit([](FKamraSettings& S) { S.bReduceMotion = !S.bReduceMotion; }); };
+	Page.Items.Add(Motion);
+
+	FKamraMenuItem Captions;
+	Captions.Label = LOCTEXT("Captions", "Sound captions");
+	Captions.Value = [Weak, OnOff]() { return Weak.IsValid() ? OnOff(Weak->GetSettings().bSoundCaptions) : FText::GetEmpty(); };
+	Captions.OnAdjust = [Edit](int32) { Edit([](FKamraSettings& S) { S.bSoundCaptions = !S.bSoundCaptions; }); };
+	Page.Items.Add(Captions);
+
+	FKamraMenuItem Volume;
+	Volume.Label = LOCTEXT("Volume", "Volume");
+	Volume.Value = [Weak, Percent]() { return Weak.IsValid() ? Percent(Weak->GetSettings().MasterVolume) : FText::GetEmpty(); };
+	Volume.OnAdjust = [Edit](int32 Dir) { Edit([Dir](FKamraSettings& S) { S.MasterVolume = FMath::Clamp(S.MasterVolume + 0.1f * Dir, 0.0f, 1.0f); }); };
+	Page.Items.Add(Volume);
+
+	return Page;
+}
+
+// ------------------------------------------------------------------ HUD
+
+void AKamraMenuHUD::EnsureFonts()
+{
+	if (!MenuFont && GEngine)
+	{
+		MenuFont = GEngine->GetMediumFont();
+		MenuTitleFont = GEngine->GetLargeFont();
+	}
+}
+
+bool AKamraMenuHUD::HandleMenuInput(EKamraMenuInput Input)
+{
+	const bool bUsed = Menu.HandleInput(Input);
+	SyncOpenState();
+	return bUsed;
+}
+
+void AKamraMenuHUD::HandlePauseInput()
+{
+	if (Menu.IsOpen())
+	{
+		HandleMenuInput(EKamraMenuInput::Back);
+	}
+}
+
+void AKamraMenuHUD::SyncOpenState()
+{
+	const bool bOpen = Menu.IsOpen();
+	if (bOpen != bWasOpen)
+	{
+		bWasOpen = bOpen;
+		OnMenuOpenChanged(bOpen);
+	}
+}
+
+void AKamraMenuHUD::OnMenuOpenChanged(bool bOpen)
+{
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		if (UKamraMenuInputComponent* Input = PC->FindComponentByClass<UKamraMenuInputComponent>())
+		{
+			Input->SetMenuMode(bOpen);
+		}
+	}
+}
+
+void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearColor& Paper, const FLinearColor& Ink, const FLinearColor& Accent, bool bCardStyle)
+{
+	FKamraMenuPage* Page = Menu.Top();
+	if (!Page || !Canvas)
+	{
+		return;
+	}
+	EnsureFonts();
+	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	const float LineH = 34.0f * Scale;
+
+	int32 VisibleCount = 0;
+	for (const FKamraMenuItem& Item : Page->Items)
+	{
+		VisibleCount += Item.Visible() ? 1 : 0;
+	}
+	const float Height = (90.0f + 40.0f) * Scale + VisibleCount * LineH + (Page->Footer.IsEmpty() ? 0.0f : 40.0f * Scale);
+
+	// Paper
+	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(Width, Height), Paper);
+	Tile.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Tile);
+	if (bCardStyle)
+	{
+		// Thin printed rules like a registration card.
+		for (int32 Line = 0; Line < VisibleCount + 1; ++Line)
+		{
+			FCanvasTileItem Rule(FVector2D(X + 24 * Scale, Y + 88 * Scale + Line * LineH), FVector2D(Width - 48 * Scale, 1.0f), Accent * FLinearColor(1, 1, 1, 0.35f));
+			Rule.BlendMode = SE_BLEND_Translucent;
+			Canvas->DrawItem(Rule);
+		}
+	}
+
+	FCanvasTextItem Title(FVector2D(X + 24 * Scale, Y + 26 * Scale), Page->Title, MenuTitleFont, Accent);
+	Title.Scale = FVector2D(Scale * 0.9f);
+	Canvas->DrawItem(Title);
+
+	float LineY = Y + 96 * Scale;
+	for (int32 Index = 0; Index < Page->Items.Num(); ++Index)
+	{
+		const FKamraMenuItem& Item = Page->Items[Index];
+		if (!Item.Visible())
+		{
+			continue;
+		}
+		const bool bSelected = Index == Page->Selected;
+		const FString Box = bCardStyle ? (bSelected ? TEXT("[X]  ") : TEXT("[ ]  ")) : (bSelected ? TEXT(">  ") : TEXT("   "));
+		FString Line = Box + Item.Label.ToString();
+		if (Item.Value)
+		{
+			Line += FString::Printf(TEXT("    %s"), *Item.Value().ToString());
+		}
+		FCanvasTextItem Text(FVector2D(X + 28 * Scale, LineY), FText::FromString(Line), MenuFont, bSelected ? Accent : Ink);
+		Text.Scale = FVector2D(Scale);
+		Canvas->DrawItem(Text);
+		LineY += LineH;
+	}
+	if (!Page->Footer.IsEmpty())
+	{
+		FCanvasTextItem Footer(FVector2D(X + 28 * Scale, LineY + 14 * Scale), Page->Footer, MenuFont, Ink * FLinearColor(1, 1, 1, 0.7f));
+		Footer.Scale = FVector2D(Scale * 0.8f);
+		Canvas->DrawItem(Footer);
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

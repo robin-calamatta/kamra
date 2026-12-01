@@ -6,6 +6,9 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
+#include "Gameplay/KamraNoiseSubsystem.h"
+#include "Components/PrimitiveComponent.h"
+#include "Materials/MaterialInterface.h"
 
 UKamraFootstepComponent::UKamraFootstepComponent()
 {
@@ -56,6 +59,14 @@ void UKamraFootstepComponent::BeginPlay()
 		}
 	}
 
+	for (const TSoftObjectPtr<USoundBase>& Soft : HardFloorSounds)
+	{
+		if (USoundBase* Sound = Soft.LoadSynchronous())
+		{
+			LoadedHardSounds.Add(Sound);
+		}
+	}
+
 	// Footsteps only matter for the locally controlled player.
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	SetComponentTickEnabled(LoadedSounds.Num() > 0 && (!Pawn || Pawn->IsLocallyControlled() || !Pawn->GetController()));
@@ -86,15 +97,51 @@ void UKamraFootstepComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	}
 }
 
+bool UKamraFootstepComponent::IsOnHardFloor() const
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner || !GetWorld())
+	{
+		return false;
+	}
+	FHitResult Hit;
+	FCollisionQueryParams Params(TEXT("KamraFootstepSurface"), false, Owner);
+	const FVector Start = Owner->GetActorLocation();
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 200.0f), ECC_Visibility, Params))
+	{
+		return false;
+	}
+	const UPrimitiveComponent* Floor = Hit.GetComponent();
+	const UMaterialInterface* Material = Floor ? Floor->GetMaterial(0) : nullptr;
+	const FString Name = Material ? Material->GetName() : FString();
+	for (const FString& Keyword : HardFloorKeywords)
+	{
+		if (Name.Contains(Keyword))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void UKamraFootstepComponent::PlayStep()
 {
-	LastIndex = PickVariation(LoadedSounds.Num(), LastIndex, Random);
-	if (!LoadedSounds.IsValidIndex(LastIndex))
+	const TArray<TObjectPtr<USoundBase>>& Set = (LoadedHardSounds.Num() > 0 && IsOnHardFloor()) ? LoadedHardSounds : LoadedSounds;
+	LastIndex = PickVariation(Set.Num(), LastIndex % FMath::Max(1, Set.Num()), Random);
+	if (!Set.IsValidIndex(LastIndex))
 	{
 		return;
 	}
 	const AActor* Owner = GetOwner();
 	const FVector Feet = Owner->GetActorLocation() - FVector(0.0f, 0.0f, 80.0f);
 	const float Pitch = 1.0f + Random.FRandRange(-PitchVariation, PitchVariation);
-	UGameplayStatics::PlaySoundAtLocation(this, LoadedSounds[LastIndex], Feet, Volume, Pitch);
+	const ACharacter* Character = Cast<ACharacter>(Owner);
+	const bool bCrouched = Character && Character->bIsCrouched;
+	const float Speed = Owner->GetVelocity().Size2D();
+	const float StepVolume = bCrouched ? Volume * 0.35f : (Speed > LoudSpeed ? Volume * 1.3f : Volume);
+	UGameplayStatics::PlaySoundAtLocation(this, Set[LastIndex], Feet, StepVolume, Pitch);
+
+	// Creatures hear footsteps: quiet when crouched, loud when running.
+	const float Radius = bCrouched ? CrouchNoiseRadius : (Speed > LoudSpeed ? RunNoiseRadius : WalkNoiseRadius);
+	UKamraNoiseSubsystem::Report(this, Feet, Radius, GetOwner(), TEXT("Footstep"));
 }
