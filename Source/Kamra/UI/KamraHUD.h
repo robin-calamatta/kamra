@@ -74,6 +74,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void OpenPauseMenu();
 
+	/** Opens a menu page (pauses the game, takes menu input). */
+	void OpenMenu(const FKamraMenuPage& Page);
+
+	void CloseMenu();
+
 	virtual void HandlePauseInput() override;
 	virtual void OnMenuOpenChanged(bool bOpen) override;
 

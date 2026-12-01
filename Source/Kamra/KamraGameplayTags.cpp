@@ -16,4 +16,11 @@ namespace KamraTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_SpinningTop, "Item.Toy.SpinningTop", "Wooden spinning top.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_Block, "Item.Toy.Block", "Painted toy block.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Toy_MusicBox, "Item.Toy.MusicBox", "Wind-up music box.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Key_Expedition, "Item.Key.Expedition", "Key for the locked door inside an expedition.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_LedgerPage, "Item.Evidence.LedgerPage", "Torn page from the 1974 guest ledger.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_Cassette, "Item.Evidence.Cassette", "Unlabelled cassette tape.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_StaffBadge, "Item.Evidence.StaffBadge", "Blank staff name badge.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_Polaroid, "Item.Evidence.Polaroid", "Polaroid of an empty corridor.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_RoomServiceTicket, "Item.Evidence.RoomServiceTicket", "Room service ticket for Room 312.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Item_Evidence_ChildDrawing, "Item.Evidence.ChildDrawing", "A child's drawing of the hotel.");
 }

@@ -58,7 +58,7 @@ namespace KamraImport
 	const FSurfaceDef Surfaces[] = {
 		{ TEXT("M_Bakelite_Oxblood"),   TEXT("4A1218"), 0.25f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Brass"),              TEXT("B08D45"), 0.35f, 1.0f, 0.0f,  nullptr },
-		{ TEXT("M_Carpet_Burgundy"),    TEXT("FFFFFF"), 0.95f, 0.0f, 0.0f,  TEXT("T_Carpet_Geometric_1K") },
+		{ TEXT("M_Carpet_Burgundy"),    TEXT("6E1F2A"), 0.95f, 0.0f, 0.0f,  nullptr }, // plain: no patterned carpets (see DECISIONS)
 		{ TEXT("M_Carpet_Plain"),       TEXT("5A1620"), 0.95f, 0.0f, 0.0f,  nullptr }, // corridor/room carpet (KAMRA-only slot)
 		{ TEXT("M_Emissive_Bulb"),      TEXT("FFD9A0"), 0.40f, 0.0f, 6.0f,  nullptr },
 		{ TEXT("M_Enamel_Burgundy"),    TEXT("6E1F2A"), 0.30f, 0.0f, 0.0f,  nullptr },
@@ -323,6 +323,12 @@ namespace KamraImport
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Roughness")), Def.Roughness);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Metallic")), Def.Metallic);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("EmissiveStrength")), Def.Emissive);
+			if (!Def.Texture)
+			{
+				// Clear any texture left from an earlier definition (e.g. the old patterned carpet).
+				Instance->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseTexture")),
+					LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture")));
+			}
 			if (Def.Texture)
 			{
 				const FString TexturePathName = FString::Printf(TEXT("%s/%s.%s"), TexturePath, Def.Texture, Def.Texture);

@@ -268,6 +268,19 @@ void AKamraHUD::OpenPauseMenu()
 	SyncOpenState();
 }
 
+void AKamraHUD::OpenMenu(const FKamraMenuPage& Page)
+{
+	Menu.Close();
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::CloseMenu()
+{
+	Menu.Close();
+	SyncOpenState();
+}
+
 void AKamraHUD::HandlePauseInput()
 {
 	if (Menu.IsOpen())

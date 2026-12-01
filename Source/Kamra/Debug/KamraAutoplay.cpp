@@ -19,6 +19,10 @@
 #include "KamraGameplayTags.h"
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
+#include "AI/KamraCreatures.h"
+#include "Game/KamraExpedition.h"
+#include "Game/KamraHub.h"
+#include "Game/KamraRun.h"
 
 namespace
 {
@@ -117,6 +121,86 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 	AKamraGameMode* GameMode = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this));
 	auto Use = [Player](AActor* Target) { if (Target && Player) { IInteractable::Execute_Interact(Target, Player); } };
 	auto Teleport = [Player](const FVector& Where) { return Player && Player->SetActorLocation(Where + FVector(0, 0, 100), false, nullptr, ETeleportType::TeleportPhysics); };
+
+	if (Mode == TEXT("story"))
+	{
+		UKamraRunSubsystem* Run = GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		AKamraExpedition* Expedition = nullptr;
+		for (TActorIterator<AKamraExpedition> It(World); It; ++It) { Expedition = *It; }
+
+		if (!Expedition)
+		{
+			// ---- In the hotel (the hub)
+			switch (Index)
+			{
+			case 0: OutName = TEXT("Hub: first night done, night clerk present");
+				{
+					AKamraAttendant* Attendant = nullptr;
+					for (TActorIterator<AKamraAttendant> It(World); It; ++It) { Attendant = *It; }
+					return Run && Profile && Profile->GetProfile()->bCompletedSlice && Attendant && !Attendant->IsHidden();
+				}
+			case 1: OutName = FString::Printf(TEXT("Hub: evidence on the board %d/7"), Run->SecuredStoryEvidence()); return true;
+			case 2:
+				if (Run->NextChapter() != INDEX_NONE)
+				{
+					OutName = FString::Printf(TEXT("Hub: take the key to chapter %d"), Run->NextChapter());
+					Run->EnterChapter(Run->NextChapter());
+					return true;
+				}
+				OutName = TEXT("Hub: all seven pieces - settle the bill");
+				if (GameMode) { GameMode->HandleEnding(TEXT("Departure")); }
+				return KamraAllEvidenceSecured(this);
+			case 3: OutName = TEXT("(wait)"); return true;
+			case 4: OutName = TEXT("Ending recorded");
+				Run->bQAStoryAutoplay = false;
+				return Profile->GetProfile()->Endings.Contains(TEXT("Departure"));
+			default: OutName.Empty(); return true;
+			}
+		}
+
+		// ---- In an expedition
+		const FKamraExpeditionLayout& L = Expedition->Layout;
+		auto Centre = [&L](int32 Cell) { return AKamraExpedition::CellCentre(L.Cells[Cell]); };
+		switch (Index)
+		{
+		case 0: OutName = FString::Printf(TEXT("Expedition: chapter %d, %d rooms"), Expedition->Spec.Chapter, L.Cells.Num());
+			return Player && L.Cells.Num() > 3;
+		case 1: OutName = TEXT("Expedition: creatures kept asleep for the test");
+			for (TActorIterator<AKamraStiltwalker> It(World); It; ++It) { It->Deactivate(); }
+			for (TActorIterator<AKamraHollowGuest> It(World); It; ++It) { It->bActive = false; }
+			return true;
+		case 2: OutName = TEXT("Expedition: take the key");
+			Teleport(Centre(L.KeyRoom));
+			Use(FindPickup(World, KamraTags::Item_Key_Expedition));
+			return Inventory->HasItemWithTag(KamraTags::Item_Key_Expedition);
+		case 3: OutName = TEXT("Expedition: take the evidence");
+			Teleport(Centre(L.EvidenceRoom));
+			for (TActorIterator<AKamraPickup> It(World); It; ++It)
+			{
+				if (It->GetItem().bIsEvidence) { Use(*It); break; }
+			}
+			return Inventory->GetEvidence().Num() > 0;
+		case 4: OutName = TEXT("Expedition: unlock the way to the exit");
+			{
+				bool bUnlocked = false;
+				for (TActorIterator<AKamraDoor> It(World); It; ++It)
+				{
+					if (It->IsLocked() && It->RequiredKeyTag == KamraTags::Item_Key_Expedition)
+					{
+						Use(*It);
+						bUnlocked |= !It->IsLocked();
+					}
+				}
+				return bUnlocked;
+			}
+		case 5: OutName = TEXT("Expedition: go back to the hotel");
+			Teleport(Centre(L.Exit) + FVector(0, -120, 0));
+			for (TActorIterator<AKamraExpeditionExit> It(World); It; ++It) { Use(*It); }
+			return true;
+		default: OutName.Empty(); return true; // the level changes under us
+		}
+	}
 
 	if (Mode == TEXT("death"))
 	{
@@ -248,6 +332,19 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 void AKamraAutoplay::Finish(bool bPassed, const FString& Detail)
 {
 	bDone = true;
+	if (Mode == TEXT("story"))
+	{
+		UKamraRunSubsystem* Run = GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+		if (!bPassed && Run)
+		{
+			Run->bQAStoryAutoplay = false;
+		}
+		if (Run && Run->bQAStoryAutoplay && bPassed)
+		{
+			UE_LOG(LogKamra, Display, TEXT("KamraAutoplay story: level done, continuing"));
+			return; // the next level continues the story
+		}
+	}
 	if (bPassed)
 	{
 		UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: PASS (%s)"), Mode.IsEmpty() ? TEXT("full run") : *Mode);

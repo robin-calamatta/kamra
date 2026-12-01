@@ -14,6 +14,7 @@
 #include "UnrealClient.h"
 #include "EngineUtils.h"
 #include "AI/KamraStiltwalker.h"
+#include "Game/KamraExpedition.h"
 
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -41,6 +42,16 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Room312_Nursery"),     FVector(-190, 2050, 175), FVector(-480, 2300, 50) },
 		{ TEXT("Room312_Shelf"),       FVector(-330, 2063, 150), FVector(-530, 2063, 100) },
 		{ TEXT("Impossible_Room"),     FVector(-620, 2200, 165), FVector(-1100, 2200, 100) },
+		{ TEXT("GrandHall"),           FVector(650, -400, 170),  FVector(1500, 300, 150) },
+		{ TEXT("Ballroom"),            FVector(1600, -900, 220), FVector(3400, 500, 150) },
+		{ TEXT("AlpineBar"),           FVector(1600, 1100, 165), FVector(2300, 1700, 120) },
+		{ TEXT("DiningRoom"),          FVector(1600, -1700, 170), FVector(2800, -1200, 80) },
+		{ TEXT("Kitchen"),             FVector(3000, -1100, 170), FVector(3800, -1700, 80) },
+		{ TEXT("BoilerRoom"),          FVector(4400, 900, 170),  FVector(4900, 450, 100) },
+		{ TEXT("Library"),             FVector(-1600, 200, 220), FVector(-2800, -700, 100) },
+		{ TEXT("Study"),               FVector(-700, 0, 165),    FVector(-1300, 450, 90) },
+		{ TEXT("GuestCorridor_Long"),  FVector(-100, 2650, 165), FVector(4000, 2650, 140) },
+		{ TEXT("Suite316"),            FVector(1150, 2850, 175), FVector(1800, 3500, 60) },
 	};
 }
 
@@ -57,7 +68,18 @@ void AKamraPhotoTour::BeginPlay()
 				bTitleMode = true;
 			}
 		}
-		if (!bTitleMode)
+		AKamraExpedition* Expedition = nullptr;
+		for (TActorIterator<AKamraExpedition> It(GetWorld()); It; ++It) { Expedition = *It; }
+		if (Expedition)
+		{
+			// One shot per generated room (up to eight), looking across it from a corner.
+			for (int32 Index = 0; Index < FMath::Min(8, Expedition->Layout.Cells.Num()); ++Index)
+			{
+				const FVector C = AKamraExpedition::CellCentre(Expedition->Layout.Cells[Index]);
+				Views.Add({ FString::Printf(TEXT("Expedition_Room%02d_%d"), Index, (int32)Expedition->Layout.Themes[Index]), C + FVector(-260, -260, 175), C + FVector(200, 200, 70) });
+			}
+		}
+		else if (!bTitleMode)
 		{
 			Views = DevMapViews();
 		}

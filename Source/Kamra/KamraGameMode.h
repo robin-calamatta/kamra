@@ -44,6 +44,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Kamra")
 	void ReturnToTitle();
 
+	/** "Departure" (check out) or "Residency" (sign the register). Plays the ending, records it, returns to the title. */
+	UFUNCTION(BlueprintCallable, Category = "Kamra")
+	void HandleEnding(FName Ending);
+
+	/** After the death card: where the run says to go (story: the front desk; endless/nightmare: the title). */
+	UFUNCTION()
+	void TravelAfterDeath();
+
 	UFUNCTION(BlueprintPure, Category = "Kamra")
 	bool IsPlayerDead() const { return bPlayerDead; }
 

@@ -99,6 +99,34 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Combat")
 	float AttackRange = 135.0f;
 
+	/** Ambusher style: chase in bursts of this many seconds (0 = continuous)... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Combat")
+	float ChaseBurstSeconds = 0.0f;
+
+	/** ...separated by pauses this long (it stops, listens, then lunges again). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Combat")
+	float ChaseRestSeconds = 0.0f;
+
+	// ---- Body (modelled parts by asset name under /Game/Kamra/Meshes/Creature; greybox shapes otherwise)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FName ArtTorso = TEXT("SM_Stilt_Torso");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FName ArtHead = TEXT("SM_Stilt_Head");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FName ArtUpper = TEXT("SM_Stilt_LegUpper");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FName ArtLower = TEXT("SM_Stilt_LegLower");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FName ArtClaw = TEXT("SM_Stilt_Claw");
+
+	/** Uniform scale of the whole body (the Shear is smaller). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	float BodyScale = 1.0f;
+
 	// ---- Sounds (soft so a missing file never blocks loading)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
 	TArray<TSoftObjectPtr<USoundBase>> StepSounds;

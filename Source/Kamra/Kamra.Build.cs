@@ -22,7 +22,7 @@ public class Kamra : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });
 
 		// Editor-only: asset import and material authoring used by the KAMRA commandlets.
 		if (Target.bBuildEditor)
