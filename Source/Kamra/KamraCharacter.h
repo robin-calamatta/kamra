@@ -14,6 +14,7 @@ class UInputAction;
 class UInputMappingContext;
 class UKamraInteractionComponent;
 class UKamraInventoryComponent;
+class UKamraFootstepComponent;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -41,6 +42,10 @@ class AKamraCharacter : public ACharacter
 	/** Carried items */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UKamraInventoryComponent> InventoryComponent;
+
+	/** Plays footsteps while walking */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UKamraFootstepComponent> FootstepComponent;
 
 protected:
 

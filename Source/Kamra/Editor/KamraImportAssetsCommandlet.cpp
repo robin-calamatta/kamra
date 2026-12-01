@@ -1,0 +1,445 @@
+// KAMRA — imports the generated SFX, textures and meshes and builds their materials.
+
+#include "Editor/KamraImportAssetsCommandlet.h"
+
+#include "Kamra.h"
+
+#if WITH_EDITOR
+
+#include "AssetImportTask.h"
+#include "AssetToolsModule.h"
+#include "EditorFramework/AssetImportData.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Factories/FbxFactory.h"
+#include "Factories/FbxImportUI.h"
+#include "Factories/FbxStaticMeshImportData.h"
+#include "HAL/FileManager.h"
+#include "IAssetTools.h"
+#include "MaterialEditingLibrary.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionAbs.h"
+#include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionDivide.h"
+#include "Materials/MaterialExpressionLinearInterpolate.h"
+#include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionRound.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
+#include "Materials/MaterialInstanceConstant.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "Sound/SoundWave.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
+
+namespace KamraImport
+{
+	const TCHAR* AudioPath = TEXT("/Game/Kamra/Audio/SFX");
+	const TCHAR* TexturePath = TEXT("/Game/Kamra/Textures");
+	const TCHAR* MeshRoot = TEXT("/Game/Kamra/Meshes");
+	const TCHAR* MaterialPath = TEXT("/Game/Kamra/Materials/Surfaces");
+	const TCHAR* MasterName = TEXT("M_Kamra_Surface");
+
+	/** Placeholder material slots from Docs/assets/MODELS_MANIFEST.md (sRGB hex). */
+	struct FSurfaceDef
+	{
+		const TCHAR* Slot;
+		const TCHAR* Hex;
+		float Roughness;
+		float Metallic;
+		float Emissive;
+		const TCHAR* Texture; // optional, under TexturePath
+	};
+
+	const FSurfaceDef Surfaces[] = {
+		{ TEXT("M_Bakelite_Oxblood"),   TEXT("4A1218"), 0.25f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Brass"),              TEXT("B08D45"), 0.35f, 1.0f, 0.0f,  nullptr },
+		{ TEXT("M_Carpet_Burgundy"),    TEXT("FFFFFF"), 0.95f, 0.0f, 0.0f,  TEXT("T_Carpet_Geometric_1K") },
+		{ TEXT("M_Carpet_Plain"),       TEXT("5A1620"), 0.95f, 0.0f, 0.0f,  nullptr }, // corridor/room carpet (KAMRA-only slot)
+		{ TEXT("M_Emissive_Bulb"),      TEXT("FFD9A0"), 0.40f, 0.0f, 6.0f,  nullptr },
+		{ TEXT("M_Enamel_Burgundy"),    TEXT("6E1F2A"), 0.30f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Fabric_ForestGreen"), TEXT("2F4A35"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Fabric_Mustard"),     TEXT("C9962B"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Fabric_Sage"),        TEXT("8E9C7E"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Glass_Frosted"),      TEXT("DDE6E8"), 0.15f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Lampshade_Ivory"),    TEXT("E9DCC0"), 0.80f, 0.0f, 0.15f, nullptr },
+		{ TEXT("M_Linen_Ivory"),        TEXT("EFE6D0"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Marble_Cream"),       TEXT("DDD3C0"), 0.20f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Paint_Cream"),        TEXT("D9CDB0"), 0.60f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Paint_Ochre"),        TEXT("B5762A"), 0.60f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Paint_Teal"),         TEXT("3E6B68"), 0.60f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Photo_Placeholder"),  TEXT("8C7A62"), 0.40f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Plaster_Cream"),      TEXT("E6DABE"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Plastic_Black"),      TEXT("151313"), 0.30f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Plastic_Ivory"),      TEXT("EFE6D0"), 0.30f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Rubber_Black"),       TEXT("1A1A1A"), 0.80f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Velvet_Burgundy"),    TEXT("5E1A24"), 0.80f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Wallpaper_Cream"),    TEXT("FFFFFF"), 0.85f, 0.0f, 0.0f,  TEXT("T_Wallpaper_Pattern_1K") },
+		{ TEXT("M_Wood_Walnut"),        TEXT("4A2E1F"), 0.55f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Wood_WalnutDark"),    TEXT("2E1B12"), 0.50f, 0.0f, 0.0f,  nullptr },
+	};
+
+	bool SaveAsset(UObject* Asset)
+	{
+		UPackage* Package = Asset->GetOutermost();
+		Package->MarkPackageDirty();
+		const FString Filename = FPackageName::LongPackageNameToFilename(Package->GetName(), FPackageName::GetAssetPackageExtension());
+		FSavePackageArgs Args;
+		Args.TopLevelFlags = RF_Public | RF_Standalone;
+		Args.Error = GError;
+		const bool bSaved = UPackage::SavePackage(Package, Asset, *Filename, Args);
+		if (!bSaved)
+		{
+			UE_LOG(LogKamra, Error, TEXT("FAILED to save %s"), *Filename);
+		}
+		return bSaved;
+	}
+
+	/** Point the asset's import data at the canonical source path inside this project. */
+	void SetCanonicalSource(UObject* Asset, const FString& CanonicalFile)
+	{
+		if (!Asset)
+		{
+			return;
+		}
+		if (const FObjectProperty* Prop = FindFProperty<FObjectProperty>(Asset->GetClass(), TEXT("AssetImportData")))
+		{
+			if (UAssetImportData* Data = Cast<UAssetImportData>(Prop->GetObjectPropertyValue_InContainer(Asset)))
+			{
+				Data->UpdateFilenameOnly(CanonicalFile);
+			}
+		}
+	}
+
+	TArray<FString> FindFiles(const FString& Dir, const TCHAR* Pattern)
+	{
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(Dir / Pattern), /*Files*/ true, /*Dirs*/ false);
+		Files.Sort();
+		return Files;
+	}
+
+	UObject* RunImport(UAssetImportTask* Task)
+	{
+		IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>("AssetTools").Get();
+		AssetTools.ImportAssetTasks({ Task });
+		const TArray<UObject*> Objects = Task->GetObjects();
+		UObject* Result = Objects.Num() > 0 ? Objects[0] : nullptr;
+		if (!Result && Task->ImportedObjectPaths.Num() > 0)
+		{
+			Result = LoadObject<UObject>(nullptr, *Task->ImportedObjectPaths[0]);
+		}
+		if (!Result)
+		{
+			UE_LOG(LogKamra, Error, TEXT("Import failed: %s"), *Task->Filename);
+		}
+		return Result;
+	}
+
+	UAssetImportTask* MakeTask(const FString& File, const FString& Destination)
+	{
+		UAssetImportTask* Task = NewObject<UAssetImportTask>();
+		Task->Filename = File;
+		Task->DestinationPath = Destination;
+		Task->bAutomated = true;
+		Task->bReplaceExisting = true;
+		Task->bReplaceExistingSettings = true;
+		Task->bSave = true;
+		return Task;
+	}
+
+	int32 ImportAudio(const FString& Dir, const FString& CanonicalDir)
+	{
+		int32 Count = 0;
+		for (const FString& Name : FindFiles(Dir, TEXT("*.wav")))
+		{
+			UObject* Result = RunImport(MakeTask(Dir / Name, AudioPath));
+			USoundWave* Wave = Cast<USoundWave>(Result);
+			if (!Wave)
+			{
+				continue;
+			}
+			Wave->bLooping = FPaths::GetBaseFilename(Name).EndsWith(TEXT("_Loop"));
+			SetCanonicalSource(Wave, CanonicalDir / Name);
+			SaveAsset(Wave);
+			++Count;
+			UE_LOG(LogKamra, Display, TEXT("Sound %s (%.2fs%s)"), *Wave->GetName(), Wave->Duration, Wave->bLooping ? TEXT(", looping") : TEXT(""));
+		}
+		return Count;
+	}
+
+	int32 ImportTextures(const FString& Dir, const FString& CanonicalDir)
+	{
+		int32 Count = 0;
+		for (const FString& Name : FindFiles(Dir, TEXT("*.png")))
+		{
+			UTexture2D* Texture = Cast<UTexture2D>(RunImport(MakeTask(Dir / Name, TexturePath)));
+			if (!Texture)
+			{
+				continue;
+			}
+			Texture->SRGB = true;
+			Texture->MaxTextureSize = 1024;
+			SetCanonicalSource(Texture, CanonicalDir / Name);
+			Texture->PostEditChange();
+			SaveAsset(Texture);
+			++Count;
+		}
+		return Count;
+	}
+
+	UMaterial* BuildMasterMaterial()
+	{
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, MasterName);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, MasterName);
+		if (Material)
+		{
+			UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material);
+		}
+		else
+		{
+			Material = NewObject<UMaterial>(Package, MasterName, RF_Public | RF_Standalone | RF_Transactional);
+		}
+
+		auto Create = [Material](TSubclassOf<UMaterialExpression> Class, int32 X, int32 Y)
+		{
+			return UMaterialEditingLibrary::CreateMaterialExpression(Material, Class, X, Y);
+		};
+		auto Connect = [](UMaterialExpression* From, const TCHAR* Output, UMaterialExpression* To, const TCHAR* Input)
+		{
+			if (!UMaterialEditingLibrary::ConnectMaterialExpressions(From, Output, To, Input))
+			{
+				UE_LOG(LogKamra, Warning, TEXT("Could not connect %s.%s -> %s.%s"), *From->GetName(), Output, *To->GetName(), Input);
+			}
+		};
+		auto Mask = [&](UMaterialExpression* Source, bool R, bool G, bool B, int32 X, int32 Y)
+		{
+			UMaterialExpressionComponentMask* M = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), X, Y));
+			M->R = R; M->G = G; M->B = B; M->A = false;
+			Connect(Source, TEXT(""), M, TEXT(""));
+			return M;
+		};
+
+		// World-space box projection: UV = world position / tile size, picked per face from the vertex normal.
+		UMaterialExpressionScalarParameter* Tile = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -1400, 300));
+		Tile->ParameterName = TEXT("TileSize");
+		Tile->DefaultValue = 100.0f;
+		UMaterialExpression* WorldPos = Create(UMaterialExpressionWorldPosition::StaticClass(), -1400, 150);
+		UMaterialExpression* Scaled = Create(UMaterialExpressionDivide::StaticClass(), -1200, 200);
+		Connect(WorldPos, TEXT(""), Scaled, TEXT("A"));
+		Connect(Tile, TEXT(""), Scaled, TEXT("B"));
+		UMaterialExpression* UvXY = Mask(Scaled, true, true, false, -1000, 100);
+		UMaterialExpression* UvXZ = Mask(Scaled, true, false, true, -1000, 200);
+		UMaterialExpression* UvYZ = Mask(Scaled, false, true, true, -1000, 300);
+
+		UMaterialExpression* Normal = Create(UMaterialExpressionVertexNormalWS::StaticClass(), -1400, 450);
+		UMaterialExpression* AbsNormal = Create(UMaterialExpressionAbs::StaticClass(), -1200, 450);
+		Connect(Normal, TEXT(""), AbsNormal, TEXT(""));
+		UMaterialExpression* NX = Mask(AbsNormal, true, false, false, -1000, 420);
+		UMaterialExpression* NY = Mask(AbsNormal, false, true, false, -1000, 500);
+		UMaterialExpression* RoundX = Create(UMaterialExpressionRound::StaticClass(), -850, 420);
+		UMaterialExpression* RoundY = Create(UMaterialExpressionRound::StaticClass(), -850, 500);
+		Connect(NX, TEXT(""), RoundX, TEXT(""));
+		Connect(NY, TEXT(""), RoundY, TEXT(""));
+
+		UMaterialExpression* LerpY = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -700, 150);
+		Connect(UvXY, TEXT(""), LerpY, TEXT("A"));
+		Connect(UvXZ, TEXT(""), LerpY, TEXT("B"));
+		Connect(RoundY, TEXT(""), LerpY, TEXT("Alpha"));
+		UMaterialExpression* LerpX = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -550, 200);
+		Connect(LerpY, TEXT(""), LerpX, TEXT("A"));
+		Connect(UvYZ, TEXT(""), LerpX, TEXT("B"));
+		Connect(RoundX, TEXT(""), LerpX, TEXT("Alpha"));
+
+		UMaterialExpressionTextureSampleParameter2D* Texture = Cast<UMaterialExpressionTextureSampleParameter2D>(Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -400, 0));
+		Texture->ParameterName = TEXT("BaseTexture");
+		Texture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
+		Connect(LerpX, TEXT(""), Texture, TEXT("UVs"));
+
+		UMaterialExpressionVectorParameter* Color = Cast<UMaterialExpressionVectorParameter>(Create(UMaterialExpressionVectorParameter::StaticClass(), -400, -200));
+		Color->ParameterName = TEXT("BaseColor");
+		Color->DefaultValue = FLinearColor(0.5f, 0.5f, 0.5f);
+		UMaterialExpression* Albedo = Create(UMaterialExpressionMultiply::StaticClass(), -150, -100);
+		Connect(Color, TEXT(""), Albedo, TEXT("A"));
+		Connect(Texture, TEXT("RGB"), Albedo, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Albedo, TEXT(""), MP_BaseColor);
+
+		UMaterialExpressionScalarParameter* Roughness = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 250));
+		Roughness->ParameterName = TEXT("Roughness");
+		Roughness->DefaultValue = 0.6f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Roughness, TEXT(""), MP_Roughness);
+
+		UMaterialExpressionScalarParameter* Metallic = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 350));
+		Metallic->ParameterName = TEXT("Metallic");
+		Metallic->DefaultValue = 0.0f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Metallic, TEXT(""), MP_Metallic);
+
+		UMaterialExpressionScalarParameter* Emissive = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 450));
+		Emissive->ParameterName = TEXT("EmissiveStrength");
+		Emissive->DefaultValue = 0.0f;
+		UMaterialExpression* Glow = Create(UMaterialExpressionMultiply::StaticClass(), -150, 400);
+		Connect(Albedo, TEXT(""), Glow, TEXT("A"));
+		Connect(Emissive, TEXT(""), Glow, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Glow, TEXT(""), MP_EmissiveColor);
+
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+		return Material;
+	}
+
+	TMap<FName, UMaterialInterface*> BuildSurfaceInstances(UMaterial* Master)
+	{
+		TMap<FName, UMaterialInterface*> BySlot;
+		for (const FSurfaceDef& Def : Surfaces)
+		{
+			const FString Short = FString(Def.Slot).RightChop(2); // drop "M_"
+			const FString PackageName = FString::Printf(TEXT("%s/MI_%s"), MaterialPath, *Short);
+			UPackage* Package = CreatePackage(*PackageName);
+			Package->FullyLoad();
+			const FString AssetName = FPackageName::GetShortName(PackageName);
+			UMaterialInstanceConstant* Instance = FindObject<UMaterialInstanceConstant>(Package, *AssetName);
+			if (!Instance)
+			{
+				Instance = NewObject<UMaterialInstanceConstant>(Package, *AssetName, RF_Public | RF_Standalone | RF_Transactional);
+			}
+			Instance->SetParentEditorOnly(Master);
+			Instance->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseColor")), FLinearColor(FColor::FromHex(Def.Hex)));
+			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Roughness")), Def.Roughness);
+			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Metallic")), Def.Metallic);
+			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("EmissiveStrength")), Def.Emissive);
+			if (Def.Texture)
+			{
+				const FString TexturePathName = FString::Printf(TEXT("%s/%s.%s"), TexturePath, Def.Texture, Def.Texture);
+				if (UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *TexturePathName))
+				{
+					Instance->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseTexture")), Texture);
+				}
+				else
+				{
+					UE_LOG(LogKamra, Warning, TEXT("%s: texture %s not found"), *AssetName, *TexturePathName);
+				}
+			}
+			Instance->PostEditChange();
+			SaveAsset(Instance);
+			BySlot.Add(FName(Def.Slot), Instance);
+		}
+		return BySlot;
+	}
+
+	int32 ImportMeshes(const FString& Dir, const FString& CanonicalDir, const TMap<FName, UMaterialInterface*>& SlotMaterials)
+	{
+		TArray<FString> Categories;
+		IFileManager::Get().FindFiles(Categories, *(Dir / TEXT("*")), /*Files*/ false, /*Dirs*/ true);
+		Categories.Sort();
+
+		int32 Count = 0;
+		for (const FString& Category : Categories)
+		{
+			const FString CategoryDir = Dir / Category;
+			for (const FString& Name : FindFiles(CategoryDir, TEXT("*.fbx")))
+			{
+				UFbxImportUI* Options = NewObject<UFbxImportUI>();
+				Options->bIsObjImport = false;
+				Options->bImportMesh = true;
+				Options->bImportAsSkeletal = false;
+				Options->MeshTypeToImport = FBXIT_StaticMesh;
+				Options->OriginalImportType = FBXIT_StaticMesh;
+				Options->bAutomatedImportShouldDetectType = false;
+				Options->bImportMaterials = false;
+				Options->bImportTextures = false;
+				Options->bImportAnimations = false;
+				Options->StaticMeshImportData->bCombineMeshes = true;
+				Options->StaticMeshImportData->bAutoGenerateCollision = false;
+				Options->StaticMeshImportData->bOneConvexHullPerUCX = true;
+				Options->StaticMeshImportData->bGenerateLightmapUVs = true;
+				Options->StaticMeshImportData->bConvertScene = true;
+				Options->StaticMeshImportData->bForceFrontXAxis = false;
+				// The Blender FBX files come in at 1 unit = 1 m (verified: a 4 m wall imported as 4 UU); scale to cm.
+				Options->StaticMeshImportData->bConvertSceneUnit = false;
+				Options->StaticMeshImportData->ImportUniformScale = 100.0f;
+
+				UFbxFactory* Factory = NewObject<UFbxFactory>();
+				Factory->SetDetectImportTypeOnImport(false);
+				Factory->ImportUI = Options;
+
+				UAssetImportTask* Task = MakeTask(CategoryDir / Name, FString::Printf(TEXT("%s/%s"), MeshRoot, *Category));
+				Task->Factory = Factory;
+				Task->Options = Options;
+
+				UStaticMesh* Mesh = Cast<UStaticMesh>(RunImport(Task));
+				if (!Mesh)
+				{
+					continue;
+				}
+
+				TArray<FStaticMaterial>& Slots = Mesh->GetStaticMaterials();
+				TArray<FString> Missing;
+				for (int32 Index = 0; Index < Slots.Num(); ++Index)
+				{
+					const FName SlotName = Slots[Index].ImportedMaterialSlotName != NAME_None ? Slots[Index].ImportedMaterialSlotName : Slots[Index].MaterialSlotName;
+					if (UMaterialInterface* const* Found = SlotMaterials.Find(SlotName))
+					{
+						Mesh->SetMaterial(Index, *Found);
+					}
+					else
+					{
+						Missing.Add(SlotName.ToString());
+					}
+				}
+
+				SetCanonicalSource(Mesh, CanonicalDir / Category / Name);
+				Mesh->PostEditChange();
+				SaveAsset(Mesh);
+				++Count;
+
+				const FBox Box = Mesh->GetBoundingBox();
+				UE_LOG(LogKamra, Display, TEXT("Mesh %s/%s bounds min(%.1f %.1f %.1f) max(%.1f %.1f %.1f), %d slots%s%s"),
+					*Category, *Mesh->GetName(), Box.Min.X, Box.Min.Y, Box.Min.Z, Box.Max.X, Box.Max.Y, Box.Max.Z, Slots.Num(),
+					Missing.Num() ? TEXT(", unmatched: ") : TEXT(""), *FString::Join(Missing, TEXT(",")));
+			}
+		}
+		return Count;
+	}
+}
+
+#endif // WITH_EDITOR
+
+UKamraImportAssetsCommandlet::UKamraImportAssetsCommandlet()
+{
+	IsClient = false;
+	IsEditor = true;
+	IsServer = false;
+	LogToConsole = true;
+}
+
+int32 UKamraImportAssetsCommandlet::Main(const FString& Params)
+{
+#if WITH_EDITOR
+	using namespace KamraImport;
+
+	const FString Canonical = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("SourceAssets/Generated"));
+	FString AudioDir = Canonical / TEXT("Audio");
+	FString TextureDir = Canonical / TEXT("Textures");
+	FString ModelDir = Canonical / TEXT("Models");
+	FParse::Value(*Params, TEXT("AudioDir="), AudioDir);
+	FParse::Value(*Params, TEXT("TextureDir="), TextureDir);
+	FParse::Value(*Params, TEXT("ModelDir="), ModelDir);
+
+	const int32 Sounds = ImportAudio(AudioDir, Canonical / TEXT("Audio"));
+	const int32 Textures = ImportTextures(TextureDir, Canonical / TEXT("Textures"));
+	UMaterial* Master = BuildMasterMaterial();
+	const TMap<FName, UMaterialInterface*> SurfaceMap = BuildSurfaceInstances(Master);
+	const int32 Meshes = ImportMeshes(ModelDir, Canonical / TEXT("Models"), SurfaceMap);
+
+	UE_LOG(LogKamra, Display, TEXT("KamraImportAssets: %d sounds, %d textures, %d materials, %d meshes."), Sounds, Textures, SurfaceMap.Num(), Meshes);
+	return (Sounds > 0 && Meshes > 0) ? 0 : 1;
+#else
+	return 1;
+#endif
+}

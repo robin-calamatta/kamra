@@ -68,4 +68,8 @@ public:
 	/** Console: load the last checkpoint (QA / debugging) */
 	UFUNCTION(Exec)
 	void KamraLoad();
+
+	/** Console: visual QA. Visits fixed viewpoints and saves screenshots to Saved/Screenshots/KamraTour. Pass 1 to quit afterwards. */
+	UFUNCTION(Exec)
+	void KamraPhotoTour(int32 QuitWhenDone = 0);
 };
