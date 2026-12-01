@@ -15,7 +15,9 @@ uv run --with numpy --with scipy Tools/Audio/generate_audio.py
 ```
 
 - Output goes to `SourceAssets/Generated/Audio/*.wav` (48 kHz, 16-bit, about 40 MB, about 30 s to build).
-- A full run also rewrites `Docs/assets/AUDIO_MANIFEST.md`.
+- A full run also rewrites `Docs/assets/AUDIO_MANIFEST.md` and `SourceAssets/Generated/Audio/audition.html`.
+  The audition page is for listening: open it from disk in any browser, click a sound to play it, and let the loops
+  repeat to check their seams.
 - `--only Door Knock` rebuilds only the sounds whose names contain those words, and leaves the manifest alone.
 - `--out DIR` writes somewhere else.
 
