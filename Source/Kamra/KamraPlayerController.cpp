@@ -14,6 +14,7 @@
 #include "Save/KamraCheckpointSubsystem.h"
 #include "UI/KamraHUD.h"
 #include "Debug/KamraPhotoTour.h"
+#include "Debug/KamraAutoplay.h"
 #include "EnhancedInputComponent.h"
 #include "UI/KamraMenuInputComponent.h"
 
@@ -123,6 +124,18 @@ void AKamraPlayerController::KamraPhotoTour(int32 QuitWhenDone)
 	{
 		Tour->bQuitWhenDone = QuitWhenDone != 0;
 		Tour->FinishSpawning(FTransform::Identity);
+	}
+}
+
+void AKamraPlayerController::KamraAutoplay(const FString& Mode, int32 QuitWhenDone)
+{
+	FActorSpawnParameters Params;
+	Params.bDeferConstruction = true;
+	if (AKamraAutoplay* Autoplay = GetWorld()->SpawnActor<AKamraAutoplay>(AKamraAutoplay::StaticClass(), FTransform::Identity, Params))
+	{
+		Autoplay->Mode = Mode == TEXT("full") ? FString() : Mode;
+		Autoplay->bQuitWhenDone = QuitWhenDone != 0;
+		Autoplay->FinishSpawning(FTransform::Identity);
 	}
 }
 

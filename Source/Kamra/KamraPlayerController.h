@@ -77,4 +77,8 @@ public:
 	/** Console: visual QA. Visits fixed viewpoints and saves screenshots to Saved/Screenshots/KamraTour. Pass 1 to quit afterwards. */
 	UFUNCTION(Exec)
 	void KamraPhotoTour(int32 QuitWhenDone = 0);
+
+	/** Console: QA autoplay of the slice in the real level. Mode: "" (full run) or "death". Quit: 1 to quit afterwards. */
+	UFUNCTION(Exec)
+	void KamraAutoplay(const FString& Mode, int32 QuitWhenDone = 0);
 };

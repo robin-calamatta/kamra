@@ -669,7 +669,8 @@ namespace KamraDevMap
 
 		B.Sconce(TEXT("Exterior_Sconce_W"), FVector(-160, -522, 200), -90.0f, 22.0f, Tungsten);
 		B.Sconce(TEXT("Exterior_Sconce_E"), FVector(160, -522, 200), -90.0f, 22.0f, Tungsten);
-		B.Light(TEXT("Light_Exterior_Moon"), FVector(0, -1150, 650), 30.0f, Cold, 1800.0f);
+		B.Light(TEXT("Light_Exterior_Moon"), FVector(0, -1150, 650), 70.0f, Cold, 1900.0f);
+		B.Light(TEXT("Light_Exterior_Facade"), FVector(0, -1000, 420), 25.0f, Cold, 900.0f);
 
 		AKamraSnowfall* Snow = B.World->SpawnActor<AKamraSnowfall>(FVector(0, -950, 300), FRotator::ZeroRotator);
 		Snow->Extent = FVector(800, 460, 320);
