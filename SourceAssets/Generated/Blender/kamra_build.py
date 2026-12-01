@@ -69,6 +69,11 @@ MATS = {
     'M_Mirror_Glass':        ('#C8CCCC', 0.05, 1.0, {}),
     'M_Stone_Grey':          ('#6E6A64', 0.85, 0.0, {}),
     'M_Paint_Olive':         ('#5E604A', 0.55, 0.2, {}),
+    # winter garden (frozen conservatory)
+    'M_PalmTrunk_Dead':      ('#5A5048', 0.90, 0.0, {}),
+    'M_Frond_Dead':          ('#6B5A3A', 0.85, 0.0, {}),
+    'M_Ice':                 ('#CFE3EA', 0.05, 0.0, {}),
+    'M_Iron':                ('#2A2A2C', 0.45, 0.8, {}),
 }
 
 def make_material(name):
@@ -2749,6 +2754,521 @@ def build_batch3():
     build_ending()
 
 
+# ================================================================= WINTER GARDEN (frozen conservatory)
+PALM, FROND, ICE, WI, GLF = 'M_PalmTrunk_Dead', 'M_Frond_Dead', 'M_Ice', 'M_Iron', 'M_Glass_Frosted'
+
+
+def circ(r, n=12, ph=0.0):
+    return [(r * math.cos(2 * math.pi * j / n + ph), r * math.sin(2 * math.pi * j / n + ph)) for j in range(n)]
+
+
+def bez(p0, p1, p2, n=8):
+    p0, p1, p2 = Vector(p0), Vector(p1), Vector(p2)
+    return [tuple((1 - t) ** 2 * p0 + 2 * (1 - t) * t * p1 + t * t * p2) for t in (i / n for i in range(n + 1))]
+
+
+def spine_frames(pts):
+    """(pos, tangent, side, up) per point; the side vector is parallel-transported so sections don't flip."""
+    pts = [Vector(p) for p in pts]
+    n = len(pts)
+    out, side = [], None
+    for i in range(n):
+        t = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        if side is None:
+            ref = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
+            side = t.cross(ref).normalized()
+        else:
+            side = (side - t * side.dot(t)).normalized()
+        out.append((pts[i], t, side, side.cross(t).normalized()))
+    return out
+
+
+def sweep(b, pts, prof, mat, cap=True, smooth=True):
+    """Loft a cross-section along a polyline. prof(i, n) -> [(side, up)] offsets."""
+    fr = spine_frames(pts)
+    n = len(fr)
+    rings = [[tuple(p + s * a + u * c) for a, c in prof(i, n)] for i, (p, t, s, u) in enumerate(fr)]
+    return loft(b, rings, mat, cap0=tuple(fr[0][0]) if cap else None, cap1=tuple(fr[-1][0]) if cap else None, smooth=smooth)
+
+
+def flat_bar(w, h):
+    return lambda i, n: [(-w, -h), (w, -h), (w, h), (-w, h)]
+
+
+def torus(b, M, R, r, mat, nu=12, nv=4):
+    b.begin()
+    P = [[tuple(M @ Vector(((R + r * math.cos(v)) * math.cos(u), (R + r * math.cos(v)) * math.sin(u), r * math.sin(v))))
+          for v in (2 * math.pi * j / nv for j in range(nv))] for u in (2 * math.pi * i / nu for i in range(nu))]
+    for i in range(nu):
+        for j in range(nv):
+            b.face([P[i][j], P[(i + 1) % nu][j], P[(i + 1) % nu][(j + 1) % nv], P[i][(j + 1) % nv]])
+    return b.end(mat, smooth=True)
+
+
+def cons(name, b, use, pivot, boxes=(), hulls=(), notes='', large=False, floor=True):
+    if floor:                                         # snap millimetre dips (bar corners, root ring) onto z = 0
+        for v in b.bm.verts:
+            if -0.02 < v.co.z < 0:
+                v.co.z = 0.0
+    finish(name, b, 'Conservatory', use, pivot, ucx_boxes=list(boxes), ucx_hulls=list(hulls), notes=notes)
+    tag('ConservatoryLarge' if large else 'Conservatory', 'box' if boxes and not hulls else 'hull')
+
+
+# ---------------------------------------------------------------- dead palms
+def dead_palm(name, H, lean, seed, n_fronds, stubs, broken_frac, use, notes):
+    rnd = random.Random(seed)
+    b = MB()
+    N = int(H / 0.16)
+    lx, ly = lean
+    sp = [(lx * (i / N) ** 1.7 + 0.05 * (i / N) ** 2 * math.sin(7 * i / N + seed),
+           ly * (i / N) ** 1.7 + 0.04 * (i / N) ** 2 * math.cos(5 * i / N + seed), H * i / N) for i in range(N + 1)]
+    noise = [[rnd.uniform(-1, 1) for _ in range(12)] for _ in range(N + 1)]
+
+    def trunk_r(i):
+        t = i / N
+        r = 0.23 + (0.15 - 0.23) * t
+        if t < 0.08:
+            r *= 1 + ((0.08 - t) / 0.08) ** 2 * 0.7                 # root flare
+        return r * (1.07 if i % 2 else 0.97)                         # old leaf-base rings
+
+    def tprof(i, n):
+        r = trunk_r(i)
+        return [(r * (1 + 0.035 * noise[i][j]) * c, r * (1 + 0.035 * noise[i][j]) * s) for j, (c, s) in enumerate(circ(1.0, 12))]
+    sweep(b, sp, tprof, PALM)
+    fr = spine_frames(sp)
+    top = Vector(sp[-1])
+    b.sphere(tuple(top + Vector((0, 0, 0.06))), 0.19, PALM, 10, 6, sz=1.35)
+    # peeling bark strips curling off the trunk
+    for k in range(rnd.randint(11, 15)):
+        i = rnd.randint(2, N - 4)
+        p, t, s, u = fr[i]
+        a = rnd.uniform(0, 2 * math.pi)
+        rad = s * math.cos(a) + u * math.sin(a)
+        L = rnd.uniform(0.14, 0.32)
+        base = p + rad * trunk_r(i) * 0.98
+        pts = [tuple(base - t * L * f + rad * (0.012 + 0.09 * f * f)) for f in (0, 0.25, 0.5, 0.75, 1.0)]
+        w0 = rnd.uniform(0.02, 0.04)
+        sweep(b, pts, lambda i2, n2, w0=w0: [(-w0 * (1 - 0.6 * i2 / (n2 - 1)), -0.003), (w0 * (1 - 0.6 * i2 / (n2 - 1)), -0.003),
+                                             (w0 * (1 - 0.6 * i2 / (n2 - 1)), 0.003), (-w0 * (1 - 0.6 * i2 / (n2 - 1)), 0.003)], PALM, smooth=False)
+    # snapped old leaf stalks pointing up
+    for k in range(stubs):
+        a = rnd.uniform(0, 2 * math.pi)
+        d = Vector((0.55 * math.cos(a), 0.55 * math.sin(a), 1.0)).normalized()
+        p0 = top + Vector((0, 0, 0.1))
+        ttube(b, tuple(p0), tuple(p0 + d * rnd.uniform(0.35, 0.8)), 0.03, 0.012, FROND, 6)
+    # dead fronds: short rise, then hanging limp against the trunk
+    for k in range(n_fronds):
+        a = 2 * math.pi * k / n_fronds + rnd.uniform(-0.25, 0.25)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        L = rnd.uniform(1.6, 2.6)
+        snapped = rnd.random() < broken_frac
+        if snapped:
+            L *= rnd.uniform(0.45, 0.7)
+        e0 = math.radians(rnd.uniform(15, 45))
+        e1 = math.radians(rnd.uniform(-89, -76))
+        knee = rnd.uniform(0.18, 0.32)
+        steps = 14
+        p = top + d * 0.12 + Vector((0, 0, rnd.uniform(-0.12, 0.12)))
+        pts = [tuple(p)]
+        for i in range(steps):
+            f = min(1.0, ((i + 0.5) / steps) / knee)
+            e = e0 + (e1 - e0) * (f ** (0.25 if snapped else 0.7))
+            sw = 0.25 * math.sin(i * 0.7 + k)                        # slight sideways sway
+            dd = d * math.cos(e) + Vector((0, 0, math.sin(e))) + Vector((-d.y, d.x, 0)) * sw * 0.15
+            p = p + dd.normalized() * (L / steps)
+            pts.append(tuple(p))
+        wid = [rnd.uniform(0.55, 1.1) for _ in range(steps + 1)]
+
+        def fprof(i, n, wid=wid):
+            t = i / (n - 1)
+            w = 0.022 if t < 0.22 else 0.2 * (1 - (t - 0.22) / 0.78) ** 0.6 * wid[i] + 0.008
+            return [(-w, -0.35 * w), (0, 0.012), (w, -0.35 * w), (0, -0.0024)]
+        sweep(b, pts, fprof, FROND)
+    hulls = []
+    for i0, i1 in ((0, N // 3), (N // 3, 2 * N // 3), (2 * N // 3, N)):
+        hp = []
+        for i in (i0, i1):
+            p, t, s, u = fr[i]
+            r = trunk_r(i) * (1.3 if i == 0 else 1.0)
+            hp += [tuple(p + (s * c + u * sn) * r) for c, sn in circ(1.0, 8)]
+        hulls.append(hp)
+    cons(name, b, use, 'bottom centre (root)', hulls=hulls, notes=notes)
+
+
+# ---------------------------------------------------------------- planter, fountain, bench, figure
+def planter_stone():
+    rnd = random.Random(1888)
+    b = MB()
+    b.box((-0.4, -0.4, 0), (0.4, 0.4, 0.12), STONE, bevel=0.012)
+    b.lathe([(0, 0.12), (0.30, 0.12), (0.30, 0.18), (0.22, 0.24), (0.14, 0.30), (0.12, 0.40), (0.16, 0.44), (0.17, 0.47), (0, 0.47)], STONE, 24)
+    n = 48
+    prof = [(0.46, 0.17), (0.52, 0.27), (0.60, 0.35), (0.70, 0.41), (0.82, 0.45), (0.95, 0.48), (1.04, 0.50),
+            (1.08, 0.54), (1.16, 0.55), (1.20, 0.53), (1.20, 0.47), (1.10, 0.46), (1.06, 0.45)]
+    rings = []
+    for z, r in prof:
+        g = max(0.0, (0.80 - z) / 0.34) if r > 0.46 or z < 1.0 else 0.0
+        rings.append([(r * (1 + 0.06 * g * abs(math.cos(6 * 2 * math.pi * j / n))) * rnd.uniform(0.993, 1.007) * math.cos(2 * math.pi * j / n),
+                       r * (1 + 0.06 * g * abs(math.cos(6 * 2 * math.pi * j / n))) * rnd.uniform(0.993, 1.007) * math.sin(2 * math.pi * j / n), z)
+                      for j in range(n)])
+    loft(b, rings, STONE, cap0=(0, 0, 0.46), cap1=(0, 0, 1.06), smooth=True)
+    b.lathe([(0, 1.06), (0.452, 1.06), (0.44, 1.09), (0.3, 1.115), (0, 1.125)], SNOW, 24)   # frozen soil under snow
+    cons('SM_Planter_Stone', b, 'Round stone urn planter for the Winter Garden (frozen soil, nothing alive)', 'bottom centre',
+         boxes=[((-0.4, -0.4, 0), (0.4, 0.4, 0.12))],
+         hulls=[[(r * c, r * s, z) for (r, z) in ((0.3, 0.12), (0.55, 1.2)) for c, s in circ(1.0, 8)]],
+         notes='1.2 m tall, 1.1 m across the rim, gadrooned bowl on a square plinth; snow-crusted soil cap.')
+
+
+def ice_curtain(b, R, z0, z1, n, rnd, full=0.25, th=0.018, bow=0.07):
+    """Water frozen while spilling over a bowl rim: scalloped sheet plus drips, from z0 down toward z1."""
+    H = z0 - z1
+    K = 5
+    Ls = [H if rnd.random() < full else rnd.uniform(0.12, 0.75) * H for _ in range(n)]
+    Ls = [Ls[j] if Ls[j] >= H else (Ls[j - 1] + 2 * Ls[j] + Ls[(j + 1) % n]) / 4 for j in range(n)]
+    Ls = [min(L, H) for L in Ls]
+    O, I = [], []
+    for j in range(n):
+        c, s = math.cos(2 * math.pi * j / n), math.sin(2 * math.pi * j / n)
+        oj, ij = [], []
+        for k in range(K + 1):
+            dd = Ls[j] * k / K
+            r = R + 0.01 + bow * (dd / H) ** 0.6
+            oj.append((c * (r + th), s * (r + th), z0 - dd))
+            ij.append((c * (r - th), s * (r - th), z0 - dd))
+        O.append(oj); I.append(ij)
+    b.begin()
+    for j in range(n):
+        q = (j + 1) % n
+        for k in range(K):
+            b.face([O[j][k], O[q][k], O[q][k + 1], O[j][k + 1]])
+            b.face([I[j][k + 1], I[q][k + 1], I[q][k], I[j][k]])
+        b.face([O[j][K], O[q][K], I[q][K], I[j][K]])
+        b.face([I[j][0], I[q][0], O[q][0], O[j][0]])
+    b.end(ICE, smooth=True)
+    for j in range(n):
+        if rnd.random() < 0.45 and Ls[j] < H * 0.9:
+            x, y, z = O[j][K]
+            f = (R + 0.01 + bow * (Ls[j] / H) ** 0.6) / math.hypot(x, y)
+            l = min(rnd.uniform(0.05, 0.2), H - Ls[j] - 0.01)
+            ttube(b, (x * f, y * f, z + 0.01), (x * f, y * f, z - l), 0.02, 0.002, ICE, 6)
+
+
+def fountain_frozen():
+    rnd = random.Random(1907)
+    b = MB()
+    b.lathe([(0, 0), (1.50, 0), (1.53, 0.05), (1.49, 0.09), (1.47, 0.42), (1.52, 0.46), (1.53, 0.55), (1.38, 0.55),
+             (1.36, 0.50), (1.36, 0.12), (0, 0.12)], STONE, 32)
+    b.cyl(1.365, 0.11, 0.38, ICE, 32)                                                   # basin frozen solid
+    for k in range(6):                                                                  # heaved ice plates
+        a = rnd.uniform(0, 2 * math.pi); r = rnd.uniform(0.5, 1.15)
+        w, h = rnd.uniform(0.1, 0.22), rnd.uniform(0.05, 0.14)
+        M = Tr(r * math.cos(a), r * math.sin(a), 0.38) @ Rz(math.degrees(a) + rnd.uniform(60, 120)) @ Rx(rnd.uniform(20, 50))
+        b.hull([(x, y, z) for x in (-w, w) for y in (-0.015, 0.015) for z in (-0.03, h)], ICE, M)
+    b.lathe([(0, 0.37), (0.34, 0.37), (0.34, 0.46), (0.26, 0.52), (0.17, 0.62), (0.15, 0.85), (0.19, 0.95), (0.24, 1.0), (0, 1.0)], STONE, 20)
+    b.lathe([(0, 0.98), (0.2, 0.98), (0.5, 1.06), (0.78, 1.22), (0.88, 1.30), (0.89, 1.37), (0.82, 1.37), (0.80, 1.32), (0, 1.32)], STONE, 32)
+    b.cyl(0.81, 1.31, 1.35, ICE, 32)
+    ice_curtain(b, 0.885, 1.33, 0.38, 24, rnd, full=0.22)
+    b.lathe([(0, 1.34), (0.16, 1.34), (0.12, 1.42), (0.09, 1.6), (0.12, 1.68), (0.15, 1.72), (0, 1.72)], STONE, 16)
+    b.lathe([(0, 1.70), (0.1, 1.70), (0.3, 1.78), (0.44, 1.88), (0.46, 1.94), (0.41, 1.94), (0.40, 1.91), (0, 1.91)], STONE, 24)
+    b.cyl(0.41, 1.90, 1.93, ICE, 24)
+    ice_curtain(b, 0.455, 1.91, 1.35, 20, rnd, full=0.3, bow=0.05)
+    b.lathe([(0, 1.92), (0.07, 1.92), (0.05, 2.05), (0.08, 2.12), (0.05, 2.2), (0.03, 2.24), (0, 2.24)], STONE, 12)
+    # the jet, frozen mid-air: a lumpy spout and arcs falling back into the top bowl
+    jet = [(0.0, 0.0, 2.2 + 0.42 * i / 8) for i in range(9)]
+    jn = [rnd.uniform(0.85, 1.2) for _ in jet]
+    sweep(b, jet, lambda i, n: circ(0.045 * jn[i] * (1 - 0.45 * i / (n - 1)), 8), ICE)
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + rnd.uniform(-0.2, 0.2)
+        pts = []
+        for i in range(11):
+            u = i / 10
+            rho = 0.4 * u
+            pts.append((rho * math.cos(a), rho * math.sin(a), 2.55 + 0.15 * u - 0.75 * u * u + 0.01 * math.sin(9 * u + k)))
+        sweep(b, pts, lambda i, n: circ(0.03 * (1 - 0.5 * i / (n - 1)) * rnd.uniform(0.8, 1.2), 6), ICE)
+        b.sphere((0.4 * math.cos(a), 0.4 * math.sin(a), 1.95), 0.035, ICE, 8, 4, sz=0.6)
+    cons('SM_Fountain_Frozen', b, 'Three-tier Winter Garden fountain, frozen mid-flow (centrepiece)', 'bottom centre',
+         hulls=[[(1.53 * c, 1.53 * s, z) for z in (0, 0.55) for c, s in circ(1.0, 8)],
+                [(r * c, r * s, z) for r, z in ((0.34, 0.37), (0.97, 1.37), (0.5, 1.95)) for c, s in circ(1.0, 8)] + [(0, 0, 2.62)]],
+         notes='3.06 m basin, tiers at 1.37 m and 1.94 m. Every bowl is frozen solid; ice curtains hang from both rims '
+               '(some reach the tier below) and the jet is frozen in five arcs. Stone is M_Stone_Grey, all ice is M_Ice.')
+
+
+def bench_iron():
+    b = MB()
+    W = 1.6
+    back = [(0.0, -0.12, 0.44), (0.0, -0.09, 0.70), (0.0, -0.03, 0.92)]
+
+    def back_at(t):
+        return Vector(bez(*back, n=1000)[int(round(t * 1000))])
+    frames = [0.015, W / 2, W - 0.015]
+    for xf in frames:
+        X = lambda pts: [(xf, y, z) for _, y, z in pts]
+        sweep(b, X(bez((0, -0.60, 0.05), (0, -0.52, 0.22), (0, -0.56, 0.44), 8)), flat_bar(0.015, 0.011), WI)
+        torus(b, Tr(xf, -0.63, 0.05) @ Ry(90), 0.035, 0.009, WI, 10, 4)                        # foot scroll
+        sweep(b, X(bez((0, -0.03, 0.0), (0, -0.1, 0.22), (0, -0.12, 0.44), 8)), flat_bar(0.015, 0.011), WI)
+        sweep(b, X(bez(*back, n=8)), flat_bar(0.015, 0.011), WI)
+        sweep(b, [(xf, -0.6, 0.42), (xf, -0.1, 0.42)], flat_bar(0.012, 0.015), WI)
+        if xf != W / 2:
+            sweep(b, X(bez((0, -0.105, 0.66), (0, -0.35, 0.74), (0, -0.6, 0.64), 8)), flat_bar(0.014, 0.011), WI)
+            torus(b, Tr(xf, -0.6, 0.6) @ Ry(90), 0.04, 0.009, WI, 10, 4)                        # arm scroll
+            sweep(b, [(xf, -0.6, 0.56), (xf, -0.58, 0.44)], flat_bar(0.01, 0.01), WI)
+    for y in [-0.56 + 0.084 * i for i in range(6)]:                                            # seat straps
+        b.box((0.0, y - 0.025, 0.435), (W, y + 0.025, 0.447), WI)
+    for t in (0.12, 0.6, 0.84):
+        p = back_at(t)
+        sweep(b, [(0.0, p.y, p.z), (W, p.y, p.z)], flat_bar(0.01, 0.01), WI)
+    top = [(W * i / 12, back_at(1.0).y, back_at(1.0).z + 0.03 * math.sin(math.pi * i / 12)) for i in range(13)]
+    sweep(b, top, flat_bar(0.012, 0.012), WI)
+    x = 0.1
+    while x < W - 0.05:
+        if all(abs(x - f) > 0.05 for f in frames):
+            sweep(b, [(x, back_at(t).y, back_at(t).z) for t in (0.12, 0.28, 0.44, 0.6)], flat_bar(0.006, 0.006), WI, smooth=False)
+        x += 0.1
+    pa, pb = back_at(0.6), back_at(0.84)
+    R = (pb - pa).length / 2 - 0.012
+    c0 = back_at(0.72)
+    tng = (pb - pa).normalized()
+    nrm = Vector((1, 0, 0)).cross(tng)
+    x = 0.04 + R
+    while x < W - 0.04 - R:
+        if all(abs(x - f) > R + 0.015 for f in frames):
+            torus(b, Tr(x, c0.y, c0.z) @ align_z(nrm), R, 0.006, WI, 12, 4)
+        x += 2 * R + 0.012
+    cons('SM_Bench_Iron', b, 'Wrought-iron garden bench (Winter Garden seating, hiding spot is behind it, not under)', FLOOR_PIVOT,
+         boxes=[((0, -0.68, 0), (W, 0, 0.45)), ((0, -0.14, 0.45), (W, 0, 0.97))],
+         notes='1.6 m wide, seat 0.45 m, back 0.95 m. Flat-bar frames with scrolled feet and arms, strap seat, spindle-and-ring back.')
+
+
+def garden_figure():
+    rnd = random.Random(1923)
+    b = MB()
+    b.box((-0.28, -0.28, 0), (0.28, 0.28, 0.14), STONE, bevel=0.02)
+    lv = [(0.14, 0.30, 0.25), (0.40, 0.27, 0.22), (0.75, 0.22, 0.17), (1.00, 0.18, 0.135), (1.12, 0.185, 0.135),
+          (1.30, 0.21, 0.14), (1.42, 0.225, 0.13), (1.48, 0.20, 0.12), (1.52, 0.12, 0.09), (1.55, 0.065, 0.06)]
+    n = 24
+    rings = []
+    for z, a, bb in lv:
+        fold = max(0.0, (0.9 - z) / 0.76)
+        ring = []
+        for j, (x, y, zz) in enumerate(se_ring(0, 0, a, bb, z, n, 2.4)):
+            k = (1 + 0.05 * fold * math.sin(7 * 2 * math.pi * j / n + 0.6)) * rnd.uniform(0.985, 1.015)
+            ring.append((x * k, y * k, zz))
+        rings.append(ring)
+    loft(b, rings, STONE, cap0=(0, 0, 0.14), cap1=(0, 0, 1.56), smooth=True)
+    b.cyl(0.055, 1.5, 1.64, STONE, 10)
+    b.sphere((0, 0, 0.115), 0.1, STONE, 12, 8, Tr(0, 0, 1.6) @ Rx(14), sz=1.22)                # smooth, featureless head, bowed
+    for sx in (-1, 1):
+        sh, el, wr = (sx * 0.2, 0.0, 1.42), (sx * 0.21, -0.05, 1.13), (sx * 0.05, -0.19, 1.03)
+        b.sphere(sh, 0.06, STONE, 10, 6)
+        ttube(b, sh, el, 0.055, 0.05, STONE, 10)
+        ttube(b, el, wr, 0.05, 0.064, STONE, 10)
+    b.sphere((0, -0.2, 1.03), 0.058, STONE, 10, 6, sz=0.8)                                      # clasped hands
+    cons('SM_GardenFigure', b, 'Weathered stone figure of a waiting guest in a long coat, head bowed (Winter Garden)', 'bottom centre (plinth)',
+         boxes=[((-0.28, -0.28, 0), (0.28, 0.28, 0.14))],
+         hulls=[[(r * c, r * s, z) for r, z in ((0.3, 0.14), (0.25, 1.45)) for c, s in circ(1.0, 8)] + [(0, -0.05, 1.84)]],
+         notes='1.84 m with its 14 cm plinth. Faceless, plain coat, hands clasped; original, no religious or classical motif.')
+
+
+# ---------------------------------------------------------------- glazed bays, roof rib, icicles
+CB_W, CB_SPRING, CB_RC = 4.0, 7.5, 2.5
+CB_PHI = math.atan2(6, 8)                    # eaves curve turns 36.87 deg to meet the 16 m roof rib tangentially
+CB_S1 = CB_SPRING + CB_RC * CB_PHI           # length of the bay's side profile
+
+
+def cb_pt(s):
+    if s <= CB_SPRING:
+        return Vector((0.0, s)), Vector((0.0, 1.0))
+    f = min(s - CB_SPRING, CB_RC * CB_PHI) / CB_RC
+    return Vector((-CB_RC + CB_RC * math.cos(f), CB_SPRING + CB_RC * math.sin(f))), Vector((-math.sin(f), math.cos(f)))
+
+
+def cbW(x, s, off):
+    """Bay surface point: x across the bay, s along the side profile, off inward (toward the room, -Y)."""
+    p, t = cb_pt(s)
+    q = p + Vector((-t.y, t.x)) * off
+    return (x, q.x, q.y)
+
+
+def cb_samples(s0, s1, step=0.2):
+    out = [s0]
+    if s1 > CB_SPRING:
+        a = max(s0, CB_SPRING)
+        if a > s0:
+            out.append(a)
+        k = max(1, int(math.ceil((s1 - a) / step)))
+        out += [a + (s1 - a) * i / k for i in range(1, k + 1)]
+    else:
+        out.append(s1)
+    return out
+
+
+def cb_bar_s(b, xc, w, s0, s1, o0, o1, mat=WI):
+    ss = cb_samples(s0, s1)
+    rings = [[cbW(xc - w, s, o0), cbW(xc + w, s, o0), cbW(xc + w, s, o1), cbW(xc - w, s, o1)] for s in ss]
+    loft(b, rings, mat, cap0=cbW(xc, ss[0], (o0 + o1) / 2), cap1=cbW(xc, ss[-1], (o0 + o1) / 2), smooth=False)
+
+
+def cb_bar_x(b, x0, x1, s, h, o0, o1, mat=WI):
+    b.hull([cbW(x, min(max(s + ds, 0.0), CB_S1), o) for x in (x0, x1) for ds in (-h, h) for o in (o0, o1)], mat)
+
+
+def cb_pane(b, x0, x1, s0, s1, o0=0.041, o1=0.049):
+    ss = cb_samples(s0, s1)
+    F = [(cbW(x0, s, o0), cbW(x1, s, o0)) for s in ss]
+    B = [(cbW(x0, s, o1), cbW(x1, s, o1)) for s in ss]
+    b.begin()
+    for i in range(len(ss) - 1):
+        b.face([F[i][0], F[i][1], F[i + 1][1], F[i + 1][0]])
+        b.face([B[i][0], B[i + 1][0], B[i + 1][1], B[i][1]])
+        b.face([F[i][0], F[i + 1][0], B[i + 1][0], B[i][0]])
+        b.face([F[i][1], B[i][1], B[i + 1][1], F[i + 1][1]])
+    b.face([F[0][0], B[0][0], B[0][1], F[0][1]])
+    b.face([F[-1][0], F[-1][1], B[-1][1], B[-1][0]])
+    b.end(GLF)
+
+
+def cb_tri(b, xs, o0=0.041, o1=0.049):
+    A = [cbW(x, s, o0) for x, s in xs]
+    B = [cbW(x, s, o1) for x, s in xs]
+    b.begin()
+    b.face(A); b.face(list(reversed(B)))
+    for i in range(3):
+        k = (i + 1) % 3
+        b.face([A[i], A[k], B[k], B[i]])
+    b.end(GLF)
+
+
+def cb_shards(b, x0, x1, s0, s1, rnd):
+    """Jagged glass left in the frame of a smashed pane."""
+    cx, cs = (x0 + x1) / 2, (s0 + s1) / 2
+    for (ax, a_s), (bx, b_s) in (((x0, s0), (x1, s0)), ((x1, s0), (x1, s1)), ((x1, s1), (x0, s1)), ((x0, s1), (x0, s0))):
+        cuts = [0.0] + sorted(rnd.uniform(0.05, 0.95) for _ in range(rnd.randint(2, 4))) + [1.0]
+        for t0, t1 in zip(cuts, cuts[1:]):
+            if rnd.random() < 0.3 or t1 - t0 < 0.08:
+                continue
+            p0 = (ax + (bx - ax) * t0, a_s + (b_s - a_s) * t0)
+            p1 = (ax + (bx - ax) * t1, a_s + (b_s - a_s) * t1)
+            tm = rnd.uniform(0.3, 0.7)
+            m = (ax + (bx - ax) * (t0 + (t1 - t0) * tm), a_s + (b_s - a_s) * (t0 + (t1 - t0) * tm))
+            f = rnd.uniform(0.12, 0.42)
+            apex = (m[0] + (cx - m[0]) * f, m[1] + (cs - m[1]) * f)
+            cb_tri(b, [p0, p1, apex])
+
+
+def conservatory_bay(name, broken=(), seed=1851):
+    rnd = random.Random(seed)
+    b = MB()
+    W = CB_W
+    b.box((0, -0.2, 0), (W, 0, 0.56), STONE)                                         # dwarf wall
+    b.box((0, -0.24, 0.56), (W, 0, 0.6), STONE, bevel=0.008)                         # sill
+    xb = [0.03, 1.0, 2.0, 3.0, W - 0.03]
+    sb = [0.6 + (CB_SPRING - 0.6) * i / 6 for i in range(7)] + [CB_SPRING + CB_RC * CB_PHI * i / 2 for i in (1, 2)]
+    for xc in (0.03, W - 0.03):                                                       # half posts (two make one at bay joints)
+        cb_bar_s(b, xc, 0.03, 0.0, CB_S1, 0.0, 0.14)
+        cb_bar_x(b, max(0.0, xc - 0.045), min(W, xc + 0.045), CB_SPRING, 0.07, 0.0, 0.17)   # capital at the springing
+    for xc in (1.0, 2.0, 3.0):
+        cb_bar_s(b, xc, 0.018, 0.6, CB_S1, 0.0, 0.09)
+    for i, s in enumerate(sb):
+        if i == len(sb) - 1:
+            cb_bar_x(b, 0.0, W, CB_S1 - 0.06, 0.06, 0.0, 0.16)                       # gutter / eaves plate
+        else:
+            cb_bar_x(b, 0.06, W - 0.06, s, 0.03 if i == 0 else 0.018, 0.0, 0.09)
+    for ci in range(4):
+        for ri in range(len(sb) - 1):
+            if (ci, ri) in broken:
+                cb_shards(b, xb[ci], xb[ci + 1], sb[ri], sb[ri + 1], rnd)
+            else:
+                cb_pane(b, xb[ci], xb[ci + 1], sb[ri], sb[ri + 1])
+    if broken:
+        low = [c for c in broken if c[1] == 0]
+        for ci, ri in low:                                                            # snow blown in through the low hole
+            xm = (xb[ci] + xb[ci + 1]) / 2
+            b.lathe([(0, 0), (0.6, 0), (0.45, 0.05), (0.2, 0.09), (0, 0.1)], SNOW, 16,
+                    Tr(xm, -0.75, 0) @ Matrix.Diagonal(Vector((1.3, 0.85, 1.0, 1.0))))
+            b.lathe([(0, 0), (0.5, 0), (0.3, 0.035), (0, 0.05)], SNOW, 12,
+                    Tr(xm, -0.12, 0.6) @ Matrix.Diagonal(Vector((0.9, 0.22, 1.0, 1.0))))
+        for k in range(7):                                                            # glass on the floor inside
+            tri = [(rnd.uniform(-0.12, 0.12), rnd.uniform(-0.1, 0.1)) for _ in range(3)]
+            slab_poly(b, tri, 0.0, 0.005, GLF, fit=False,
+                      M=Tr(rnd.uniform(0.9, 2.2), rnd.uniform(-1.2, -0.35), 0.0) @ Rz(rnd.uniform(0, 360)))
+    curve = [cbW(x, s, o) for x in (0, W) for s in cb_samples(CB_SPRING, CB_S1, 0.5) for o in (0, 0.14)]
+    return b, [((0, -0.24, 0), (W, 0, 0.6)), ((0, -0.14, 0.6), (W, 0, CB_SPRING))], [curve]
+
+
+def build_bays():
+    note = ('4 m wide x 9 m tall. Stone dwarf wall to 0.6 m, glazing to 7.5 m, then an eaves curve (r 2.5 m) that ends at '
+            '(y -0.5, z 9.0) tangent to SM_GlassRoof_Truss. Outside face on y=0; four columns of panes on thin iron bars; '
+            'half posts at x=0 and x=4 so neighbouring bays share a full post.')
+    b, bx, hl = conservatory_bay('SM_Conservatory_Bay_4m')
+    cons('SM_Conservatory_Bay_4m', b, 'Winter Garden glazed wall bay (repeat every 4 m)', FLOOR_PIVOT, boxes=bx, hulls=hl,
+         notes=note, large=True)
+    b, bx, hl = conservatory_bay('SM_Conservatory_Bay_Broken', broken={(1, 0), (2, 3)}, seed=1852)
+    cons('SM_Conservatory_Bay_Broken', b, 'Same bay with two panes smashed out, glass on the floor and snow blowing in', FLOOR_PIVOT,
+         boxes=bx, hulls=hl, large=True,
+         notes='Broken panes: column 2 lowest row (0.6-1.75 m, too small to climb through) and column 3 fourth row. '
+               'Jagged shards stay in both frames; seven shards and a snow drift lie inside (to y -1.3). Collision is unchanged.')
+
+
+def roof_rib():
+    b = MB()
+    cy, cz = -8.0, -6.0                                   # outer flange: r 10 m, springing at (0,0,0) and (0,-16,0), rise 4 m
+
+    def P(r, t):                                          # t 0..1 along the arch; each radius is trimmed at z = 0
+        a0 = math.asin(-cz / r)
+        a = a0 + (math.pi - 2 * a0) * t
+        return Vector((0.0, cy + r * math.cos(a), cz + r * math.sin(a)))
+
+    def flange(ro, ri, w=0.04, n=48):
+        rings = [[tuple(P(ro, i / n) + Vector((-w, 0, 0))), tuple(P(ro, i / n) + Vector((w, 0, 0))),
+                  tuple(P(ri, i / n) + Vector((w, 0, 0))), tuple(P(ri, i / n) + Vector((-w, 0, 0)))] for i in range(n + 1)]
+        loft(b, rings, WI, cap0=tuple((P(ro, 0) + P(ri, 0)) / 2), cap1=tuple((P(ro, 1) + P(ri, 1)) / 2), smooth=False)
+    flange(10.0, 9.95)
+    flange(9.65, 9.6)
+    N = 36
+    for k in range(N):                                    # zig-zag lattice web
+        p0 = P(9.95 if k % 2 == 0 else 9.65, k / N)
+        p1 = P(9.65 if k % 2 == 0 else 9.95, (k + 1) / N)
+        d = p1 - p0
+        perp = Vector((0, -d.z, d.y)).normalized() * 0.012
+        b.hull([tuple(p + Vector((x, 0, 0)) + perp * s) for p in (p0, p1) for x in (-0.012, 0.012) for s in (-1, 1)], WI)
+    for y0, y1 in ((0.0, -0.53), (-16.0, -15.47)):        # shoes
+        b.box((-0.08, min(y0, y1), 0.0), (0.08, max(y0, y1), 0.03), WI)
+    torus(b, Tr(0, cy, cz + 9.8) @ Ry(90), 0.11, 0.018, WI, 12, 4)                       # crown rosette
+    b.sphere((0, 0, 0), 0.035, WI, 8, 4, Tr(0, cy, cz + 9.8) @ Ry(90))
+    cons('SM_GlassRoof_Truss', b, 'Curved iron roof rib spanning the Winter Garden (one per bay joint)', 'outer springing point (0,0,0); spans to (0,-16,0)',
+         notes='Segmental lattice rib: outer flange r 10 m (glass line), inner flange r 9.6 m, rise 4 m, 8 cm thick, centred on x = 0. '
+               'Place at bay-local (0, -0.5, 9.0) on every bay joint; the opposite bay row is rotated 180 deg with its back line 17 m away. '
+               'Overhead only, no collision.', large=True)
+
+
+def icicles_row():
+    rnd = random.Random(1966)
+    b = MB()
+    b.box((0, -0.035, -0.025), (2.0, 0.035, 0.0), ICE, bevel=0.01)
+    x = 0.04
+    while x < 1.94:
+        L = rnd.uniform(0.06, 0.28) if rnd.random() < 0.7 else rnd.uniform(0.35, 0.75)
+        r = 0.008 + 0.035 * L
+        prof = [(0, 0), (r, 0), (r * 0.82, -0.28 * L), (r * 0.9, -0.42 * L), (r * 0.55, -0.68 * L), (r * 0.28, -0.88 * L), (0, -L)]
+        b.lathe(prof, ICE, 6, Tr(x, rnd.uniform(-0.015, 0.015), -0.01) @ Rx(rnd.uniform(-4, 4)) @ Ry(rnd.uniform(-4, 4)))
+        x += rnd.uniform(0.035, 0.09)
+    cons('SM_Icicles_Row', b, 'Two metres of icicles to hang under beams, transoms and the bay gutters', 'top-left, centred in depth (x 0-2 m, y = 0, hangs to -Z)',
+         notes='Lengths 6-75 cm; tile end to end (vary yaw 180 deg to hide repeats). No collision.', floor=False)
+
+
+def build_conservatory():
+    dead_palm('SM_DeadPalm_A', 5.6, (0.35, 0.15), 11, 13, 4, 0.15, 'Tall dead palm for the Winter Garden beds',
+              '5.6 m trunk with peeling strips and leaf-base rings; 13 brown fronds hang limp against the trunk; 4 snapped stalks.')
+    dead_palm('SM_DeadPalm_B', 4.3, (-0.6, -0.25), 29, 8, 7, 0.5, 'Shorter, leaning dead palm (more fronds snapped)',
+              '4.3 m, leans 0.65 m; 8 fronds (half snapped short) and 7 bare stalks.')
+    planter_stone()
+    fountain_frozen()
+    bench_iron()
+    garden_figure()
+    icicles_row()
+    build_bays()
+    roof_rib()
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -2770,7 +3290,8 @@ GRID.update({'ExtrasSmall': (-25, 50, 0.7, 0.25, 2.2), 'Extras': (-50, 50, 4.5, 
              'Creature': (-75, 50, 3.0, 0.8, 12),
              'Characters': (-100, 50, 3.0, 0.5, 9), 'Evidence': (-120, 50, 0.3, 0.1, 1.0),
              'Hub': (-140, 50, 3.0, 0.6, 7), 'Expedition': (-170, 50, 3.2, 0.6, 12), 'Ending': (-200, 50, 10, 1.0, 20),
-             'Interiors': (-240, 50, 3.6, 0.6, 16), 'InteriorsLarge': (-290, 50, 9.0, 1.0, 20)})
+             'Interiors': (-240, 50, 3.6, 0.6, 16), 'InteriorsLarge': (-290, 50, 9.0, 1.0, 20),
+             'Conservatory': (-330, 50, 6.0, 1.0, 24), 'ConservatoryLarge': (-370, 50, 20.0, 2.0, 40)})
 ATTACH = {}   # name -> (parent name, matrix relative to parent): display placement for attached parts
 
 def layout():
@@ -2814,6 +3335,7 @@ def build_all():
     build_props()
     build_extras()
     build_batch3()
+    build_conservatory()
     layout()
     return ASSETS
 

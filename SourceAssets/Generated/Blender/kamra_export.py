@@ -289,7 +289,9 @@ SHEETS = [('preview_greybox_kit', ['Greybox'], None), ('preview_furniture', ['Fu
           ('preview_characters', ['Characters'], (0.25, -1.0, 0.25)), ('preview_evidence', ['Evidence'], (0.2, -0.6, 1.0)),
           ('preview_hub', ['Hub'], (0.3, -1.0, 0.35)), ('preview_expedition', ['Expedition'], (0.4, -1.0, 0.6)),
           ('preview_ending_dawn', ['Ending'], (0.35, -1.0, 0.45)),
-          ('preview_interiors', ['Interiors'], (0.4, -1.0, 0.6)), ('preview_interiors_large', ['InteriorsLarge'], (0.6, -1.0, 0.5))]
+          ('preview_interiors', ['Interiors'], (0.4, -1.0, 0.6)), ('preview_interiors_large', ['InteriorsLarge'], (0.6, -1.0, 0.5)),
+          ('preview_conservatory', ['Conservatory'], (0.35, -1.0, 0.35)),
+          ('preview_conservatory_large', ['ConservatoryLarge'], (-0.5, -1.0, 0.35))]
 
 
 def render_previews(cams, only=None, vignettes=True):
@@ -388,6 +390,13 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   centre; the pot rack and large chandelier hang from top centre; the wall safe pivots on the wall surface with its body in +Y;
   the walk-in fridge door is a hinge-pivot leaf that fits SM_DoorFrame_1x2p2. The grand stair rises toward +Y like
   SM_Stair_1p5x5 (top at y=0, z=3). Original 1970s mountain-resort designs; no film set pieces.
+- **Winter Garden (frozen conservatory):** palms, planter, fountain and garden figure use bottom centre; the bench uses the
+  bottom-left-back corner; the icicle row hangs from its top-left edge (x 0–2 m, centred on y = 0, all geometry at z ≤ 0).
+  `SM_Conservatory_Bay_4m` is a wall-style piece: x 0–4 m, outside face on y = 0, 0.6 m stone dwarf wall, glazing to 7.5 m,
+  then an eaves curve (r 2.5 m) ending at (y −0.5, z 9.0). Half posts at x = 0 and x = 4, so bays repeat every 4 m.
+  `SM_GlassRoof_Truss` is a lattice rib whose outer flange is a 16 m segmental arch (r 10 m, rise 4 m), pivot at its outer
+  springing: place one at bay-local (0, −0.5, 9.0) on every bay joint; it meets the eaves curve tangentially. The opposite row of
+  bays is rotated 180° about Z with its back line 17 m away. Original Victorian-style glasshouse; not modelled on a real building.
 - **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
   free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
@@ -414,7 +423,8 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
 `preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
-`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`) and
+`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`, `preview_conservatory`,
+`preview_conservatory_large`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
@@ -428,6 +438,7 @@ linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not e
 - Ending set: dawn sky, distant mountains and trees are not included (lighting/backdrop work in UE).
 - Stiltwalker: the parts have no skeleton; the game animates the separate meshes. The claw is one rigid three-segment piece.
   If its joints must bend individually, split it into per-segment meshes.
+- Winter Garden: no glass roof panes between the ribs, no floor/paths or planting beds, and no gable end wall yet.
 - LODs (UE auto-LOD is fine for these counts), lightmap UVs (generate in UE), and baked normal/roughness maps.
 """
 

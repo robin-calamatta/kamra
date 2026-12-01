@@ -4,7 +4,7 @@ Generated 2026-12-01 by `SourceAssets/Generated/Blender/kamra_export.py` (do not
 **Provenance:** every model and texture below is original work, modelled procedurally in Blender 5.3 (bpy/bmesh) for KAMRA.
 No third-party models, textures, scans, AI generators or asset libraries were used. No logos or text from real brands.
 
-138 meshes, 96898 triangles in total.
+148 meshes, 119574 triangles in total.
 
 ## Conventions
 
@@ -51,6 +51,13 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   centre; the pot rack and large chandelier hang from top centre; the wall safe pivots on the wall surface with its body in +Y;
   the walk-in fridge door is a hinge-pivot leaf that fits SM_DoorFrame_1x2p2. The grand stair rises toward +Y like
   SM_Stair_1p5x5 (top at y=0, z=3). Original 1970s mountain-resort designs; no film set pieces.
+- **Winter Garden (frozen conservatory):** palms, planter, fountain and garden figure use bottom centre; the bench uses the
+  bottom-left-back corner; the icicle row hangs from its top-left edge (x 0–2 m, centred on y = 0, all geometry at z ≤ 0).
+  `SM_Conservatory_Bay_4m` is a wall-style piece: x 0–4 m, outside face on y = 0, 0.6 m stone dwarf wall, glazing to 7.5 m,
+  then an eaves curve (r 2.5 m) ending at (y −0.5, z 9.0). Half posts at x = 0 and x = 4, so bays repeat every 4 m.
+  `SM_GlassRoof_Truss` is a lattice rib whose outer flange is a 16 m segmental arch (r 10 m, rise 4 m), pivot at its outer
+  springing: place one at bay-local (0, −0.5, 9.0) on every bay joint; it meets the eaves curve tangentially. The opposite row of
+  bays is rotated 180° about Z with its back line 17 m away. Original Victorian-style glasshouse; not modelled on a real building.
 - **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
   free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
@@ -196,6 +203,16 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `SM_Lamp_Floor` | `SourceAssets/Generated/Models/Expedition/SM_Lamp_Floor.fbx` | 0.40 × 0.40 × 1.60 | 620 | 2 UCX hulls | bottom centre | Floor lamp with an ivory drum shade (dim warm practical light). Add a dim warm point light at (0, 0, 1.44). Keep it low; darkness is the point. | original, made in Blender for KAMRA |
 | `SM_Mirror_Wall` | `SourceAssets/Generated/Models/Expedition/SM_Mirror_Wall.fbx` | 0.61 × 0.04 × 0.88 | 998 | 1 UCX box | back centre (wall plane y=0, mirror centre at x=0, z=0) | Oval walnut wall mirror; glass is a separate M_Mirror_Glass slot (planar reflection / scare swap). 0.61 x 0.88 m. Mirror face is one plane, UV 0-1, facing -Y. | original, made in Blender for KAMRA |
 | `SM_FrontDoors_Exterior_Dawn` | `SourceAssets/Generated/Models/Exterior/SM_FrontDoors_Exterior_Dawn.fbx` | 6.10 × 9.30 × 4.60 | 1262 | 8 UCX boxes | bottom-left-back of the facade (facade back plane y=0, path ground z=0); the path runs toward -Y | Ending set: the hotel entrance seen from outside at dawn, with steps and a snowy path. 6 m facade, 2 x 2.5 m doorway at 0.45 m up three stone steps, closed glazed doors, two lanterns, 9 m of snow-covered ground with a trodden stone path between low banks. Dawn is lighting, not geometry. SM_EntranceCanopy fits over the door (place at x=1, y=-0.3). | original, made in Blender for KAMRA |
+| `SM_DeadPalm_A` | `SourceAssets/Generated/Models/Conservatory/SM_DeadPalm_A.fbx` | 1.31 × 1.58 × 6.16 | 3220 | 3 UCX hulls | bottom centre (root) | Tall dead palm for the Winter Garden beds. 5.6 m trunk with peeling strips and leaf-base rings; 13 brown fronds hang limp against the trunk; 4 snapped stalks. | original, made in Blender for KAMRA |
+| `SM_DeadPalm_B` | `SourceAssets/Generated/Models/Conservatory/SM_DeadPalm_B.fbx` | 1.61 × 1.19 × 5.04 | 2356 | 3 UCX hulls | bottom centre (root) | Shorter, leaning dead palm (more fronds snapped). 4.3 m, leans 0.65 m; 8 fronds (half snapped short) and 7 bare stalks. | original, made in Blender for KAMRA |
+| `SM_Planter_Stone` | `SourceAssets/Generated/Models/Conservatory/SM_Planter_Stone.fbx` | 1.10 × 1.10 × 1.20 | 1772 | 2 UCX hulls | bottom centre | Round stone urn planter for the Winter Garden (frozen soil, nothing alive). 1.2 m tall, 1.1 m across the rim, gadrooned bowl on a square plinth; snow-crusted soil cap. | original, made in Blender for KAMRA |
+| `SM_Fountain_Frozen` | `SourceAssets/Generated/Models/Conservatory/SM_Fountain_Frozen.fbx` | 3.06 × 3.06 × 2.62 | 4660 | 2 UCX hulls | bottom centre | Three-tier Winter Garden fountain, frozen mid-flow (centrepiece). 3.06 m basin, tiers at 1.37 m and 1.94 m. Every bowl is frozen solid; ice curtains hang from both rims (some reach the tier below) and the jet is frozen in five arcs. Stone is M_Stone_Grey, all ice is M_Ice. | original, made in Blender for KAMRA |
+| `SM_Bench_Iron` | `SourceAssets/Generated/Models/Conservatory/SM_Bench_Iron.fbx` | 1.60 × 0.66 × 0.96 | 3288 | 2 UCX boxes | bottom-left-back corner (back against wall at y=0) | Wrought-iron garden bench (Winter Garden seating, hiding spot is behind it, not under). 1.6 m wide, seat 0.45 m, back 0.95 m. Flat-bar frames with scrolled feet and arms, strap seat, spindle-and-ring back. | original, made in Blender for KAMRA |
+| `SM_GardenFigure` | `SourceAssets/Generated/Models/Conservatory/SM_GardenFigure.fbx` | 0.61 × 0.56 × 1.83 | 1192 | 2 UCX hulls | bottom centre (plinth) | Weathered stone figure of a waiting guest in a long coat, head bowed (Winter Garden). 1.84 m with its 14 cm plinth. Faceless, plain coat, hands clasped; original, no religious or classical motif. | original, made in Blender for KAMRA |
+| `SM_Icicles_Row` | `SourceAssets/Generated/Models/Conservatory/SM_Icicles_Row.fbx` | 2.00 × 0.09 × 0.74 | 1964 | none (decorative) | top-left, centred in depth (x 0-2 m, y = 0, hangs to -Z) | Two metres of icicles to hang under beams, transoms and the bay gutters. Lengths 6-75 cm; tile end to end (vary yaw 180 deg to hide repeats). No collision. | original, made in Blender for KAMRA |
+| `SM_Conservatory_Bay_4m` | `SourceAssets/Generated/Models/Conservatory/SM_Conservatory_Bay_4m.fbx` | 4.00 × 0.63 × 9.00 | 1268 | 3 UCX hulls | bottom-left-back corner (back against wall at y=0) | Winter Garden glazed wall bay (repeat every 4 m). 4 m wide x 9 m tall. Stone dwarf wall to 0.6 m, glazing to 7.5 m, then an eaves curve (r 2.5 m) that ends at (y -0.5, z 9.0) tangent to SM_GlassRoof_Truss. Outside face on y=0; four columns of panes on thin iron bars; half posts at x=0 and x=4 so neighbouring bays share a full post. | original, made in Blender for KAMRA |
+| `SM_Conservatory_Bay_Broken` | `SourceAssets/Generated/Models/Conservatory/SM_Conservatory_Bay_Broken.fbx` | 4.00 × 1.26 × 9.00 | 1572 | 3 UCX hulls | bottom-left-back corner (back against wall at y=0) | Same bay with two panes smashed out, glass on the floor and snow blowing in. Broken panes: column 2 lowest row (0.6-1.75 m, too small to climb through) and column 3 fourth row. Jagged shards stay in both frames; seven shards and a snow drift lie inside (to y -1.3). Collision is unchanged. | original, made in Blender for KAMRA |
+| `SM_GlassRoof_Truss` | `SourceAssets/Generated/Models/Conservatory/SM_GlassRoof_Truss.fbx` | 0.16 × 16.00 × 4.00 | 1384 | none (decorative) | outer springing point (0,0,0); spans to (0,-16,0) | Curved iron roof rib spanning the Winter Garden (one per bay joint). Segmental lattice rib: outer flange r 10 m (glass line), inner flange r 9.6 m, rise 4 m, 8 cm thick, centred on x = 0. Place at bay-local (0, -0.5, 9.0) on every bay joint; the opposite bay row is rotated 180 deg with its back line 17 m away. Overhead only, no collision. | original, made in Blender for KAMRA |
 
 ## Placeholder materials (sRGB base colour)
 
@@ -215,8 +232,11 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `M_Fabric_ForestGreen` | #2F4A35 | 0.90 | 0 | - |
 | `M_Fabric_Mustard` | #C9962B | 0.90 | 0 | - |
 | `M_Fabric_Sage` | #8E9C7E | 0.90 | 0 | - |
+| `M_Frond_Dead` | #6B5A3A | 0.85 | 0 | - |
 | `M_Glass_Frosted` | #DDE6E8 | 0.35 | 0 | alpha=0.35 |
 | `M_Glass_Green` | #2F5A3A | 0.10 | 0 | alpha=0.8 |
+| `M_Ice` | #CFE3EA | 0.05 | 0 | - |
+| `M_Iron` | #2A2A2C | 0.45 | 1 | - |
 | `M_Iron_Cast` | #2E2C2A | 0.60 | 1 | - |
 | `M_Lampshade_Ivory` | #E9DCC0 | 0.80 | 0 | emit=0.15 |
 | `M_Leather_Oxblood` | #4A1218 | 0.55 | 0 | - |
@@ -227,6 +247,7 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `M_Paint_Ochre` | #B5762A | 0.60 | 0 | - |
 | `M_Paint_Olive` | #5E604A | 0.55 | 0 | - |
 | `M_Paint_Teal` | #3E6B68 | 0.60 | 0 | - |
+| `M_PalmTrunk_Dead` | #5A5048 | 0.90 | 0 | - |
 | `M_Paper_Cream` | #E8DFC8 | 0.90 | 0 | - |
 | `M_Photo_Placeholder` | #8C7A62 | 0.40 | 0 | - |
 | `M_Plaster_Cream` | #E6DABE | 0.90 | 0 | - |
@@ -254,7 +275,8 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
 `preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
-`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`) and
+`preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`, `preview_conservatory`,
+`preview_conservatory_large`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
@@ -268,4 +290,5 @@ linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not e
 - Ending set: dawn sky, distant mountains and trees are not included (lighting/backdrop work in UE).
 - Stiltwalker: the parts have no skeleton; the game animates the separate meshes. The claw is one rigid three-segment piece.
   If its joints must bend individually, split it into per-segment meshes.
+- Winter Garden: no glass roof panes between the ribs, no floor/paths or planting beds, and no gable end wall yet.
 - LODs (UE auto-LOD is fine for these counts), lightmap UVs (generate in UE), and baked normal/roughness maps.
