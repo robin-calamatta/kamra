@@ -9,6 +9,9 @@
 #include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
 #include "Game/KamraRun.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 namespace
 {
@@ -164,6 +167,38 @@ bool FKamraFloodedLayouts::RunTest(const FString& Parameters)
 		FloodedTotal += Layout.Themes.FilterByPredicate([](EKamraRoomTheme T) { return T == EKamraRoomTheme::Flooded; }).Num();
 	}
 	TestTrue(TEXT("Drowned expeditions are actually flooded"), FloodedTotal > 150);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraMeshMaterials, "Kamra.Art.EveryMeshHasMaterials", FullFlags)
+bool FKamraMeshMaterials::RunTest(const FString& Parameters)
+{
+	// Every imported model must have a real KAMRA material in every slot (no default grey checker).
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+	Registry.ScanPathsSynchronous({ TEXT("/Game/Kamra/Meshes") }, false);
+	TArray<FAssetData> Assets;
+	Registry.GetAssetsByPath(FName(TEXT("/Game/Kamra/Meshes")), Assets, true);
+	int32 Checked = 0;
+	for (const FAssetData& Asset : Assets)
+	{
+		if (Asset.AssetClassPath != UStaticMesh::StaticClass()->GetClassPathName())
+		{
+			continue;
+		}
+		const UStaticMesh* Mesh = Cast<UStaticMesh>(Asset.GetAsset());
+		if (!Mesh)
+		{
+			continue;
+		}
+		++Checked;
+		for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+		{
+			const UMaterialInterface* Material = Slot.MaterialInterface;
+			TestTrue(FString::Printf(TEXT("%s slot %s has a KAMRA material"), *Mesh->GetName(), *Slot.MaterialSlotName.ToString()),
+				Material && Material->GetPathName().StartsWith(TEXT("/Game/Kamra/")));
+		}
+	}
+	TestTrue(TEXT("Meshes were found"), Checked > 100);
 	return true;
 }
 

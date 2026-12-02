@@ -337,6 +337,7 @@ void AKamraDrowned::Submerge()
 	SurfaceTimer = -1.0f;
 	Disturbed = 0.0f;
 	Cooldown = 8.0f;
+	bWarned = false;
 }
 
 void AKamraDrowned::Tick(float DeltaSeconds)
@@ -353,11 +354,23 @@ void AKamraDrowned::Tick(float DeltaSeconds)
 	if (SurfaceTimer >= 0.0f)
 	{
 		SurfaceTimer += DeltaSeconds;
+		// The hand rises slowly out of the water.
+		const float Rise = FMath::Clamp(SurfaceTimer / (GrabDelay * 0.7f), 0.0f, 1.0f);
+		Body->SetRelativeLocation(FVector(0, 0, FMath::Lerp(-60.0f, 0.0f, FMath::InterpEaseOut(0.0f, 1.0f, Rise, 2.0f))));
 		if (SurfaceTimer >= GrabDelay)
 		{
 			if (Water && FVector::Dist2D(Pawn->GetActorLocation(), GetActorLocation()) < GrabRange)
 			{
 				bCaught = true;
+				// Now all of it: up out of the water beside you, facing you.
+				if (UStaticMesh* Whole = CreatureMesh(TEXT("SM_Drowned")))
+				{
+					Body->SetStaticMesh(Whole);
+					Body->SetRelativeLocation(FVector::ZeroVector);
+					Body->SetRelativeScale3D(FVector::OneVector);
+					const FVector ToPlayer = Pawn->GetActorLocation() - GetActorLocation();
+					SetActorRotation(FRotator(0, ToPlayer.Rotation().Yaw, 0));
+				}
 				Play(this, TEXT("SFX_Drowned_Grab"), GetActorLocation(), 1.0f);
 				OnCaughtPlayer.Broadcast(Pawn);
 			}
@@ -371,9 +384,18 @@ void AKamraDrowned::Tick(float DeltaSeconds)
 	if (!Water || Cooldown > 0.0f)
 	{
 		Disturbed = FMath::Max(0.0f, Disturbed - DeltaSeconds);
+		bWarned = bWarned && Disturbed > Patience * 0.3f;
 		return;
 	}
 	Disturbed += Disturbance(Pawn->GetVelocity().Size2D()) * DeltaSeconds;
+	if (!bWarned && Disturbed >= Patience * 0.6f)
+	{
+		// A warning you can learn from: something shifts in the water a few metres off.
+		bWarned = true;
+		const FVector Off = Pawn->GetActorLocation() + Pawn->GetActorRightVector() * -260.0f + Pawn->GetActorForwardVector() * 120.0f;
+		Play(this, TEXT("SFX_Water_Wade_02"), FVector(Off.X, Off.Y, 20.0f), 0.6f);
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Moves", "something moves under the water"));
+	}
 	if (Disturbed >= Patience)
 	{
 		// Surface just behind and beside the player.
