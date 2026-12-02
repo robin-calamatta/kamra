@@ -1,0 +1,383 @@
+// KAMRA — the story: Daniel Mercer, the Bellwether, and the Fracture. All authored text lives here (see Docs/STORY.md).
+//
+// Never confirm what is real. Every reveal should be readable three ways: Daniel's mind, the hotel, or Voss.
+
+#include "Game/KamraStory.h"
+
+#include "Game/KamraRun.h"
+#include "Save/KamraProfile.h"
+
+#define LOCTEXT_NAMESPACE "KamraStory"
+
+int32 FKamraStory::StageForEvidence(int32 Secured)
+{
+	if (Secured >= 7) { return 4; }
+	if (Secured >= 6) { return 3; }
+	if (Secured >= 4) { return 2; }
+	if (Secured >= 2) { return 1; }
+	return 0;
+}
+
+int32 FKamraStory::Stage(const UObject* WorldContext)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (!Profile || !Profile->GetProfile())
+	{
+		return 0;
+	}
+	int32 Secured = 0;
+	for (const FGameplayTag& Tag : UKamraRunSubsystem::StoryEvidenceTags())
+	{
+		Secured += Profile->GetProfile()->SecuredEvidence.ContainsByPredicate([&Tag](const FKamraInventoryItem& Item) { return Item.ItemTag == Tag; }) ? 1 : 0;
+	}
+	return StageForEvidence(Secured);
+}
+
+float FKamraStory::Fracture(const UObject* WorldContext)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	const int32 Deaths = (Profile && Profile->GetProfile()) ? Profile->GetProfile()->Deaths : 0;
+	return FMath::Clamp(Stage(WorldContext) / float(MaxStage) * 0.8f + FMath::Min(Deaths, 6) * 0.033f, 0.0f, 1.0f);
+}
+
+FText FKamraStory::Objective(int32 Stage)
+{
+	switch (FMath::Clamp(Stage, 0, MaxStage))
+	{
+	case 0: return LOCTEXT("Obj0", "Night 1. Restore the power. Inspect the third floor. Do not enter the east wing.");
+	case 1: return LOCTEXT("Obj1", "Night 2. Get the heating back on. Find out who is playing the piano.");
+	case 2: return LOCTEXT("Obj2", "Night 3. Reach the backup generator beyond the labyrinth.");
+	case 3: return LOCTEXT("Obj3", "Night 4. Return to Room 312.");
+	default: return LOCTEXT("Obj4", "Night 5. Mr Mercer, your room is ready.");
+	}
+}
+
+FText FKamraStory::NightTitle(int32 Stage)
+{
+	switch (FMath::Clamp(Stage, 0, MaxStage))
+	{
+	case 0: return LOCTEXT("N0", "NIGHT 1 - THE ARRIVAL");
+	case 1: return LOCTEXT("N1", "NIGHT 2 - THE OCCUPANTS");
+	case 2: return LOCTEXT("N2", "NIGHT 3 - THE LABYRINTH");
+	case 3: return LOCTEXT("N3", "NIGHT 4 - THE INSTITUTION");
+	default: return LOCTEXT("N4", "NIGHT 5 - THE LAST CHECK-IN");
+	}
+}
+
+FText FKamraStory::NightSubtitle(int32 Stage)
+{
+	switch (FMath::Clamp(Stage, 0, MaxStage))
+	{
+	case 0: return LOCTEXT("NS0", "The Bellwether Hotel. December 14, 1978. Five nights until the crew arrives.");
+	case 1: return LOCTEXT("NS1", "The power is out. Every clock in the building says 3:17.");
+	case 2: return LOCTEXT("NS2", "The storm has closed the road. The generator is beyond the labyrinth.");
+	case 3: return LOCTEXT("NS3", "The reception desk is a nurses' station. Nobody seems to have noticed.");
+	default: return LOCTEXT("NS4", "December 14, 1999. Or 1978. The hotel has stopped pretending to be sure.");
+	}
+}
+
+FText FKamraStory::PostcardTitle()
+{
+	return LOCTEXT("FolderTitle", "FOLDER: D. MERCER");
+}
+
+FText FKamraStory::Postcard()
+{
+	return LOCTEXT("Folder",
+		"BELLWETHER HOTEL - WINTER INSPECTION. Contractor: DANNY MERCER (you crossed it out and wrote Daniel).\nFive nights. Restore the heating. Inspect the rooms, the electrical plant and the grounds. The maintenance crew arrives on the sixth morning. The previous caretaker has abandoned the property.\nSPECIAL INSTRUCTION: Do not enter the east wing.\n\nClipped to the front, in blue ink, a hand you almost know: \"Welcome back, Mr Mercer.\"");
+}
+
+FName FKamraStory::DiscoveryName(FName DocId)
+{
+	return FName(*FString::Printf(TEXT("Doc_%s"), *DocId.ToString()));
+}
+
+const TArray<FKamraDocument>& FKamraStory::Documents()
+{
+	static TArray<FKamraDocument> List;
+	if (List.Num() > 0)
+	{
+		return List;
+	}
+	auto Hub = [](const TCHAR* Id, const FText& Title, const FText& Body, const FText& Late, const FVector& At)
+	{
+		FKamraDocument D; D.Id = Id; D.Title = Title; D.Body = Body; D.Late = Late; D.Chapter = -1; D.Location = At;
+		List.Add(D);
+	};
+	auto Room = [](const TCHAR* Id, int32 Chapter, const FText& Title, const FText& Body, const FText& Late)
+	{
+		FKamraDocument D; D.Id = Id; D.Title = Title; D.Body = Body; D.Late = Late; D.Chapter = Chapter;
+		List.Add(D);
+	};
+
+	// ---------------------------------------------------------------- The hotel and its grounds
+	Hub(TEXT("Brochure"), LOCTEXT("DBroT", "Brochure, 1955 season"),
+		LOCTEXT("DBro", "THE BELLWETHER. The finest winter retreat in the country. Rest cures under the supervision of our resident physician, Dr. Elias Voss. 'Leave your troubles at the desk.' Guests are asked to observe the quiet hours of the east wing."),
+		LOCTEXT("DBroL", "THE BELLWETHER. Rest cures under the supervision of Dr. Elias Voss. 'Leave your troubles at the desk. We will keep them for you.' Patients are asked to observe the quiet hours."),
+		FVector(-330, -60, 0));
+	Hub(TEXT("Plaque"), LOCTEXT("DPlaqueT", "Brass plaque, grand hall"),
+		LOCTEXT("DPlaque", "THE BELLWETHER HOTEL. Built 1931. Rebuilt after the boiler fire of 1955, in memory of those who were lost. 'Every guest is remembered.'"),
+		LOCTEXT("DPlaqueL", "THE BELLWETHER. Built 1931. Rebuilt after the fire of December 14, 1999. 'Every patient is remembered.' The brass is newer than the frame."),
+		FVector(700, -450, 0));
+	Hub(TEXT("Inquest1955"), LOCTEXT("DInqT", "Newspaper cutting, the 1955 fire"),
+		LOCTEXT("DInq", "BOILER FIRE AT LUXURY HOTEL. Nine dead in the east wing of the Bellwether during the great storm. The owners deny reports that the wing housed 'private medical guests'. The resident physician, Dr. E. Voss, has declined to comment and is understood to have left the country."),
+		FText::GetEmpty(), FVector(-2450, -500, 0));
+	Hub(TEXT("CaretakerNote1"), LOCTEXT("DCt1T", "Arthur Bell's notes, 1"),
+		LOCTEXT("DCt1", "Day 3. The hotel changes at night. Not much. A door that was a cupboard is a corridor. The clock in the lobby has stopped at 3:17 and I have stopped winding it. I hear someone walking above me in the attic. There is no attic. - A. Bell, caretaker"),
+		FText::GetEmpty(), FVector(3900, 800, 0));
+	Hub(TEXT("CaretakerNote2"), LOCTEXT("DCt2T", "Arthur Bell's notes, 2"),
+		LOCTEXT("DCt2", "Day 9. Do not go into the labyrinth after dark. Voss built it for the patients. You walk in to find a way out and it gives you the way you came in, every time, until you tell it what it wants. - A.B."),
+		LOCTEXT("DCt2L", "Day 9. Don't go in the labyrinth, Danny. You always go in. Every winter. Every single time. - A."),
+		FVector(4500, 850, 0));
+	Hub(TEXT("Clock317"), LOCTEXT("DClockT", "Repair tag on the lobby clock"),
+		LOCTEXT("DClock", "STOPPED 3:17. DO NOT RESET. - by order of the director."),
+		FText::GetEmpty(), FVector(1450, 450, 0));
+	Hub(TEXT("PianoCard"), LOCTEXT("DPianoT", "Registration card on the piano"),
+		LOCTEXT("DPiano", "GUEST: Daniel Mercer. ROOM: 312. ARRIVAL: December 14, 1999. DEPARTURE: (blank). The handwriting on the signature line is yours."),
+		FText::GetEmpty(), FVector(3260, -960, 0));
+	Hub(TEXT("SeatingPlan"), LOCTEXT("DSeatT", "Seating plan, dining room"),
+		LOCTEXT("DSeat", "Dinner for fourteen. Every place has a name card and a small photograph clipped to it, the kind used on medical files. At the head of the table, an empty chair: CHARLOTTE MERCER."),
+		LOCTEXT("DSeatL", "Dinner for fourteen. Under the head of the table, scratched into the wood with a fork: YOU LEFT HER OUTSIDE."),
+		FVector(2200, -1400, 0));
+	Hub(TEXT("KitchenOrders"), LOCTEXT("DKitT", "Kitchen order spike"),
+		LOCTEXT("DKit", "Dozens of tickets on one spike, all the same order: 'Ward C - soft diet - 14 trays'. The dates run from 1995 to December 14, 1999. The top one is for tonight."),
+		FText::GetEmpty(), FVector(3400, -1200, 0));
+	Hub(TEXT("Laundry"), LOCTEXT("DLaunT", "Laundry ticket"),
+		LOCTEXT("DLaun", "Returned to guest, Room 312: one grey wool coat, one pair of boots, one checked shirt. You are wearing a grey wool coat, boots and a checked shirt."),
+		LOCTEXT("DLaunL", "Returned to patient 014: one gown, one pair of soft shoes. The basket under the ticket is empty and still warm."),
+		FVector(4800, -300, 0));
+	Hub(TEXT("StaffRecords"), LOCTEXT("DStaffT", "Employee records, staff office"),
+		LOCTEXT("DStaff", "A drawer of staff cards with photographs. You recognise the faces: the old man from the ballroom, the caretaker, a woman with kind eyes. Every card is dated 1999. Hers reads: EVELYN - PSYCHIATRIC NURSING STAFF - WARD C."),
+		FText::GetEmpty(), FVector(-800, 350, 0));
+	Hub(TEXT("Photo1999"), LOCTEXT("DPhotoT", "Photograph on your bedside table"),
+		LOCTEXT("DPhoto", "You, standing outside the Bellwether in the snow, squinting at the camera. Dated on the back: December 1999. You have never seen this photograph. Your paperwork says it is 1978."),
+		LOCTEXT("DPhotoL", "You, outside the Bellwether. Beside you, cut out of the picture with scissors, the shape of a much smaller person holding your hand."),
+		FVector(-1000, -400, 0));
+	Hub(TEXT("Directory"), LOCTEXT("DDirT", "Building directory, lift lobby"),
+		LOCTEXT("DDir", "BASEMENT - LAUNDRY. GROUND - RECEPTION, BALLROOM. FIRST - DINING. THIRD - GUEST ROOMS. A fourth button has been painted over. Under the paint, raised letters: WARD C."),
+		FText::GetEmpty(), FVector(1500, 2740, 0));
+	Hub(TEXT("Phone319"), LOCTEXT("DPhoneT", "Message pad, Suite 316"),
+		LOCTEXT("DPhone", "The hotel message pad, half used. On the top sheet, written very hard: 'You shouldn't have brought him here.' Under it, in different ink: 'You know exactly who I am.'"),
+		FText::GetEmpty(), FVector(1500, 3200, 0));
+	Hub(TEXT("Wristband"), LOCTEXT("DWristT", "Wristband, linen room"),
+		LOCTEXT("DWrist", "A plastic hospital wristband, cut through, folded into a pillowcase. PATIENT 014 - MERCER, D. - WARD C - DO NOT DISCHARGE WITHOUT SUPERVISION."),
+		FText::GetEmpty(), FVector(3300, 3000, 0));
+	Hub(TEXT("Frost"), LOCTEXT("DFrostT", "Writing in the frost, glass walk"),
+		LOCTEXT("DFrost", "Someone has written on the inside of the glass with a fingertip, and the frost has kept it: IT'S COLD, DANNY. CAN WE GO HOME NOW?"),
+		FText::GetEmpty(), FVector(1050, -1200, 0));
+	Hub(TEXT("Mitten"), LOCTEXT("DMittenT", "A child's mitten, Winter Garden"),
+		LOCTEXT("DMitten", "Red wool, frozen stiff, a name tape inside: C. MERCER. It is lying by the broken panes, as if someone small stood here for a very long time, looking out at the snow, waiting for someone to come back."),
+		FText::GetEmpty(), FVector(600, -3000, 0));
+	Hub(TEXT("LabyrinthPlan"), LOCTEXT("DLabT", "Plan of the labyrinth"),
+		LOCTEXT("DLab", "A blueprint signed E. VOSS: 'Memory Walk - therapeutic labyrinth for the reconstruction of traumatic events. Each patient's walk to be dressed with personal objects.' One route is inked in red. It ends at a small wooden door."),
+		FText::GetEmpty(), FVector(1200, -2620, 0));
+	Hub(TEXT("Nursery312"), LOCTEXT("D312T", "Note on the cot, Room 312"),
+		LOCTEXT("D312", "A child's careful letters: THIS IS MY ROOM. DANNY HAS TO KNOCK."),
+		LOCTEXT("D312L", "Your own handwriting, pressed so hard the pencil tore through: DON'T GO TO ROOM 312."),
+		FVector(-400, 2290, 0));
+	Hub(TEXT("VossLetter"), LOCTEXT("DVossT", "Letter from Dr. Voss to the trustees"),
+		LOCTEXT("DVoss", "The patient 014 continues to rebuild the event in new forms. Each winter he believes he is someone else: an inspector, a caretaker, a guest. Each winter we let him walk the building until he reaches the door. I have never once had to tell him where it is. - E.V."),
+		FText::GetEmpty(), FVector(-1050, 200, 0));
+
+	// ---------------------------------------------------------------- In the story rooms
+	Room(TEXT("TV319"), 0, LOCTEXT("DTvT", "Note tucked behind the television"),
+		LOCTEXT("DTv", "The set only shows static. Someone has taped a note to the back: 'If you see her sitting on the bed, don't speak to her. She doesn't know she's here. Neither do you.' - A.B."),
+		FText::GetEmpty());
+	Room(TEXT("HarrowCard"), 0, LOCTEXT("DHarT", "Guest card: Mr. Harrow"),
+		LOCTEXT("DHar", "HARROW, T. - checked in for the winter season, 1955. Checked out: (never). Clipped to it, a medical card: 'Believes he is waiting for his wife. Do not correct.'"),
+		FText::GetEmpty());
+	Room(TEXT("BellmanOrders"), 1, LOCTEXT("DBelT", "Service orders, the bell captain"),
+		LOCTEXT("DBel", "Staff are to ring once before entering any guest room. Guests who wander after quiet hours are to be returned to their rooms by the bell captain. The bell captain does not need to be told twice."),
+		FText::GetEmpty());
+	Room(TEXT("Drawing"), 1, LOCTEXT("DDrawT", "A child's drawing, under a mattress"),
+		LOCTEXT("DDraw", "A hotel, a maze, three people. One of the people has been crossed out, many times. On the back: 'Daddy says we have to pretend again.' You don't have children. You don't think you do."),
+		FText::GetEmpty());
+	Room(TEXT("Crawlers"), 2, LOCTEXT("DCrawT", "Orderly's report, the labyrinth"),
+		LOCTEXT("DCraw", "Patients on the Memory Walk are not to be left unsupervised after dark. Three were found on all fours in the outer rows, still in their restraints, and would not stand up. They avoided the lanterns. They followed the sound of the bell."),
+		FText::GetEmpty());
+	Room(TEXT("Groundskeeper"), 2, LOCTEXT("DGrdT", "Session notes: 'the big man'"),
+		LOCTEXT("DGrd", "014 describes 'the big man in the maze' who watches him and stands in the paths he needs. Asked who the big man is, 014 said: 'He's the one who knows where she is.' Asked where she is, 014 stopped speaking for four days. - E.V."),
+		FText::GetEmpty());
+	Room(TEXT("Charlotte"), 3, LOCTEXT("DChaT", "Family photograph, behind the wooden door"),
+		LOCTEXT("DCha", "A boy of about twelve and a girl of about six on the steps of a holiday house, both squinting into the sun. The boy is you. The girl - you know her name before you turn it over. CHARLOTTE. You had forgotten she existed."),
+		FText::GetEmpty());
+	Room(TEXT("FirstCrack"), 3, LOCTEXT("DCrackT", "Tape label: 'first crack'"),
+		LOCTEXT("DCrack", "A cassette with a typed label. On it, your voice, much younger: 'I didn't mean to leave her there.' Then a man, very calm: 'There it is. The first crack.'"),
+		FText::GetEmpty());
+	Room(TEXT("EvelynTape"), 4, LOCTEXT("DEveT", "Evelyn's recording"),
+		LOCTEXT("DEve", "\"He doesn't remember what happened. That's the problem. Every time we show him the room, he changes the story. Every time we ask about Charlotte, he invents something new. I don't think he understands that she's dead.\" A pause. \"I think he's starting to believe we're the ones who killed her.\""),
+		FText::GetEmpty());
+	Room(TEXT("PatientFile"), 4, LOCTEXT("DFileT", "Patient file 014"),
+		LOCTEXT("DFile", "MERCER, Daniel. Admitted December 1999. Severe dissociation; recurring hallucination; reconstructs a childhood event involving his younger sister. Admission: voluntary. A second form, stapled behind: Admission: committed following criminal investigation. One of these is a lie."),
+		FText::GetEmpty());
+	Room(TEXT("VossJournal"), 5, LOCTEXT("DJourT", "Dr. Voss's journal"),
+		LOCTEXT("DJour", "A winter holiday, a storm, an old service building. Daniel, twelve, angry with his sister, locks her in a storage room as a joke and goes back to the house. He forgets her. She is found in the morning. He has spent his whole life building other rooms to put her in. On December 14, 1999, he started a fire in one of mine."),
+		FText::GetEmpty());
+	Room(TEXT("WardCDoor"), 5, LOCTEXT("DWardT", "Name card, isolation room door"),
+		LOCTEXT("DWard", "Ward C. A row of doors, a name on each. The one in front of you: DANIEL MERCER. Through the glass, a chair facing a television. The television shows you, sitting in that chair, asking someone to let you go."),
+		FText::GetEmpty());
+
+	// ---------------------------------------------------------------- Anywhere (random rooms, endless)
+	Room(TEXT("Waitress"), -2, LOCTEXT("DWaiT", "Order pad, a waitress's"),
+		LOCTEXT("DWai", "One page, one order, written again and again down the page: 'Table for two. He'll be back. He promised.'"),
+		FText::GetEmpty());
+	Room(TEXT("RoomThatIsNot"), -2, LOCTEXT("DNotT", "A guest's complaint"),
+		LOCTEXT("DNot", "'I have asked at the desk eleven times for Room 340. The clerk tells me there is no Room 340. I have the key in my hand.' Unsigned. The key is attached."),
+		FText::GetEmpty());
+	Room(TEXT("Newspaper"), -2, LOCTEXT("DNewsT", "Newspaper, left on a lobby chair"),
+		LOCTEXT("DNews", "The front page is about the 1955 fire. The date on the masthead is tomorrow's."),
+		FText::GetEmpty());
+	Room(TEXT("Footprint"), -2, LOCTEXT("DFootT", "Housekeeping note"),
+		LOCTEXT("DFoot", "Wet footprints again on the third floor, coming out of 319. Men's, size eleven. Nobody on staff wears an eleven. - You check your boots. Eleven."),
+		FText::GetEmpty());
+	return List;
+}
+
+const FKamraDocument* FKamraStory::FindDocument(FName Id)
+{
+	return Documents().FindByPredicate([Id](const FKamraDocument& D) { return D.Id == Id; });
+}
+
+FText FKamraStory::DocumentText(const FKamraDocument& Doc, int32 Stage)
+{
+	return (Stage >= 3 && !Doc.Late.IsEmpty()) ? Doc.Late : Doc.Body;
+}
+
+bool FKamraStory::AllDocumentsFound(const UObject* WorldContext)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (!Profile)
+	{
+		return false;
+	}
+	for (const FKamraDocument& Doc : Documents())
+	{
+		if (!Profile->HasDiscovery(DiscoveryName(Doc.Id)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+FText FKamraStory::EvidenceSecondReading(const FGameplayTag& Tag)
+{
+	const FString Name = Tag.ToString();
+	if (Name.EndsWith(TEXT("Photograph1974"))) { return LOCTEXT("Re0", "Look again: the hotel behind you has hospital blinds in every window."); }
+	if (Name.EndsWith(TEXT("LedgerPage"))) { return LOCTEXT("Re1", "Purpose of stay, in small type you missed: PSYCHIATRIC OBSERVATION."); }
+	if (Name.EndsWith(TEXT("Cassette"))) { return LOCTEXT("Re2", "Under the hiss, after Evelyn stops, someone breathing very close to the microphone. When they speak, it is you: \"I'm sorry.\""); }
+	if (Name.EndsWith(TEXT("StaffBadge"))) { return LOCTEXT("Re3", "On the back of the badge, scratched with a pin: 'E. - for D. - so you'll know me next time.'"); }
+	if (Name.EndsWith(TEXT("Polaroid"))) { return LOCTEXT("Re4", "The Polaroid shows you in the labyrinth. The picture is still developing. You have not been there yet tonight."); }
+	if (Name.EndsWith(TEXT("RoomServiceTicket"))) { return LOCTEXT("Re5", "The wristband is the right size for your wrist. There is a pale band of skin where it used to be."); }
+	if (Name.EndsWith(TEXT("ChildDrawing"))) { return LOCTEXT("Re6", "The crossed-out figure is the smallest one. The tallest figure, the one in a cap, has been added in a different crayon, later."); }
+	return FText::GetEmpty();
+}
+
+FText FKamraStory::ResidentName(EKamraResident Who, int32 Stage)
+{
+	switch (Who)
+	{
+	case EKamraResident::Harrow: return Stage >= 4 ? LOCTEXT("NHar4", "HARROW, T.  (Patient, 1955)") : LOCTEXT("NHar", "MR. HARROW");
+	case EKamraResident::Arthur: return Stage >= 4 ? LOCTEXT("NArt4", "BELL, A.  (Orderly, Ward C, 1999)") : LOCTEXT("NArt", "ARTHUR BELL, CARETAKER");
+	default: return Stage >= 4 ? LOCTEXT("NEve4", "EVELYN  (Nursing staff, Ward C, 1999)") : LOCTEXT("NEve", "EVELYN");
+	}
+}
+
+FText FKamraStory::ResidentLine(EKamraResident Who, int32 Stage, int32 Topic)
+{
+	const int32 S = FMath::Clamp(Stage, 0, 3);
+	const bool bPersonal = Topic == 0;
+	switch (Who)
+	{
+	case EKamraResident::Harrow:
+		switch (S)
+		{
+		case 0: return bPersonal ? LOCTEXT("H0a", "\"Harrow. A guest, yes. I'm waiting for my wife - she went up to change for dinner. When did I check in? Oh, I never checked out, old man. Not quite the same thing.\"")
+		                         : LOCTEXT("H0b", "\"Marvellous place. Do you know the east wing? Quiet hours. They're very strict about the quiet hours.\" He plays three notes of something you almost recognise, and stops.");
+		case 1: return bPersonal ? LOCTEXT("H1a", "\"My wife? Still changing for dinner. Since 1955, I suppose, if you want to be tiresome about it. You've been here before, haven't you? You sat just there. You liked this tune.\"")
+		                         : LOCTEXT("H1b", "\"The fire? There wasn't a fire. There was a storm, and the doctor, and the doors were locked from outside. Fire is what they wrote down afterwards.\"");
+		case 2: return bPersonal ? LOCTEXT("H2a", "\"I don't believe we've been introduced. Are you staff? You have the look of staff. No - of a patient. It's the hands.\"")
+		                         : LOCTEXT("H2b", "\"Dr. Voss used to sit where you're standing and listen to me play. He said music was a corridor you could walk back down. I don't care for corridors.\"");
+		default: return bPersonal ? LOCTEXT("H3a", "\"She's not coming down, is she. My wife. I've known for years. It's easier to wait. You know that better than anyone, Danny.\"")
+		                          : LOCTEXT("H3b", "\"Everyone at the table tonight is someone you've met. Don't sit at the head. That chair isn't for you.\"");
+		}
+	case EKamraResident::Arthur:
+		switch (S)
+		{
+		case 0: return bPersonal ? LOCTEXT("A0a", "\"You're the new man. Inspection, is it? They told me I'd abandoned the place. I'm still here, aren't I. Somebody has to keep the boiler lit.\"")
+		                         : LOCTEXT("A0b", "\"It changes at night. Not much. A door here and there. Keep to the rooms you know and don't go in the labyrinth after dark. And don't go in the east wing. You'll want to. Don't.\"");
+		case 1: return bPersonal ? LOCTEXT("A1a", "\"Have we met? You've got a face I know. From the valley, maybe. From before.\"")
+		                         : LOCTEXT("A1b", "\"Someone walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and there's just the roof, and the snow, and the footsteps carry on under me.\"");
+		case 2: return bPersonal ? LOCTEXT("A2a", "\"You always come back here, Danny. Every winter. Every single time. Inspector this year, is it? Last year you were a guest. The year before, you said you were the doctor.\"")
+		                         : LOCTEXT("A2b", "\"I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door and you'd cry and you'd never once open it.\"");
+		default: return bPersonal ? LOCTEXT("A3a", "\"I'm not the caretaker. I was never the caretaker. I was on nights on Ward C. You knew that. You gave me the name off a mailbox in the valley.\"")
+		                          : LOCTEXT("A3b", "\"You had the lighter. Nobody knows how you got the lighter. I got Evelyn as far as the stairs. I couldn't get her any further.\"");
+		}
+	default:
+		switch (S)
+		{
+		case 0: return bPersonal ? LOCTEXT("E0a", "She looks up from the fire and smiles as if she has been waiting. \"Daniel. You came. I knew you'd come.\" When you say her name, she only says: \"You remember that much, then.\"")
+		                         : LOCTEXT("E0b", "\"It's warm in here. Stay in the warm, Daniel. Don't go out to the labyrinth. Please. Not this time.\"");
+		case 1: return bPersonal ? LOCTEXT("E1a", "\"Do I know you?\" She looks at you with polite, frightened patience. \"I'm sorry. Are you a guest? Are you meant to be in this part of the building?\"")
+		                         : LOCTEXT("E1b", "\"The east wing is closed. There was an accident. I'm not supposed to talk about it.\" She glances at the door, then back at you. \"You're not supposed to be out of your room.\"");
+		case 2: return bPersonal ? LOCTEXT("E2a", "\"You think I was your wife.\" She says it very gently. \"I sat with you for three years, Daniel. I held your hand when you couldn't sleep. That's not nothing. But it isn't that.\"")
+		                         : LOCTEXT("E2b", "\"Voss thinks if you walk the room enough times you'll remember. I think every time you walk it you build a new room. You're very good at rooms.\"");
+		default: return bPersonal ? LOCTEXT("E3a", "\"You promised you wouldn't leave me here.\" Her voice is very quiet. \"You left Charlotte. And then you left me. You're very good at leaving, Danny.\"")
+		                          : LOCTEXT("E3b", "\"There's smoke in the corridor. Can you smell it? You can always smell it. It's December 14th. It's always December 14th.\"");
+		}
+	}
+}
+
+FText FKamraStory::ResidentGhostText(EKamraResident Who)
+{
+	switch (Who)
+	{
+	case EKamraResident::Harrow: return LOCTEXT("GHar", "Porcelain, cold to the touch, in a dinner jacket gone grey with dust. A cardboard tag hangs from the wrist on a string: HARROW, T. - EAST WING - DECEASED 14.12.1955. There is nobody in it, and nobody ever was.");
+	case EKamraResident::Arthur: return LOCTEXT("GArt", "Porcelain. A caretaker's coat that is really an orderly's white jacket under the grime. The tag: BELL, A. - NIGHT ORDERLY, WARD C - DECEASED 14.12.1999. The hands are blistered, as if from heat.");
+	default: return LOCTEXT("GEve", "Porcelain, in a nurse's uniform. Its head is turned a little towards you, as if listening. The tag: EVELYN - NURSING STAFF, WARD C - 14.12.1999. The space for 'DECEASED' has been left empty.");
+	}
+}
+
+FText FKamraStory::AttendantGreeting(int32 Stage)
+{
+	switch (FMath::Clamp(Stage, 0, MaxStage))
+	{
+	case 0: return LOCTEXT("V0", "\"Mr Mercer. We've been expecting you. The keys you need are all here. Take your time. Everybody does.\"");
+	case 1: return LOCTEXT("V1", "\"You keep asking what happened here.\" The manager polishes the bell with a cloth. \"You've never once asked what you did.\"");
+	case 2: return LOCTEXT("V2", "\"The labyrinth will be cold tonight. Dress warmly. And when you reach the little door - this time, open it.\"");
+	case 3: return LOCTEXT("V3", "Under the cap, a calm, educated voice, the voice from the tapes. \"You know who I am. You have always known. Sit down, Daniel, and tell me about your sister.\"");
+	default: return LOCTEXT("V4", "\"There is only one room left on the board. You know which one. Your room is ready, Mr Mercer.\"");
+	}
+}
+
+FText FKamraStory::HubWhisper(int32 Stage, int32 Index)
+{
+	static const TArray<FText> Early = {
+		LOCTEXT("W0", "(a telephone, somewhere upstairs) ringing in a room with no line"),
+		LOCTEXT("W1", "a piano in the ballroom, three notes of something you almost know"),
+		LOCTEXT("W2", "(a service bell) once, very close behind you"),
+		LOCTEXT("W3", "footsteps on the floor above, keeping pace with yours"),
+	};
+	static const TArray<FText> Late = {
+		LOCTEXT("W4", "(the telephone) a man's voice, describing exactly where you are standing"),
+		LOCTEXT("W5", "Evelyn, from the corridor: \"Daniel?\" - then your own voice: \"Don't follow her. She isn't real.\""),
+		LOCTEXT("W6", "children laughing, outside, in the blizzard"),
+		LOCTEXT("W7", "(the public address) \"Patient zero-one-four to the nurses' station.\""),
+		LOCTEXT("W8", "a small voice, at the glass: \"It's cold, Danny.\""),
+	};
+	const TArray<FText>& Set = Stage >= 2 ? Late : Early;
+	return Set[FMath::Abs(Index) % Set.Num()];
+}
+
+FText FKamraStory::RegisterLastPage(bool bSecret)
+{
+	const FText Entry = LOCTEXT("RegLast",
+		"BELLWETHER HOTEL - ORIGINAL GUEST REGISTER.\nHundreds of names. Some crossed out. Some with departure dates. Most without.\nDANIEL MERCER. Room: 312. Arrival: December 14, 1999. Purpose: Psychiatric observation. Status: Long-term resident. Departure: not recorded.\nSPECIAL INSTRUCTIONS: Do not allow the patient to leave without supervision.");
+	if (!bSecret)
+	{
+		return Entry;
+	}
+	return FText::Format(LOCTEXT("RegSecret", "{0}\n\nBelow it, on a page that was stuck to the next one: PATIENT 015 - EVELYN MERCER. Admitted: the same day."), Entry);
+}
+
+#undef LOCTEXT_NAMESPACE

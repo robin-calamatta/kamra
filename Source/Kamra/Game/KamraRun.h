@@ -112,6 +112,9 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Run")
 	bool bQAQuitWhenDone = false;
 
+	/** QA: run the photo tour once the next level has loaded (KamraSetStage N 1). */
+	bool bQAPhotoTourOnLoad = false;
+
 	/** Expeditions survived in this Endless Stay. */
 	UPROPERTY(BlueprintReadOnly, Category = "Run")
 	int32 Survived = 0;

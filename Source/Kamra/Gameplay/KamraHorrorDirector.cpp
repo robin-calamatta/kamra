@@ -2,6 +2,8 @@
 
 #include "Gameplay/KamraHorrorDirector.h"
 
+#include "Game/KamraStory.h"
+
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Gameplay/KamraEventActors.h"
@@ -157,13 +159,27 @@ void AKamraHorrorDirector::StartExpedition()
 			}
 			else if (Profile->GetProfile()->bCompletedSlice)
 			{
-				HUD->ShowCard(LOCTEXT("HubTitle", "THE FRONT DESK"), LOCTEXT("HubSub", "The night clerk is waiting. There are other rooms."));
+				const int32 Stage = FKamraStory::Stage(this);
+				HUD->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
 			}
 			else
 			{
-				HUD->ShowCard(LOCTEXT("ArriveTitle", "HOTEL KAMRA"),
-					Deaths == 0 ? LOCTEXT("ArriveSub", "The pass road closed an hour ago. The lights are still on.")
-					            : LOCTEXT("ReturnSub", "The front desk has kept your room."));
+				HUD->ShowCard(FKamraStory::NightTitle(0),
+					Deaths == 0 ? FKamraStory::NightSubtitle(0)
+					            : LOCTEXT("ReturnSub", "You wake in your room. The paperwork on the dresser says it is still the first night."));
+				if (Deaths == 0)
+				{
+					// Why you are here (the whole folder is in the notebook, from the pause menu).
+					TWeakObjectPtr<AKamraHUD> WeakFolder(HUD);
+					FTimerHandle FolderTimer;
+					GetWorldTimerManager().SetTimer(FolderTimer, FTimerDelegate::CreateWeakLambda(this, [WeakFolder]()
+					{
+						if (WeakFolder.IsValid())
+						{
+							WeakFolder->ShowMessage(LOCTEXT("FolderNote", "Your folder from the desk: five nights, restore the heating, inspect the rooms. 'Do not enter the east wing.' Clipped to the front, in blue ink: 'Welcome back, Mr Mercer.'   (Pause: your notebook)"), 10.0f);
+						}
+					}), 7.0f, false);
+				}
 			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
 			FTimerHandle CardTimer;

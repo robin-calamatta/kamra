@@ -213,8 +213,8 @@ void AKamraTitleHUD::OpenCard()
 	TWeakObjectPtr<AKamraTitleHUD> WeakThis(this);
 
 	FKamraMenuPage Page;
-	Page.Title = LOCTEXT("Register", "HOTEL KAMRA  -  GUEST REGISTRATION");
-	Page.Footer = LOCTEXT("CardFooter", "ARRIVAL: __ / __ / 1974     DEPARTURE: ________     GUESTS: 1");
+	Page.Title = LOCTEXT("Register", "THE BELLWETHER  -  GUEST REGISTRATION");
+	Page.Footer = LOCTEXT("CardFooter", "ARRIVAL: 14 / 12 / 1978     DEPARTURE: ________     GUESTS: 1");
 	Page.bRootCanClose = false;
 
 	FKamraMenuItem CheckInItem;

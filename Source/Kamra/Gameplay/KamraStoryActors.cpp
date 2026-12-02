@@ -1,0 +1,477 @@
+// KAMRA — story actors: readable documents, the residents (who turn out to be the missing), and the hotel's voices.
+
+#include "Gameplay/KamraStoryActors.h"
+
+#include "AI/KamraCreatures2.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Game/KamraStory.h"
+#include "GameFramework/PlayerController.h"
+#include "KamraCameraManager.h"
+#include "KamraGameMode.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "Save/KamraProfile.h"
+#include "Sound/SoundBase.h"
+#include "UI/KamraHUD.h"
+#include "UObject/ConstructorHelpers.h"
+
+#define LOCTEXT_NAMESPACE "KamraStory"
+
+namespace KamraStoryLocal
+{
+	template <typename T>
+	T* StoryLoad(const FString& Package)
+	{
+		if (!FPackageName::DoesPackageExist(Package))
+		{
+			return nullptr;
+		}
+		return LoadObject<T>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *FPackageName::GetShortName(Package)));
+	}
+
+	UStaticMesh* StoryMesh(const TCHAR* Name)
+	{
+		for (const TCHAR* Folder : { TEXT("Characters"), TEXT("Evidence"), TEXT("Hub"), TEXT("Props"), TEXT("Expedition") })
+		{
+			if (UStaticMesh* Mesh = StoryLoad<UStaticMesh>(FString::Printf(TEXT("/Game/Kamra/Meshes/%s/%s"), Folder, Name)))
+			{
+				return Mesh;
+			}
+		}
+		return nullptr;
+	}
+
+	UMaterialInterface* StorySurface(const TCHAR* Name)
+	{
+		return StoryLoad<UMaterialInterface>(FString::Printf(TEXT("/Game/Kamra/Materials/Surfaces/%s"), Name));
+	}
+
+	AKamraHUD* StoryHUD(const UObject* Context)
+	{
+		const APlayerController* PC = UGameplayStatics::GetPlayerController(Context, 0);
+		return PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr;
+	}
+
+	UBoxComponent* StoryVolume(AActor* Owner, const FVector& Extent)
+	{
+		UBoxComponent* Box = Owner->CreateDefaultSubobject<UBoxComponent>(TEXT("Volume"));
+		Box->SetBoxExtent(Extent);
+		Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		return Box;
+	}
+
+	void StoryPlayUI(const UObject* Context, const TCHAR* Name, float Volume = 0.8f)
+	{
+		if (USoundBase* Sound = FKamraSense::Sound(Name))
+		{
+			UGameplayStatics::PlaySound2D(Context, Sound, Volume);
+		}
+	}
+
+	/** "Put it down" / "Leave": back to the page underneath, or close. */
+	FKamraMenuItem StoryBackItem(const UObject* Context, const FText& Label)
+	{
+		FKamraMenuItem Item;
+		Item.Label = Label;
+		TWeakObjectPtr<const UObject> Weak(Context);
+		Item.OnConfirm = [Weak]()
+		{
+			if (AKamraHUD* HUD = Weak.IsValid() ? StoryHUD(Weak.Get()) : nullptr)
+			{
+				if (HUD->Menu.Stack.Num() > 1) { HUD->Menu.Pop(); }
+				else { HUD->CloseMenu(); }
+			}
+		};
+		return Item;
+	}
+
+	void StoryShowPage(const UObject* Context, const FKamraMenuPage& Page)
+	{
+		if (AKamraHUD* HUD = StoryHUD(Context))
+		{
+			if (HUD->Menu.IsOpen()) { HUD->Menu.Push(Page); }
+			else { HUD->OpenMenu(Page); }
+		}
+	}
+}
+using namespace KamraStoryLocal;
+
+// ------------------------------------------------------------------ Documents and the notebook
+
+void KamraReadDocument(const UObject* WorldContext, FName DocumentId)
+{
+	const FKamraDocument* Doc = FKamraStory::FindDocument(DocumentId);
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (!Doc || !Profile)
+	{
+		return;
+	}
+	const int32 Stage = FKamraStory::Stage(WorldContext);
+	const FName Key = FKamraStory::DiscoveryName(DocumentId);
+	const bool bNew = !Profile->HasDiscovery(Key);
+	Profile->RecordDiscovery(Key);
+
+	FKamraMenuPage Page;
+	Page.Title = Doc->Title;
+	Page.Body = FKamraStory::DocumentText(*Doc, Stage);
+	Page.Footer = bNew ? LOCTEXT("AddedToNotebook", "You copy it into your notebook.") : FText::GetEmpty();
+	Page.Items.Add(StoryBackItem(WorldContext, LOCTEXT("PutDown", "Put it down")));
+	StoryShowPage(WorldContext, Page);
+	StoryPlayUI(WorldContext, TEXT("SFX_Pickup"), 0.5f);
+	if (Stage >= 3 && !Doc->Late.IsEmpty())
+	{
+		FKamraFractureFX::Pulse(WorldContext, 0.8f); // it did not say this before
+	}
+}
+
+void KamraOpenNotebook(const UObject* WorldContext)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (!Profile)
+	{
+		return;
+	}
+	const int32 Stage = FKamraStory::Stage(WorldContext);
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("NotebookTitle", "YOUR NOTEBOOK");
+	Page.Body = FText::Format(LOCTEXT("NotebookHead", "Objective: {0}"), FKamraStory::Objective(Stage));
+
+	FKamraMenuItem Card;
+	Card.Label = FKamraStory::PostcardTitle();
+	TWeakObjectPtr<const UObject> Weak(WorldContext);
+	Card.OnConfirm = [Weak]()
+	{
+		if (!Weak.IsValid()) { return; }
+		FKamraMenuPage Read;
+		Read.Title = FKamraStory::PostcardTitle();
+		Read.Body = FKamraStory::Postcard();
+		Read.Items.Add(StoryBackItem(Weak.Get(), LOCTEXT("PutDown", "Put it down")));
+		StoryShowPage(Weak.Get(), Read);
+	};
+	Page.Items.Add(Card);
+
+	int32 Found = 0;
+	for (const FKamraDocument& Doc : FKamraStory::Documents())
+	{
+		if (!Profile->HasDiscovery(FKamraStory::DiscoveryName(Doc.Id)))
+		{
+			continue;
+		}
+		++Found;
+		FKamraMenuItem Line;
+		Line.Label = Doc.Title;
+		const FName Id = Doc.Id;
+		Line.OnConfirm = [Weak, Id]() { if (Weak.IsValid()) { KamraReadDocument(Weak.Get(), Id); } };
+		Page.Items.Add(Line);
+	}
+	Page.Footer = FText::Format(LOCTEXT("NotebookFoot", "{0} of {1} found. Some of them read differently, later."), Found, FKamraStory::Documents().Num());
+	Page.Items.Add(StoryBackItem(WorldContext, LOCTEXT("Close", "Close the notebook")));
+	StoryShowPage(WorldContext, Page);
+}
+
+AKamraDocumentPickup::AKamraDocumentPickup()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Volume = StoryVolume(this, FVector(22.0f, 22.0f, 12.0f));
+	SetRootComponent(Volume);
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Paper = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Paper"));
+	Paper->SetupAttachment(Volume);
+	Paper->SetStaticMesh(Plane.Get());
+	Paper->SetRelativeScale3D(FVector(0.21f, 0.28f, 0.004f));
+	Paper->SetRelativeLocation(FVector(0, 0, -10.0f));
+	Paper->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AKamraDocumentPickup::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMesh* Page = StoryMesh(TEXT("SM_Evidence_LedgerPage")))
+	{
+		Paper->SetStaticMesh(Page);
+		Paper->SetRelativeScale3D(FVector::OneVector);
+		Paper->SetRelativeRotation(FRotator(0, FMath::FRandRange(-25.0f, 25.0f), 0));
+	}
+	else if (UMaterialInterface* Cream = StorySurface(TEXT("MI_Paper_Cream")))
+	{
+		Paper->SetMaterial(0, Cream);
+	}
+}
+
+FText AKamraDocumentPickup::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	const FKamraDocument* Doc = FKamraStory::FindDocument(DocumentId);
+	return Doc ? FText::Format(LOCTEXT("ReadDoc", "Read: {0}"), Doc->Title) : LOCTEXT("ReadPaper", "Read");
+}
+
+void AKamraDocumentPickup::Interact_Implementation(AActor* Interactor)
+{
+	KamraReadDocument(this, DocumentId);
+}
+
+// ------------------------------------------------------------------ Residents
+
+AKamraResident::AKamraResident()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.1f;
+	Volume = StoryVolume(this, FVector(40.0f, 40.0f, 95.0f));
+	SetRootComponent(Volume);
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	Figure->SetupAttachment(Volume);
+	Figure->SetStaticMesh(Cylinder.Get());
+	Figure->SetRelativeScale3D(FVector(0.4f, 0.3f, 1.8f));
+	Figure->SetRelativeLocation(FVector(0, 0, -5.0f));
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AKamraResident::BeginPlay()
+{
+	Super::BeginPlay();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	// They are only here once the first night (Room 312) is over and the hotel opens up.
+	bPresent = StageOverride >= 0 || (Profile && Profile->GetProfile()->bCompletedSlice);
+	Stage = StageOverride >= 0 ? StageOverride : FKamraStory::Stage(this);
+	bGhost = Stage >= FKamraStory::MaxStage;
+	if (bGhost && !GhostLocation.IsZero())
+	{
+		SetActorLocationAndRotation(GhostLocation, FRotator(0, GhostYaw, 0));
+	}
+	SetActorHiddenInGame(!bPresent);
+	SetActorEnableCollision(bPresent);
+	ApplyLook();
+}
+
+void AKamraResident::ApplyLook()
+{
+	const EKamraResident Who = static_cast<EKamraResident>(FMath::Clamp(Resident, 0, 2));
+	const TCHAR* MeshName = Who == EKamraResident::Evelyn ? TEXT("SM_HollowGuest_B") : TEXT("SM_HollowGuest_A");
+	if (UStaticMesh* Model = StoryMesh(MeshName))
+	{
+		Figure->SetStaticMesh(Model);
+		Figure->SetRelativeScale3D(FVector::OneVector * (Who == EKamraResident::Evelyn ? 0.92f : (Who == EKamraResident::Harrow ? 0.96f : 1.0f)));
+		Figure->SetRelativeRotation(FRotator(0, -90, 0)); // the kit faces -Y; the actor faces +X
+		Figure->SetRelativeLocation(FVector(0, 0, -95.0f));
+	}
+	// Alive, the faces and hands are in shadow. At the end, the porcelain shows.
+	if (UMaterialInterface* Skin = StorySurface(bGhost ? TEXT("MI_Porcelain") : TEXT("MI_Skin_Shadow")))
+	{
+		Figure->SetMaterialByName(TEXT("M_Porcelain"), Skin);
+	}
+	// Evelyn wears white (a nurse's dress, though you see a summer dress); Arthur a work coat.
+	if (Who == EKamraResident::Evelyn)
+	{
+		if (UMaterialInterface* White = StorySurface(bGhost ? TEXT("MI_Porcelain") : TEXT("MI_Linen_Ivory")))
+		{
+			Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), White);
+		}
+	}
+	else if (Who == EKamraResident::Arthur)
+	{
+		if (UMaterialInterface* Work = StorySurface(bGhost ? TEXT("MI_Linen_Ivory") : TEXT("MI_Paint_Olive")))
+		{
+			Figure->SetMaterialByName(TEXT("M_Fabric_Black"), Work); // at the end: an orderly's white jacket
+		}
+	}
+	if (bGhost && Who == EKamraResident::Harrow)
+	{
+		if (UMaterialInterface* Dust = StorySurface(TEXT("MI_Stone_Grey")))
+		{
+			Figure->SetMaterialByName(TEXT("M_Fabric_Black"), Dust);
+		}
+	}
+}
+
+void AKamraResident::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bPresent || bGhost || Stage < 3)
+	{
+		return;
+	}
+	// Stage 3: when you look away, they turn to watch you.
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	const FVector Head = GetActorLocation() + FVector(0, 0, 70.0f);
+	if (FKamraSense::PlayerSees(this, Head, 50.0f, this))
+	{
+		Unseen = 0.0f;
+		return;
+	}
+	Unseen += DeltaSeconds;
+	if (Unseen > 2.5f)
+	{
+		const FVector To = Pawn->GetActorLocation() - GetActorLocation();
+		SetActorRotation(FRotator(0, To.Rotation().Yaw, 0));
+	}
+}
+
+FText AKamraResident::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	if (bGhost)
+	{
+		return LOCTEXT("TouchFigure", "Look closer");
+	}
+	switch (static_cast<EKamraResident>(FMath::Clamp(Resident, 0, 2)))
+	{
+	case EKamraResident::Harrow: return LOCTEXT("TalkHarrow", "Talk to the man at the piano");
+	case EKamraResident::Arthur: return LOCTEXT("TalkArthur", "Talk to the caretaker");
+	default: return Stage >= 1 ? LOCTEXT("TalkEvelyn2", "Talk to the woman by the fire") : LOCTEXT("TalkEvelyn", "Talk to Evelyn");
+	}
+}
+
+void AKamraResident::Interact_Implementation(AActor* Interactor)
+{
+	const EKamraResident Who = static_cast<EKamraResident>(FMath::Clamp(Resident, 0, 2));
+	FKamraMenuPage Page;
+	Page.Title = FKamraStory::ResidentName(Who, Stage);
+	if (bGhost)
+	{
+		Page.Body = FKamraStory::ResidentGhostText(Who);
+		Page.Items.Add(StoryBackItem(this, LOCTEXT("StepBack", "Step back")));
+		StoryShowPage(this, Page);
+		FKamraFractureFX::Pulse(this, 0.6f);
+		return;
+	}
+	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+	{
+		Profile->RecordDiscovery(FName(*FString::Printf(TEXT("Talked_%d_%d"), Resident, Stage)));
+	}
+	Page.Body = FKamraStory::ResidentLine(Who, Stage, 1);
+	TWeakObjectPtr<AKamraResident> Weak(this);
+	FKamraMenuItem AskMara;
+	AskMara.Label = Who == EKamraResident::Evelyn ? LOCTEXT("AskEvelyn", "\"Evelyn, it's me.\"") : LOCTEXT("AskThem", "Ask who they are");
+	AskMara.OnConfirm = [Weak, Who]()
+	{
+		if (!Weak.IsValid()) { return; }
+		if (AKamraHUD* HUD = StoryHUD(Weak.Get()))
+		{
+			if (FKamraMenuPage* Top = HUD->Menu.Top()) { Top->Body = FKamraStory::ResidentLine(Who, Weak->Stage, 0); }
+		}
+		if (Weak->Stage >= 2) { FKamraFractureFX::Pulse(Weak.Get(), 0.4f); }
+	};
+	Page.Items.Add(AskMara);
+	FKamraMenuItem AskHotel;
+	AskHotel.Label = LOCTEXT("AskHotel", "Ask about the hotel");
+	AskHotel.OnConfirm = [Weak, Who]()
+	{
+		if (!Weak.IsValid()) { return; }
+		if (AKamraHUD* HUD = StoryHUD(Weak.Get()))
+		{
+			if (FKamraMenuPage* Top = HUD->Menu.Top()) { Top->Body = FKamraStory::ResidentLine(Who, Weak->Stage, 1); }
+		}
+	};
+	Page.Items.Add(AskHotel);
+	Page.Items.Add(StoryBackItem(this, LOCTEXT("LeaveThem", "Leave them be")));
+	StoryShowPage(this, Page);
+}
+
+// ------------------------------------------------------------------ The hotel's voices
+
+AKamraHubVoices::AKamraHubVoices()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.5f;
+}
+
+void AKamraHubVoices::BeginPlay()
+{
+	Super::BeginPlay();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	Stage = FKamraStory::Stage(this);
+	bActive = Profile && Profile->GetProfile()->bCompletedSlice && Stage >= 1;
+	Next = FMath::FRandRange(35.0f, 70.0f);
+}
+
+void AKamraHubVoices::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bActive)
+	{
+		return;
+	}
+	Next -= DeltaSeconds;
+	if (Next > 0.0f)
+	{
+		return;
+	}
+	const bool bPhone = Count % 3 == 0;
+	StoryPlayUI(this, bPhone ? TEXT("SFX_Desk_Bell") : TEXT("SFX_Knock_Distant_02"), 0.45f);
+	AKamraHUD::ShowCaptionFor(this, FKamraStory::HubWhisper(Stage, Count + FMath::RandRange(0, 3)));
+	FKamraFractureFX::Pulse(this, Stage >= 2 ? 0.7f : 0.35f);
+	++Count;
+	Next = Stage >= 2 ? FMath::FRandRange(40.0f, 80.0f) : FMath::FRandRange(70.0f, 130.0f);
+}
+
+void FKamraFractureFX::Pulse(const UObject* WorldContext, float Strength)
+{
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0))
+	{
+		if (AKamraCameraManager* Camera = Cast<AKamraCameraManager>(PC->PlayerCameraManager))
+		{
+			Camera->FracturePulse = FMath::Max(Camera->FracturePulse, Strength);
+		}
+	}
+}
+
+// ------------------------------------------------------------------ Night 5: endings and Charlotte
+
+AKamraEndingSpot::AKamraEndingSpot()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Volume = StoryVolume(this, FVector(80.0f, 80.0f, 100.0f));
+	SetRootComponent(Volume);
+}
+
+bool AKamraEndingSpot::CanInteract_Implementation(AActor* Interactor) const
+{
+	return FKamraStory::Stage(this) >= FKamraStory::MaxStage;
+}
+
+FText AKamraEndingSpot::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	return Ending == TEXT("Fire") ? LOCTEXT("PromptFire", "Open every valve. Burn it down.") : LOCTEXT("PromptAccept", "Go out to her");
+}
+
+void AKamraEndingSpot::Interact_Implementation(AActor* Interactor)
+{
+	if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)))
+	{
+		GM->HandleEnding(Ending);
+	}
+}
+
+AKamraCharlotte::AKamraCharlotte()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	SetRootComponent(Figure);
+	Figure->SetStaticMesh(Cylinder.Get());
+	Figure->SetRelativeScale3D(FVector(0.25f, 0.2f, 1.1f));
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AKamraCharlotte::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMesh* Model = StoryMesh(TEXT("SM_HollowGuest_B")))
+	{
+		Figure->SetStaticMesh(Model);
+		Figure->SetRelativeScale3D(FVector(0.56f)); // a child of six
+		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+		if (UMaterialInterface* Red = StorySurface(TEXT("MI_Velvet_Burgundy"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), Red); }
+	}
+	SetActorHiddenInGame(FKamraStory::Stage(this) < FKamraStory::MaxStage);
+}
+
+#undef LOCTEXT_NAMESPACE

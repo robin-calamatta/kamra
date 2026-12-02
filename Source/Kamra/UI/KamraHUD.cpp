@@ -2,6 +2,9 @@
 
 #include "UI/KamraHUD.h"
 
+#include "Game/KamraStory.h"
+#include "Gameplay/KamraStoryActors.h"
+
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -91,6 +94,7 @@ void AKamraHUD::DrawHUD()
 		DrawHidingOverlay();
 		DrawFocusAndPrompt();
 		DrawStamina();
+		DrawObjective();
 	}
 	DrawMessages();
 	if (bInventoryOpen && !Menu.IsOpen())
@@ -102,9 +106,38 @@ void AKamraHUD::DrawHUD()
 	{
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
 		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
-		DrawMenuPanel(Canvas->ClipX * 0.5f - 300.0f * UIScale, Canvas->ClipY * 0.28f, 600.0f * UIScale,
+		// Documents and conversations get a wider sheet, higher up.
+		const bool bReading = Menu.Top() && (!Menu.Top()->Body.IsEmpty() || Menu.Top()->Footer.ToString().Len() > 90);
+		const float PanelW = (bReading ? 780.0f : 600.0f) * UIScale;
+		DrawMenuPanel(Canvas->ClipX * 0.5f - PanelW * 0.5f, Canvas->ClipY * (bReading ? 0.12f : 0.28f), PanelW,
 			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
 	}
+}
+
+void AKamraHUD::DrawObjective()
+{
+	const float Delta = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+	ObjectiveFlash = FMath::Max(0.0f, ObjectiveFlash - Delta);
+	ObjectiveTimer -= Delta;
+	if (ObjectiveTimer <= 0.0f || ObjectiveStage < 0)
+	{
+		ObjectiveTimer = 1.0f;
+		const int32 Stage = FKamraStory::Stage(this);
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		if (Profile && Profile->GetProfile() && Stage > Profile->GetProfile()->SeenStoryStage)
+		{
+			// You never wrote a new note. It is just different now.
+			Profile->GetProfile()->SeenStoryStage = Stage;
+			Profile->Save();
+			ShowMessage(FText::Format(LOCTEXT("NoteRewritten", "You take out your note to check it. It doesn't say what you wrote. It says: \"{0}\""), FKamraStory::Objective(Stage)), 8.0f);
+			FKamraFractureFX::Pulse(this, 1.0f);
+			ObjectiveFlash = 6.0f;
+		}
+		ObjectiveStage = Stage;
+	}
+	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	const float Alpha = 0.45f + 0.5f * FMath::Clamp(ObjectiveFlash / 6.0f, 0.0f, 1.0f);
+	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha), 0.8f * Scale);
 }
 
 void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption)
@@ -166,11 +199,35 @@ void AKamraHUD::DrawFadeAndCard()
 	const FString Title = CardTitle.ToString();
 	GetTextSize(Title, W, H, Large, 1.6f * UIScale);
 	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.42f, Large, 1.6f * UIScale);
-	const FString Sub = CardSubtitle.ToString();
-	float SW = 0.0f, SH = 0.0f;
-	GetTextSize(Sub, SW, SH, HUDFont, 1.0f * UIScale);
+	// The subtitle wraps (endings say more than one line), each line centred.
 	const float SubAlpha = FMath::Clamp(static_cast<float>((Now - CardStart - 1.0) / 1.5), 0.0f, 1.0f);
-	DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, Canvas->ClipY * 0.42f + H + 24.0f * UIScale, HUDFont, 1.0f * UIScale);
+	const float MaxW = Canvas->ClipX * 0.62f;
+	TArray<FString> Lines;
+	TArray<FString> Paragraphs;
+	CardSubtitle.ToString().ParseIntoArray(Paragraphs, TEXT("\n"), false);
+	for (const FString& Paragraph : Paragraphs)
+	{
+		TArray<FString> Words;
+		Paragraph.ParseIntoArrayWS(Words);
+		FString Line;
+		for (const FString& Word : Words)
+		{
+			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+			float TW = 0.0f, TH = 0.0f;
+			GetTextSize(Try, TW, TH, HUDFont, 1.0f * UIScale);
+			if (TW > MaxW && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; }
+			else { Line = Try; }
+		}
+		Lines.Add(Line);
+	}
+	float LineY = Canvas->ClipY * 0.42f + H + 24.0f * UIScale;
+	for (const FString& Sub : Lines)
+	{
+		float SW = 0.0f, SH = 0.0f;
+		GetTextSize(Sub.IsEmpty() ? FString(TEXT(" ")) : Sub, SW, SH, HUDFont, 1.0f * UIScale);
+		DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, LineY, HUDFont, 1.0f * UIScale);
+		LineY += FMath::Max(SH, 20.0f * UIScale) + 4.0f * UIScale;
+	}
 }
 
 void AKamraHUD::DrawHidingOverlay()
@@ -238,6 +295,11 @@ void AKamraHUD::OpenPauseMenu()
 		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile)); }
 	};
 	Page.Items.Add(Settings);
+
+	FKamraMenuItem Notebook;
+	Notebook.Label = LOCTEXT("NotebookItem", "Your notebook");
+	Notebook.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { KamraOpenNotebook(WeakThis.Get()); } };
+	Page.Items.Add(Notebook);
 
 	FKamraMenuItem Restart;
 	Restart.Label = LOCTEXT("Restart", "Start the night again");

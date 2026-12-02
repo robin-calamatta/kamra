@@ -2,6 +2,8 @@
 
 #include "AI/KamraCreatures2.h"
 
+#include "Game/KamraStory.h"
+
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -170,7 +172,11 @@ void AKamraChoir::Lure(APawn* Pawn)
 	const FName Name = MimicName(LureCount++);
 	Play(this, *Name.ToString(), GetActorLocation() + FVector(0, 0, 60), 1.0f);
 	UKamraNoiseSubsystem::Report(this, GetActorLocation(), 600.0f, this, TEXT("Lure"));
-	AKamraHUD::ShowCaptionFor(this, LOCTEXT("ChoirLure", "something familiar, from another room"));
+	// The Waitress: she always sounds like someone you would go to.
+	const int32 Stage = FKamraStory::Stage(this);
+	AKamraHUD::ShowCaptionFor(this, Stage >= 2 && (LureCount % 2 == 0)
+		? (LureCount % 4 == 0 ? LOCTEXT("ChoirEvelyn", "Evelyn, from the next room: \"Daniel? Table for two. You promised.\"") : LOCTEXT("ChoirChild", "a child, very close: \"It's cold, Danny.\""))
+		: LOCTEXT("ChoirLure", "someone whispers your name, from another room"));
 }
 
 void AKamraChoir::Tick(float DeltaSeconds)

@@ -78,6 +78,10 @@ public:
 	UPROPERTY(SaveGame)
 	TSet<FName> Endings;
 
+	/** The story stage the player last read their objective note at (so a rewrite can be noticed). */
+	UPROPERTY(SaveGame)
+	int32 SeenStoryStage = 0;
+
 	UPROPERTY(SaveGame)
 	FKamraSettings Settings;
 };

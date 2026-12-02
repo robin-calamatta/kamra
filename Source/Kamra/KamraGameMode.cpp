@@ -18,6 +18,7 @@
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "Debug/KamraAutoplay.h"
+#include "Debug/KamraPhotoTour.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -33,6 +34,17 @@ void AKamraGameMode::StartPlay()
 	Super::StartPlay();
 	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
 	{
+		if (Run->bQAPhotoTourOnLoad)
+		{
+			Run->bQAPhotoTourOnLoad = false;
+			FActorSpawnParameters TourParams;
+			TourParams.bDeferConstruction = true;
+			if (AKamraPhotoTour* Tour = GetWorld()->SpawnActor<AKamraPhotoTour>(AKamraPhotoTour::StaticClass(), FTransform::Identity, TourParams))
+			{
+				Tour->bQuitWhenDone = true;
+				Tour->FinishSpawning(FTransform::Identity);
+			}
+		}
 		if (Run->bQAStoryAutoplay)
 		{
 			FActorSpawnParameters Params;
@@ -120,8 +132,12 @@ void AKamraGameMode::HandleEnding(FName Ending)
 		Profile->GetProfile()->Endings.Add(Ending);
 		Profile->Save();
 	}
-	const bool bDeparture = Ending == TEXT("Departure");
-	const TCHAR* Music = bDeparture ? TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Departure") : TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Residency");
+	// Four endings (Docs/STORY.md). None of them says what was real.
+	const bool bAcceptance = Ending == TEXT("Acceptance") || Ending == TEXT("Departure");
+	const bool bFire = Ending == TEXT("Fire");
+	const bool bSecret = Ending == TEXT("MissingPatient");
+	const TCHAR* Music = bAcceptance ? TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Departure")
+		: (bSecret ? TEXT("/Game/Kamra/Audio/SFX/MUS_Piano_Motif") : TEXT("/Game/Kamra/Audio/SFX/MUS_Ending_Residency"));
 	if (FPackageName::DoesPackageExist(Music))
 	{
 		if (USoundBase* Track = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s.%s"), Music, *FPackageName::GetShortName(Music))))
@@ -129,38 +145,62 @@ void AKamraGameMode::HandleEnding(FName Ending)
 			UGameplayStatics::PlaySound2D(this, Track);
 		}
 	}
+	auto Sky = [this](float Intensity, const FLinearColor& Color)
+	{
+		for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+		{
+			It->GetLightComponent()->SetIntensity(Intensity);
+			It->GetLightComponent()->SetLightColor(Color);
+		}
+	};
 	if (AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr)
 	{
 		HUD->bGameplayUIHidden = true;
 		HUD->FadeTo(1.0f, 4.0f);
-		if (bDeparture)
+		TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+		auto FadeOutLater = [this, WeakHUD](float Delay, float Seconds)
 		{
+			FTimerHandle Fade;
+			GetWorldTimerManager().SetTimer(Fade, FTimerDelegate::CreateWeakLambda(this, [WeakHUD, Seconds]() { if (WeakHUD.IsValid()) { WeakHUD->FadeTo(1.0f, Seconds); } }), Delay, false);
+		};
+		if (bAcceptance)
+		{
+			// A: out into the snow, to Charlotte. "I'm sorry. I should have come back."
 			if (USoundBase* Doors = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Ending_DoorsOpen_Dawn.SFX_Ending_DoorsOpen_Dawn")))
 			{
 				UGameplayStatics::PlaySound2D(this, Doors);
 			}
-			// Step out onto the porch, facing the road, as the sky warms.
 			if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
 			{
 				Pawn->SetActorLocation(FVector(0, -900, 100), false, nullptr, ETeleportType::TeleportPhysics);
-				PC->SetControlRotation(FRotator(5, -90, 0));
+				PC->SetControlRotation(FRotator(-8, -90, 0));
 			}
-			for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
-			{
-				It->GetLightComponent()->SetIntensity(1.6f);
-				It->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.78f, 0.7f));
-			}
+			Sky(1.2f, FLinearColor(0.85f, 0.88f, 1.0f));
 			HUD->FadeTo(0.0f, 0.1f);
-			FTimerHandle Fade;
-			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
-			GetWorldTimerManager().SetTimer(Fade, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]() { if (WeakHUD.IsValid()) { WeakHUD->FadeTo(1.0f, 6.0f); } }), 6.0f, false);
-			HUD->ShowCard(LOCTEXT("DepartTitle", "DEPARTURE: this morning."),
-				LOCTEXT("DepartSub", "The doors open onto snow and a clear road. In the mirror, every window of the hotel is lit, and someone is waving."));
+			FadeOutLater(7.0f, 6.0f);
+			HUD->ShowCard(LOCTEXT("AcceptTitle", "\"I'm sorry. I should have come back.\""),
+				LOCTEXT("AcceptSub", "Her hand is cold, and real enough. The snow falls gently. Behind you, one by one, the hotel's lights go out.\n\nPATIENT 014 HAS AGREED TO TREATMENT."));
+		}
+		else if (bFire)
+		{
+			// C: he burns it down. It is still standing.
+			Sky(3.0f, FLinearColor(1.0f, 0.35f, 0.12f));
+			HUD->FadeTo(0.0f, 0.2f);
+			FadeOutLater(4.0f, 2.0f);
+			HUD->ShowCard(LOCTEXT("FireTitle", "THE FIRE"),
+				LOCTEXT("FireSub", "Evelyn, Voss and Charlotte in the corridors, each telling you something different. You get out. You fall in the snow.\n\nThe hotel is still standing. There is no fire. Somewhere close, a heart monitor. Then silence."));
+		}
+		else if (bSecret)
+		{
+			// D: the second entry.
+			HUD->ShowCard(LOCTEXT("SecretTitle", "\"You finally found me.\""),
+				LOCTEXT("SecretSub", "PATIENT 015 - EVELYN MERCER. She is standing behind you, close enough to touch, and you cannot remember which of you was looking after the other."));
 		}
 		else
 		{
-			HUD->ShowCard(LOCTEXT("ResideTitle", "GUESTS: 1.  STAFF: 1."),
-				LOCTEXT("ResideSub", "The pen is warm. Behind the desk hangs a uniform in your size. The bell rings, and you know exactly who it is for."));
+			// B: refuse it all, go to your room. The telephone rings. The game begins again.
+			HUD->ShowCard(LOCTEXT("LoopTitle", "\"Welcome back, Mr Mercer.\""),
+				LOCTEXT("LoopSub", "You lie down on the bed in Room 312. The telephone rings. You know the voice. You always know the voice. Somewhere a car is driving up the pass road in the snow."));
 		}
 	}
 	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::ReturnToTitle, 16.0f, false);
@@ -187,7 +227,7 @@ void AKamraGameMode::HandleSliceComplete()
 	{
 		HUD->bGameplayUIHidden = true;
 		HUD->FadeTo(1.0f, 3.0f);
-		HUD->ShowCard(LOCTEXT("EndTitle", "ARRIVAL: 1974.   DEPARTURE: ________"), LOCTEXT("EndSub", "The doors open onto the lobby. Someone is waiting at the front desk."));
+		HUD->ShowCard(LOCTEXT("EndTitle", "ARRIVAL: 14.12.1999.   DEPARTURE: ________"), LOCTEXT("EndSub", "The end of the first night. The power is back. Someone is waiting at the front desk who was not there before."));
 	}
 	// The first night is over; the hotel becomes the hub (the Attendant is at the desk).
 	FTimerHandle Hub;

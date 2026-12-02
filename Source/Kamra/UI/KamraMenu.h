@@ -35,6 +35,8 @@ struct KAMRA_API FKamraMenuItem
 struct KAMRA_API FKamraMenuPage
 {
 	FText Title;
+	/** Optional long text (documents, dialogue), word-wrapped above the items. */
+	FText Body;
 	FText Footer;
 	TArray<FKamraMenuItem> Items;
 	int32 Selected = 0;

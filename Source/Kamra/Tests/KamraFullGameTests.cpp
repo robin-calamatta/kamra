@@ -9,6 +9,7 @@
 #include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
 #include "Game/KamraRun.h"
+#include "Game/KamraStory.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -199,6 +200,88 @@ bool FKamraMeshMaterials::RunTest(const FString& Parameters)
 		}
 	}
 	TestTrue(TEXT("Meshes were found"), Checked > 100);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraStoryStages, "Kamra.Story.FiveNightsFromEvidence", FullFlags)
+bool FKamraStoryStages::RunTest(const FString& Parameters)
+{
+	const int32 Expected[] = { 0, 0, 1, 1, 2, 2, 3, 4 };
+	for (int32 Secured = 0; Secured <= 7; ++Secured)
+	{
+		TestEqual(FString::Printf(TEXT("%d pieces"), Secured), FKamraStory::StageForEvidence(Secured), Expected[Secured]);
+	}
+	TSet<FString> Objectives;
+	for (int32 Stage = 0; Stage <= FKamraStory::MaxStage; ++Stage)
+	{
+		Objectives.Add(FKamraStory::Objective(Stage).ToString());
+		TestFalse(TEXT("Night has a title"), FKamraStory::NightTitle(Stage).IsEmpty());
+		TestFalse(TEXT("Night has a subtitle"), FKamraStory::NightSubtitle(Stage).IsEmpty());
+		TestFalse(TEXT("Manager speaks"), FKamraStory::AttendantGreeting(Stage).IsEmpty());
+	}
+	TestEqual(TEXT("The note says something different every night"), Objectives.Num(), FKamraStory::MaxStage + 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraStoryDocuments, "Kamra.Story.DocumentsArePlaced", FullFlags)
+bool FKamraStoryDocuments::RunTest(const FString& Parameters)
+{
+	TSet<FName> Ids;
+	int32 InHotel = 0, Stray = 0, Late = 0;
+	TArray<int32> PerChapter;
+	PerChapter.Init(0, UKamraRunSubsystem::Chapters().Num());
+	for (const FKamraDocument& Doc : FKamraStory::Documents())
+	{
+		TestFalse(FString::Printf(TEXT("%s unique"), *Doc.Id.ToString()), Ids.Contains(Doc.Id));
+		Ids.Add(Doc.Id);
+		TestFalse(TEXT("Title"), Doc.Title.IsEmpty());
+		TestFalse(TEXT("Body"), Doc.Body.IsEmpty());
+		Late += Doc.Late.IsEmpty() ? 0 : 1;
+		if (Doc.Chapter == -1)
+		{
+			++InHotel;
+			TestFalse(FString::Printf(TEXT("%s has a place in the hotel"), *Doc.Id.ToString()), Doc.Location.IsNearlyZero());
+		}
+		else if (Doc.Chapter == -2)
+		{
+			++Stray;
+		}
+		else if (PerChapter.IsValidIndex(Doc.Chapter))
+		{
+			++PerChapter[Doc.Chapter];
+		}
+	}
+	TestTrue(TEXT("The hotel and grounds hold the story"), InHotel >= 15);
+	TestTrue(TEXT("Random rooms have something to find"), Stray >= 3);
+	TestTrue(TEXT("Some documents change as reality does"), Late >= 6);
+	for (int32 Chapter = 0; Chapter < PerChapter.Num(); ++Chapter)
+	{
+		TestTrue(FString::Printf(TEXT("Chapter %d has pages"), Chapter), PerChapter[Chapter] >= 2);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraStoryResidents, "Kamra.Story.ResidentsChangeAndEndAsGhosts", FullFlags)
+bool FKamraStoryResidents::RunTest(const FString& Parameters)
+{
+	for (int32 Who = 0; Who < static_cast<int32>(EKamraResident::Count); ++Who)
+	{
+		const EKamraResident Resident = static_cast<EKamraResident>(Who);
+		TSet<FString> Lines;
+		for (int32 Stage = 0; Stage <= 3; ++Stage)
+		{
+			for (int32 Topic = 0; Topic <= 1; ++Topic)
+			{
+				const FText Line = FKamraStory::ResidentLine(Resident, Stage, Topic);
+				TestFalse(TEXT("Line"), Line.IsEmpty());
+				Lines.Add(Line.ToString());
+			}
+		}
+		TestEqual(TEXT("Every conversation is different"), Lines.Num(), 8);
+		TestFalse(TEXT("Ghost text"), FKamraStory::ResidentGhostText(Resident).IsEmpty());
+		TestNotEqual(TEXT("Their name changes at the end"), FKamraStory::ResidentName(Resident, 0).ToString(), FKamraStory::ResidentName(Resident, 4).ToString());
+	}
+	TestTrue(TEXT("The secret page says more"), FKamraStory::RegisterLastPage(true).ToString().Len() > FKamraStory::RegisterLastPage(false).ToString().Len());
 	return true;
 }
 

@@ -81,4 +81,8 @@ public:
 	/** Console: QA autoplay of the slice in the real level. Mode: "" (full run) or "death". Quit: 1 to quit afterwards. */
 	UFUNCTION(Exec)
 	void KamraAutoplay(const FString& Mode, int32 QuitWhenDone = 0);
+
+	/** QA: jump the story to a night (0..4; 5 = night 5 with every document found), reload the hotel, optionally photo-tour it. */
+	UFUNCTION(Exec)
+	void KamraSetStage(int32 Stage, int32 PhotoTour = 0);
 };
