@@ -1,6 +1,10 @@
 // KAMRA — minimal canvas HUD: focus dot, interaction prompt, messages, inventory list.
 
 #include "UI/KamraHUD.h"
+#include "Internationalization/Text.h"
+#include "Sound/SoundBase.h"
+#include "Misc/PackageName.h"
+#include "Components/AudioComponent.h"
 
 #include "Game/KamraStory.h"
 #include "Gameplay/KamraStoryActors.h"
@@ -23,6 +27,7 @@
 
 AKamraHUD::AKamraHUD()
 {
+	MenuTextScale = TextScale;
 }
 
 UFont* AKamraHUD::GetHUDFont() const
@@ -102,13 +107,27 @@ void AKamraHUD::DrawHUD()
 		DrawInventory();
 	}
 	DrawFadeAndCard();
+	// Voice the dialogue on the page (once per change); stop talking when the page closes.
+	{
+		const FKamraMenuPage* Page = Menu.Top();
+		const FString BodyId = (Page && !Page->Body.IsEmpty()) ? Page->Body.ToString() : FString();
+		if (BodyId != LastSpokenBody)
+		{
+			LastSpokenBody = BodyId;
+			if (CurrentVoice) { CurrentVoice->FadeOut(0.3f, 0.0f); CurrentVoice = nullptr; }
+			if (Page && !BodyId.IsEmpty())
+			{
+				SpeakFor(this, Page->Body);
+			}
+		}
+	}
 	if (Menu.IsOpen())
 	{
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
 		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 		// Documents and conversations get a wider sheet, higher up.
 		const bool bReading = Menu.Top() && (!Menu.Top()->Body.IsEmpty() || Menu.Top()->Footer.ToString().Len() > 90);
-		const float PanelW = (bReading ? 780.0f : 600.0f) * UIScale;
+		const float PanelW = FMath::Min((bReading ? 780.0f : 600.0f) * UIScale * TextScale, Canvas->ClipX - 60.0f);
 		DrawMenuPanel(Canvas->ClipX * 0.5f - PanelW * 0.5f, Canvas->ClipY * (bReading ? 0.12f : 0.28f), PanelW,
 			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
 	}
@@ -137,11 +156,12 @@ void AKamraHUD::DrawObjective()
 	}
 	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 	const float Alpha = 0.45f + 0.5f * FMath::Clamp(ObjectiveFlash / 6.0f, 0.0f, 1.0f);
-	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha), 0.8f * Scale);
+	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha), 0.9f * Scale * TextScale);
 }
 
 void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption)
 {
+	SpeakFor(WorldContext, Caption);
 	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
 	if (Profile && !Profile->GetSettings().bSoundCaptions)
 	{
@@ -154,6 +174,36 @@ void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption
 			HUD->ShowMessage(FText::Format(LOCTEXT("CaptionFormat", "[{0}]"), Caption), 3.0f);
 		}
 	}
+}
+
+bool AKamraHUD::SpeakFor(const UObject* WorldContext, const FText& Line)
+{
+	// The recorded line is named after the text's localisation key: VO_<namespace>_<key> (Tools/Voice/make_voices.py).
+	const TOptional<FString> Namespace = FTextInspector::GetNamespace(Line);
+	const TOptional<FString> Key = FTextInspector::GetKey(Line);
+	if (!Namespace.IsSet() || !Key.IsSet() || Key.GetValue().IsEmpty())
+	{
+		return false;
+	}
+	const FString Name = FString::Printf(TEXT("VO_%s_%s"), *Namespace.GetValue(), *Key.GetValue());
+	const FString Package = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/%s"), *Name);
+	if (!FPackageName::DoesPackageExist(Package))
+	{
+		return false;
+	}
+	USoundBase* Voice = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name));
+	const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0);
+	AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr;
+	if (!Voice || !HUD)
+	{
+		return false;
+	}
+	if (HUD->CurrentVoice)
+	{
+		HUD->CurrentVoice->Stop();
+	}
+	HUD->CurrentVoice = UGameplayStatics::SpawnSound2D(HUD, Voice, 1.0f);
+	return HUD->CurrentVoice != nullptr;
 }
 
 void AKamraHUD::FadeTo(float Alpha, float Seconds)
@@ -172,6 +222,10 @@ void AKamraHUD::ShowCard(const FText& Title, const FText& Subtitle)
 {
 	CardTitle = Title;
 	CardSubtitle = Subtitle;
+	if (!SpeakFor(this, Title))
+	{
+		SpeakFor(this, Subtitle);
+	}
 	CardStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
 }
 
@@ -197,8 +251,8 @@ void AKamraHUD::DrawFadeAndCard()
 	const float Alpha = FMath::Clamp(static_cast<float>((Now - CardStart) / 1.5), 0.0f, 1.0f);
 	float W = 0.0f, H = 0.0f;
 	const FString Title = CardTitle.ToString();
-	GetTextSize(Title, W, H, Large, 1.6f * UIScale);
-	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.42f, Large, 1.6f * UIScale);
+	GetTextSize(Title, W, H, Large, 1.6f * UIScale * TextScale);
+	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.38f, Large, 1.6f * UIScale * TextScale);
 	// The subtitle wraps (endings say more than one line), each line centred.
 	const float SubAlpha = FMath::Clamp(static_cast<float>((Now - CardStart - 1.0) / 1.5), 0.0f, 1.0f);
 	const float MaxW = Canvas->ClipX * 0.62f;
@@ -214,18 +268,18 @@ void AKamraHUD::DrawFadeAndCard()
 		{
 			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
 			float TW = 0.0f, TH = 0.0f;
-			GetTextSize(Try, TW, TH, HUDFont, 1.0f * UIScale);
+			GetTextSize(Try, TW, TH, HUDFont, 1.0f * UIScale * TextScale);
 			if (TW > MaxW && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; }
 			else { Line = Try; }
 		}
 		Lines.Add(Line);
 	}
-	float LineY = Canvas->ClipY * 0.42f + H + 24.0f * UIScale;
+	float LineY = Canvas->ClipY * 0.38f + H + 24.0f * UIScale;
 	for (const FString& Sub : Lines)
 	{
 		float SW = 0.0f, SH = 0.0f;
-		GetTextSize(Sub.IsEmpty() ? FString(TEXT(" ")) : Sub, SW, SH, HUDFont, 1.0f * UIScale);
-		DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, LineY, HUDFont, 1.0f * UIScale);
+		GetTextSize(Sub.IsEmpty() ? FString(TEXT(" ")) : Sub, SW, SH, HUDFont, 1.0f * UIScale * TextScale);
+		DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, LineY, HUDFont, 1.0f * UIScale * TextScale);
 		LineY += FMath::Max(SH, 20.0f * UIScale) + 4.0f * UIScale;
 	}
 }
@@ -395,7 +449,7 @@ void AKamraHUD::DrawFocusAndPrompt()
 
 	const FString Glyph = bUsingGamepad ? TEXT("[X]") : TEXT("[E]");
 	const FString Prompt = Interaction->GetFocusedPrompt().ToString();
-	const float Scale = 1.1f * UIScale;
+	const float Scale = 1.1f * UIScale * TextScale;
 
 	float GlyphW = 0.0f, GlyphH = 0.0f, PromptW = 0.0f, PromptH = 0.0f;
 	GetTextSize(Glyph, GlyphW, GlyphH, HUDFont, Scale);
@@ -422,24 +476,42 @@ void AKamraHUD::DrawMessages()
 	}
 
 	const float UIScale = Canvas->ClipY / 1080.0f;
-	const float Scale = 1.0f * UIScale;
-	float Y = Canvas->ClipY * 0.78f;
+	const float Scale = 1.0f * UIScale * TextScale;
+	const float MaxW = Canvas->ClipX * 0.7f;
 
+	// Lay out every message (wrapped) first, so the block can sit above the bottom edge.
+	struct FLine { FString Text; float Alpha; };
+	TArray<FLine> Lines;
 	for (const FTimedMessage& Message : Messages)
 	{
 		// Fade in quickly, hold, fade out over the last second.
 		const double Remaining = Message.ExpireTime - Now;
 		const double Elapsed = Message.Duration - Remaining;
 		const float Alpha = static_cast<float>(FMath::Clamp(FMath::Min(Elapsed / 0.2, Remaining / 1.0), 0.0, 1.0));
-
-		const FString Text = Message.Text.ToString();
+		TArray<FString> Words;
+		Message.Text.ToString().ParseIntoArrayWS(Words);
+		FString Line;
+		for (const FString& Word : Words)
+		{
+			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+			float TW = 0.0f, TH = 0.0f;
+			GetTextSize(Try, TW, TH, HUDFont, Scale);
+			if (TW > MaxW && !Line.IsEmpty()) { Lines.Add({ Line, Alpha }); Line = Word; }
+			else { Line = Try; }
+		}
+		Lines.Add({ Line, Alpha });
+	}
+	float LineH = 0.0f, Dummy = 0.0f;
+	GetTextSize(TEXT("Hg"), Dummy, LineH, HUDFont, Scale);
+	float Y = FMath::Min(Canvas->ClipY * 0.74f, Canvas->ClipY - 40.0f * UIScale - Lines.Num() * (LineH + 6.0f * UIScale));
+	for (const FLine& L : Lines)
+	{
 		float W = 0.0f, H = 0.0f;
-		GetTextSize(Text, W, H, HUDFont, Scale);
-
+		GetTextSize(L.Text, W, H, HUDFont, Scale);
 		FLinearColor Color = TextColor;
-		Color.A = Alpha;
-		DrawShadowedText(Text, (Canvas->ClipX - W) * 0.5f, Y, Color, Scale);
-		Y += H + 6.0f * UIScale;
+		Color.A = L.Alpha;
+		DrawShadowedText(L.Text, (Canvas->ClipX - W) * 0.5f, Y, Color, Scale);
+		Y += LineH + 6.0f * UIScale;
 	}
 }
 

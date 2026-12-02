@@ -1,0 +1,385 @@
+// KAMRA — a real lift (see header).
+
+#include "Gameplay/KamraLiftCar.h"
+
+#include "Components/AudioComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "Game/KamraStory.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
+#include "UI/KamraHUD.h"
+#include "UObject/ConstructorHelpers.h"
+
+#define LOCTEXT_NAMESPACE "KamraLift"
+
+namespace KamraLiftLocal
+{
+	template <typename T>
+	T* LiftLoad(const FString& Package)
+	{
+		if (!FPackageName::DoesPackageExist(Package))
+		{
+			return nullptr;
+		}
+		return LoadObject<T>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *FPackageName::GetShortName(Package)));
+	}
+
+	UMaterialInterface* LiftMat(const TCHAR* Name)
+	{
+		return LiftLoad<UMaterialInterface>(FString::Printf(TEXT("/Game/Kamra/Materials/Surfaces/%s"), Name));
+	}
+
+	void LiftSound(const UObject* Context, const TCHAR* Name, const FVector& At, float Volume = 0.8f)
+	{
+		if (USoundBase* Sound = LiftLoad<USoundBase>(FString::Printf(TEXT("/Game/Kamra/Audio/SFX/%s"), Name)))
+		{
+			UGameplayStatics::PlaySoundAtLocation(Context, Sound, At, Volume);
+		}
+	}
+}
+using namespace KamraLiftLocal;
+
+AKamraLiftCar::AKamraLiftCar()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.0f;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	auto MakeShell = [this](const TCHAR* Name)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		C->SetupAttachment(Root);
+		C->SetStaticMesh(Cube.Get());
+		C->SetCollisionProfileName(TEXT("BlockAll"));
+		Shell.Add(C);
+		return C;
+	};
+	MakeShell(TEXT("Floor"));
+	MakeShell(TEXT("Ceiling"));
+	MakeShell(TEXT("Back"));
+	MakeShell(TEXT("SideL"));
+	MakeShell(TEXT("SideR"));
+	MakeShell(TEXT("Rail"));
+	MakeShell(TEXT("JambL"));
+	MakeShell(TEXT("JambR"));
+	MakeShell(TEXT("Header"));
+
+	DoorLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorLeft"));
+	DoorLeft->SetupAttachment(Root);
+	DoorLeft->SetStaticMesh(Cube.Get());
+	DoorLeft->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	DoorRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("DoorRight"));
+	DoorRight->SetupAttachment(Root);
+	DoorRight->SetStaticMesh(Cube.Get());
+	DoorRight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// The doors' collision: one solid slab across the opening while they are shut (stops pawns and sight).
+	DoorBlocker = CreateDefaultSubobject<UBoxComponent>(TEXT("DoorBlocker"));
+	DoorBlocker->SetupAttachment(Root);
+	DoorBlocker->SetCollisionProfileName(TEXT("BlockAll"));
+
+	Panel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Panel"));
+	Panel->SetupAttachment(Root);
+	Panel->SetStaticMesh(Cube.Get());
+	Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// One interaction volume straddling the doorway: from outside it calls the lift, from inside it is the panel.
+	Volume = CreateDefaultSubobject<UBoxComponent>(TEXT("Volume"));
+	Volume->SetupAttachment(Root);
+	Volume->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Volume->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Volume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+
+	CarLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("CarLight"));
+	CarLight->SetupAttachment(Root);
+	CarLight->SetIntensityUnits(ELightUnits::Candelas);
+	CarLight->SetIntensity(5.0f);
+	CarLight->SetLightColor(FLinearColor(1.0f, 0.78f, 0.55f));
+	CarLight->SetAttenuationRadius(320.0f);
+	CarLight->SetCastShadows(false);
+
+	LayOut();
+}
+
+void AKamraLiftCar::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	LayOut();
+	SetDoors(false, true);
+}
+
+void AKamraLiftCar::LayOut()
+{
+	// The cube is 100 cm: scale = size / 100. Local X into the car, Y across, Z up; the doorway is at X = 0.
+	auto Place = [](UStaticMeshComponent* C, const FVector& Centre, const FVector& Size)
+	{
+		if (C)
+		{
+			C->SetRelativeLocation(Centre);
+			C->SetRelativeScale3D(Size / 100.0f);
+		}
+	};
+	const float W = Width, D = Depth, H = Height, T = 10.0f;
+	if (Shell.Num() >= 9)
+	{
+		Place(Shell[0], FVector(D * 0.5f, 0, -T * 0.5f), FVector(D + 20.0f, W + 20.0f, T));            // floor
+		Place(Shell[1], FVector(D * 0.5f, 0, H + T * 0.5f), FVector(D + 20.0f, W + 20.0f, T));        // ceiling
+		Place(Shell[2], FVector(D + T * 0.5f, 0, H * 0.5f), FVector(T, W + 20.0f, H));                // back wall
+		Place(Shell[3], FVector(D * 0.5f, -W * 0.5f - T * 0.5f, H * 0.5f), FVector(D, T, H));         // sides
+		Place(Shell[4], FVector(D * 0.5f, W * 0.5f + T * 0.5f, H * 0.5f), FVector(D, T, H));
+		Place(Shell[5], FVector(D - 6.0f, 0, 95.0f), FVector(6, W - 20.0f, 6));                      // brass handrail
+		Place(Shell[6], FVector(4.0f, -W * 0.5f + 20.0f, H * 0.5f), FVector(8, 40, H));                // front jambs either side of the 120 cm opening
+		Place(Shell[7], FVector(4.0f, W * 0.5f - 20.0f, H * 0.5f), FVector(8, 40, H));
+		Place(Shell[8], FVector(4.0f, 0, 230.0f + (H - 230.0f) * 0.5f), FVector(8, W, FMath::Max(H - 230.0f, 2.0f)));
+		Shell[5]->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	Place(Panel, FVector(30.0f, W * 0.5f - 3.0f, 120.0f), FVector(18, 4, 40));
+	DoorBlocker->SetRelativeLocation(FVector(2.0f, 0, 115.0f));
+	DoorBlocker->SetBoxExtent(FVector(4.0f, 60.0f, 115.0f));
+	Volume->SetRelativeLocation(FVector(0.0f, 0, 120.0f));
+	Volume->SetBoxExtent(FVector(45.0f, 70.0f, 110.0f));
+	CarLight->SetRelativeLocation(FVector(D * 0.5f, 0, H - 20.0f));
+}
+
+void AKamraLiftCar::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Wood = LiftMat(TEXT("MI_Wood_WalnutDark"));
+	UMaterialInterface* Brass = LiftMat(TEXT("MI_Brass"));
+	UMaterialInterface* Carpet = LiftMat(TEXT("MI_Carpet_Plain"));
+	for (int32 Index = 0; Index < Shell.Num(); ++Index)
+	{
+		UMaterialInterface* M = Index == 0 ? Carpet : (Index >= 5 ? Brass : Wood);
+		if (Shell[Index] && M) { Shell[Index]->SetMaterial(0, M); }
+	}
+	if (Brass)
+	{
+		DoorLeft->SetMaterial(0, Brass);
+		DoorRight->SetMaterial(0, Brass);
+		Panel->SetMaterial(0, Brass);
+	}
+	SetDoors(Floor == EKamraFloor::Ground, true); // the car waits, open, on the ground floor
+}
+
+FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
+{
+	switch (InFloor)
+	{
+	case EKamraFloor::Ground: return LOCTEXT("FloorG", "G - Grand hall");
+	case EKamraFloor::Third: return LOCTEXT("Floor3", "3 - Guest rooms");
+	case EKamraFloor::Roof: return LOCTEXT("FloorR", "R - Roof");
+	default: return LOCTEXT("Floor4", "4 -");
+	}
+}
+
+TArray<EKamraFloor> AKamraLiftCar::FloorsAvailable(const UObject* WorldContext)
+{
+	TArray<EKamraFloor> Out = { EKamraFloor::Ground, EKamraFloor::Third, EKamraFloor::Roof };
+	if (FKamraStory::Stage(WorldContext) >= 2 && FindCar(WorldContext, EKamraFloor::WardC))
+	{
+		Out.Add(EKamraFloor::WardC); // a button that was not there before
+	}
+	return Out;
+}
+
+AKamraLiftCar* AKamraLiftCar::FindCar(const UObject* WorldContext, EKamraFloor InFloor)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AKamraLiftCar> It(World); It; ++It)
+	{
+		if (It->Floor == InFloor)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+bool AKamraLiftCar::IsInside(const AActor* Actor) const
+{
+	if (!Actor)
+	{
+		return false;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(Actor->GetActorLocation());
+	return Local.X > 8.0f && Local.X < Depth && FMath::Abs(Local.Y) < Width * 0.5f;
+}
+
+void AKamraLiftCar::SetDoors(bool bOpen, bool bInstant)
+{
+	bOpenTarget = bOpen;
+	if (bInstant)
+	{
+		DoorAlpha = bOpen ? 1.0f : 0.0f;
+	}
+	// Collision follows the intent at once: a closing door is already a wall (the leaves animate over it).
+	DoorBlocker->SetCollisionEnabled(bOpen ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
+	Tick(0.0f);
+}
+
+void AKamraLiftCar::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Target = bOpenTarget ? 1.0f : 0.0f;
+	if (DeltaSeconds > 0.0f)
+	{
+		DoorAlpha = FMath::FInterpConstantTo(DoorAlpha, Target, DeltaSeconds, 1.0f / FMath::Max(0.1f, DoorSeconds));
+	}
+	// Two leaves, 60 cm each, meet in the middle when shut and slide behind the jambs when open.
+	const float Slide = FMath::InterpEaseInOut(0.0f, 1.0f, DoorAlpha, 2.0f) * 58.0f;
+	// Brass slabs, 4 cm thick, 230 cm tall.
+	DoorLeft->SetRelativeScale3D(FVector(0.04f, 0.6f, 2.3f));
+	DoorRight->SetRelativeScale3D(FVector(0.04f, 0.6f, 2.3f));
+	DoorLeft->SetRelativeLocation(FVector(0.0f, -30.0f - Slide, 115.0f));
+	DoorRight->SetRelativeLocation(FVector(0.0f, 30.0f + Slide, 115.0f));
+}
+
+FText AKamraLiftCar::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	if (IsInside(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		return LOCTEXT("UsePanel", "Use the lift panel");
+	}
+	return bOpenTarget ? LOCTEXT("CloseFromHall", "Close the lift doors") : LOCTEXT("CallLift", "Call the lift");
+}
+
+void AKamraLiftCar::Interact_Implementation(AActor* Interactor)
+{
+	if (IsInside(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		OpenPanel();
+		return;
+	}
+	// From the hall: the bell, and the doors.
+	LiftSound(this, TEXT("SFX_Elevator_Ding"), GetActorLocation() + FVector(0, 0, 220), 0.7f);
+	LiftSound(this, TEXT("SFX_Elevator_Doors"), GetActorLocation() + FVector(0, 0, 120), 0.8f);
+	SetDoors(!bOpenTarget);
+}
+
+void AKamraLiftCar::OpenPanel()
+{
+	AKamraHUD* HUD = nullptr;
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		HUD = Cast<AKamraHUD>(PC->GetHUD());
+	}
+	if (!HUD)
+	{
+		return;
+	}
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("PanelTitle", "THE LIFT");
+	Page.Body = Floor == EKamraFloor::WardC
+		? LOCTEXT("PanelBody4", "Brass buttons in a walnut panel. The lit one says 4. There is no 4 on the panel downstairs.")
+		: LOCTEXT("PanelBody", "Brass buttons in a walnut panel. Above the doors, a needle on a dial.");
+	TWeakObjectPtr<AKamraLiftCar> Weak(this);
+	FKamraMenuItem Doors;
+	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "[ CLOSE DOORS ]") : LOCTEXT("OpenDoors", "[ OPEN DOORS ]");
+	Doors.OnConfirm = [Weak]()
+	{
+		if (!Weak.IsValid()) { return; }
+		LiftSound(Weak.Get(), TEXT("SFX_Elevator_Doors"), Weak->GetActorLocation() + FVector(0, 0, 120), 0.9f);
+		Weak->SetDoors(!Weak->IsOpen());
+		if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
+	};
+	Page.Items.Add(Doors);
+	for (const EKamraFloor Dest : FloorsAvailable(this))
+	{
+		FKamraMenuItem Button;
+		Button.Label = Dest == Floor ? FText::Format(LOCTEXT("HereFloor", "{0}   (here)"), FloorName(Dest)) : FloorName(Dest);
+		Button.OnConfirm = [Weak, Dest]()
+		{
+			if (!Weak.IsValid()) { return; }
+			if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
+			if (Dest != Weak->Floor) { Weak->Ride(Dest); }
+		};
+		Page.Items.Add(Button);
+	}
+	FKamraMenuItem Leave;
+	Leave.Label = LOCTEXT("StepBack", "Step back");
+	Leave.OnConfirm = [Weak]() { if (Weak.IsValid()) { if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); } } };
+	Page.Items.Add(Leave);
+	HUD->OpenMenu(Page);
+}
+
+void AKamraLiftCar::Ride(EKamraFloor Destination)
+{
+	AKamraLiftCar* Dest = FindCar(this, Destination);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Dest || !Pawn || bRiding)
+	{
+		return;
+	}
+	bRiding = true;
+	// The doors shut first (and stay shut: nothing follows you in).
+	LiftSound(this, TEXT("SFX_Elevator_Doors"), GetActorLocation() + FVector(0, 0, 120), 0.9f);
+	SetDoors(false);
+	const FVector Local = GetActorTransform().InverseTransformPosition(Pawn->GetActorLocation());
+	const float LocalYaw = Pawn->GetControlRotation().Yaw - GetActorRotation().Yaw;
+	TWeakObjectPtr<AKamraLiftCar> Weak(this);
+	TWeakObjectPtr<AKamraLiftCar> WeakDest(Dest);
+	const bool bDown = static_cast<int32>(Destination) < static_cast<int32>(Floor) || Destination == EKamraFloor::Ground;
+	FTimerHandle Go;
+	GetWorldTimerManager().SetTimer(Go, FTimerDelegate::CreateWeakLambda(this, [Weak, WeakDest, Destination, bDown]()
+	{
+		if (!Weak.IsValid()) { return; }
+		LiftSound(Weak.Get(), TEXT("SFX_Elevator_Travel_Loop"), Weak->GetActorLocation() + FVector(0, 0, 150), 0.6f);
+		const FText Ride = Destination == EKamraFloor::WardC
+			? LOCTEXT("Ride4", "The car goes down, and down, further than the building is deep. The needle swings past G to a number the dial does not have.")
+			: (bDown ? LOCTEXT("RideDown", "The car sinks. The needle swings slowly round.") : LOCTEXT("RideUp", "The car climbs. The cables tick overhead."));
+		AKamraHUD::ShowCaptionFor(Weak.Get(), Ride);
+		if (Destination == EKamraFloor::WardC) { FKamraFractureFX::Pulse(Weak.Get(), 0.8f); }
+	}), DoorSeconds + 0.1f, false);
+	FTimerHandle There;
+	GetWorldTimerManager().SetTimer(There, FTimerDelegate::CreateWeakLambda(this, [Weak, WeakDest, Local, LocalYaw]()
+	{
+		if (!Weak.IsValid() || !WeakDest.IsValid()) { return; }
+		Weak->bRiding = false;
+		WeakDest->Arrive(Local, LocalYaw);
+	}), DoorSeconds + 3.2f, false);
+}
+
+void AKamraLiftCar::Arrive(const FVector& LocalOffset, float LocalYaw)
+{
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	SetDoors(false, true);
+	const FVector Clamped(FMath::Clamp(LocalOffset.X, 40.0f, Depth - 40.0f), FMath::Clamp(LocalOffset.Y, -Width * 0.5f + 40.0f, Width * 0.5f - 40.0f), LocalOffset.Z);
+	Pawn->SetActorLocation(GetActorTransform().TransformPosition(Clamped), false, nullptr, ETeleportType::TeleportPhysics);
+	if (AController* C = Pawn->GetController())
+	{
+		C->SetControlRotation(FRotator(0, GetActorRotation().Yaw + LocalYaw, 0));
+	}
+	LiftSound(this, TEXT("SFX_Elevator_Ding"), GetActorLocation() + FVector(0, 0, 220), 0.8f);
+	AKamraHUD::ShowCaptionFor(this, FloorName(Floor));
+	TWeakObjectPtr<AKamraLiftCar> Weak(this);
+	FTimerHandle Open;
+	GetWorldTimerManager().SetTimer(Open, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+	{
+		if (!Weak.IsValid()) { return; }
+		LiftSound(Weak.Get(), TEXT("SFX_Elevator_Doors"), Weak->GetActorLocation() + FVector(0, 0, 120), 0.8f);
+		Weak->SetDoors(true);
+	}), 0.9f, false);
+}
+
+#undef LOCTEXT_NAMESPACE

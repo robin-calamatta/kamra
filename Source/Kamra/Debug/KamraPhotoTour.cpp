@@ -62,6 +62,10 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Ballroom_Piano"),      FVector(2650, -350, 170), FVector(2650, -985, 90) },
 		{ TEXT("GrandHall_Lift"),      FVector(1000, -100, 170), FVector(1350, 480, 120) },
 		{ TEXT("ThirdFloor_Lift"),     FVector(3450, 2650, 170), FVector(3980, 2650, 120) },
+		{ TEXT("Roof"),                FVector(-6700, 5600, 180), FVector(-5100, 6900, 140) },
+		{ TEXT("Lift_Inside"),         FVector(1350, -660, 165), FVector(1350, -300, 140) },
+		{ TEXT("Resident_Evelyn"),     FVector(-2350, -500, 165), FVector(-2650, -500, 150) },
+		{ TEXT("Resident_Arthur"),     FVector(4300, 300, 165), FVector(4600, 300, 150) },
 	};
 }
 

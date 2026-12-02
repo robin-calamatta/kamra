@@ -62,6 +62,9 @@ MATS = {
     'M_Fabric_Black':        ('#1C1A1A', 0.85, 0.0, {}),
     'M_Porcelain':           ('#E4DED4', 0.30, 0.0, {}),
     'M_Skin_Shadow':         ('#2A231F', 0.70, 0.0, {}),
+    'M_Skin_Human':          ('#C9A08A', 0.55, 0.0, {}),
+    'M_Eye_White':           ('#E6E0D4', 0.25, 0.0, {}),
+    'M_Lips':                ('#7A3B3A', 0.45, 0.0, {}),
     'M_Iron_Cast':           ('#2E2C2A', 0.60, 0.8, {}),
     'M_Cork':                ('#A07C52', 0.95, 0.0, {}),
     'M_Enamel_White':        ('#E6E2D8', 0.20, 0.0, {}),
@@ -1440,6 +1443,57 @@ def build_extras():
 
 # ================================================================= BATCH 3: characters, evidence, hub, expedition kit, ending
 FBK, FBU, PORC, SHAD = 'M_Fabric_Black', 'M_Fabric_Burgundy', 'M_Porcelain', 'M_Skin_Shadow'
+SKN, EYE, LIP = 'M_Skin_Human', 'M_Eye_White', 'M_Lips'
+
+
+def face_at(b, M, rx, ry, rz, skin, hair=None, hair_mat=None, lips=None, closed=False, brows=True):
+    """Human features on an ellipsoid head (radii rx, ry, rz) whose centre is M's origin; the face looks along -Y.
+    Eyes (white, iris, upper lid), brows, nose, lips, ears; optional hair: 'short', 'bob', 'bun', 'long'."""
+    hair_mat = hair_mat or 'M_Fabric_Black'
+    lips = lips or LIP
+    D = lambda x, y, z: Matrix.Diagonal(Vector((x, y, z, 1.0)))
+
+    def surf(x, z, out=0.0):
+        k = 1 - (x / rx) ** 2 - (z / rz) ** 2
+        return -ry * math.sqrt(max(k, 0.03)) - out
+
+    ez = 0.1 * rz
+    for sx in (-1, 1):
+        ex = sx * 0.36 * rx
+        ey = surf(ex, ez, -0.035 * ry)
+        if closed:
+            b.sphere((0, 0, 0), 0.15 * ry, skin, 10, 6, M @ Tr(ex, ey - 0.01 * ry, ez) @ D(1.3, 0.55, 0.7))
+        else:
+            b.sphere((0, 0, 0), 0.14 * ry, EYE, 10, 6, M @ Tr(ex, ey, ez) @ D(1.3, 0.55, 0.8))
+            b.sphere((0, 0, 0), 0.07 * ry, 'M_Plastic_Black', 8, 5, M @ Tr(ex, ey - 0.065 * ry, ez) @ D(1.0, 0.45, 1.0))
+            b.sphere((0, 0, 0), 0.155 * ry, skin, 10, 6, M @ Tr(ex, ey + 0.0 * ry, ez + 0.075 * rz) @ D(1.35, 0.6, 0.42))   # upper lid
+        if brows:
+            yb = surf(ex, ez + 0.24 * rz, 0.008 * ry)
+            b.box((-0.17 * rx, -0.014 * ry, -0.022 * rz), (0.17 * rx, 0.014 * ry, 0.022 * rz), hair_mat,
+                  M=M @ Tr(ex, yb, ez + 0.25 * rz) @ Ry(sx * -7))
+    yn = surf(0, ez - 0.22 * rz)
+    b.hull([(0, yn + 0.03 * ry, ez - 0.02 * rz), (0, yn - 0.2 * ry, ez - 0.44 * rz), (-0.13 * rx, yn - 0.02 * ry, ez - 0.48 * rz),
+            (0.13 * rx, yn - 0.02 * ry, ez - 0.48 * rz), (0, yn + 0.03 * ry, ez - 0.5 * rz)], skin, M)             # nose
+    ym = surf(0, ez - 0.7 * rz)
+    b.sphere((0, 0, 0), 0.17 * rx, lips, 10, 6, M @ Tr(0, ym + 0.012 * ry, ez - 0.7 * rz) @ D(1.0, 0.32, 0.3))       # lips
+    b.box((-0.15 * rx, -0.005 * ry, -0.006 * rz), (0.15 * rx, 0.005 * ry, 0.006 * rz), 'M_Plastic_Black',
+          M=M @ Tr(0, ym - 0.04 * ry, ez - 0.7 * rz))                                                                # the line of the mouth
+    for sx in (-1, 1):
+        b.sphere((0, 0, 0), 0.2 * ry, skin, 8, 6, M @ Tr(sx * 0.96 * rx, 0.05 * ry, ez - 0.14 * rz) @ D(0.32, 0.6, 1.0))  # ears
+    if hair:
+        low = {'short': 0.5, 'bob': 0.85, 'bun': 0.62, 'long': 1.05}[hair]
+        pts = []
+        for i in range(20):
+            for j in range(11):
+                th, ph = 2 * math.pi * i / 20, math.pi * j / 10
+                x, y, z = math.sin(ph) * math.cos(th) * rx * 1.08, math.sin(ph) * math.sin(th) * ry * 1.09, math.cos(ph) * rz * 1.07
+                if z > ez + 0.3 * rz or (y > 0.1 * ry and z > ez - low * rz) or (abs(x) > 0.85 * rx and y > -0.35 * ry and z > ez - 0.1 * rz):
+                    pts.append((x, y, z))
+        b.hull(pts, hair_mat, M)
+        if hair == 'bun':
+            b.sphere((0, 0, 0), 0.42 * ry, hair_mat, 12, 7, M @ Tr(0, 0.85 * ry, ez + 0.55 * rz))
+        if hair == 'long':
+            b.hull([(x, y, z) for x in (-0.8 * rx, 0.8 * rx) for y in (0.35 * ry, 0.95 * ry) for z in (ez - 0.2 * rz, ez - 2.3 * rz)], hair_mat, M)
 IRON, CORK, ENW, STEEL, STONE = 'M_Iron_Cast', 'M_Cork', 'M_Enamel_White', 'M_Steel_Brushed', 'M_Stone_Grey'
 LIN, IVP, BLK = 'M_Linen_Ivory', 'M_Plastic_Ivory', 'M_Plastic_Black'
 
@@ -1496,11 +1550,11 @@ def box_hull_of(b_fn, M=Matrix()):
 # ---------------------------------------------------------------- humanoid characters (stylised, faceless, no likeness)
 HUM = {
     'attendant': dict(leg=0.98, hipw=0.19, torso=0.60, sw=0.44, d=0.25, arm=0.72, neck=0.09, head_r=0.10, head_sz=1.25,
-                      jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.20, buttons=True, cap=True,
-                      shirt=False, hand_sz=1.6),
+                      jacket=FBU, trousers=FBK, sleeve=FBU, skin=SKN, shoe=BLK, hem=0.20, buttons=True, cap=True,
+                      shirt=False, hand_sz=1.6, hair='short', hair_mat='M_Wood_WalnutDark'),
     'hollow': dict(leg=1.04, hipw=0.16, torso=0.54, sw=0.36, d=0.20, arm=0.86, neck=0.17, head_r=0.085, head_sz=1.45,
                    jacket=FBK, trousers=FBK, sleeve=FBK, skin=PORC, shoe=BLK, hem=0.10, buttons=False, cap=False,
-                   shirt=True, hand_sz=2.4),
+                   shirt=True, hand_sz=2.4, hair='short', lips='M_Enamel_Burgundy'),
 }
 
 
@@ -1535,6 +1589,9 @@ def hum_head(b, M, P):
     ttube(b, (0, 0, 0), (0, 0, P['neck'] + 0.04), 0.05, 0.045, S, 10, M)
     r, hc = P['head_r'], P['neck'] + P['head_r'] * 1.15
     b.sphere((0, 0, 0), r, S, 14, 9, M @ Tr(0, 0, hc) @ Matrix.Diagonal(Vector((0.86, 1, 1, 1))), sz=P['head_sz'])
+    if P.get('face', True):
+        face_at(b, M @ Tr(0, 0, hc), r * 0.86, r, r * P['head_sz'], S, hair=P.get('hair', 'short'), hair_mat=P.get('hair_mat', FBK),
+                lips=P.get('lips', LIP))
     if P['cap']:                                                               # peaked staff cap: shadows the face
         top = hc + r * P['head_sz'] * 0.55
         b.cyl(r * 1.02, top - 0.03, top + 0.06, FBU, 16, M, r2=r * 1.12)
@@ -1606,7 +1663,7 @@ def build_characters():
               use='Former guest in 1970s evening suit (static placeholder)',
               notes='Porcelain-pale, faceless egg head on a long neck; narrow shoulders and arms that reach the knees. '
                     'Parts: SM_Hollow_Torso/Head/Arm/Leg (made from this guest).')
-    PB = dict(P, jacket='M_Fabric_ForestGreen', sleeve=PORC, shirt=False, hem=0.05, head_r=0.08, head_sz=1.55)
+    PB = dict(P, jacket='M_Fabric_ForestGreen', sleeve=PORC, shirt=False, hem=0.05, head_r=0.08, head_sz=1.55, hair='bun', hair_mat='M_Wood_WalnutDark')
     def gown(b):
         z0 = PB['leg'] + 0.06
         b.lathe([(0, 0.0), (0.44, 0.0), (0.42, 0.06), (0.30, z0 * 0.45), (0.19, z0 * 0.85), (0.15, z0), (0, z0)],
@@ -3303,7 +3360,8 @@ def choir():
     for i, (z, yaw) in enumerate(heads):
         r = 0.105 - 0.004 * i
         M = Tr(0.03 * math.sin(i * 2.1), 0.02 * math.cos(i * 1.4), z) @ Rz(yaw) @ Rx(rnd.uniform(-12, 6)) @ Tr(0, -0.05, 0)
-        b.sphere((0, 0, 0), r, CHS, 14, 9, M @ Matrix.Diagonal(Vector((0.82, 0.95, 1.0, 1.0))), sz=1.22)    # smooth brow, no eyes
+        b.sphere((0, 0, 0), r, CHS, 14, 9, M @ Matrix.Diagonal(Vector((0.82, 0.95, 1.0, 1.0))), sz=1.22)    # every one of them asleep
+        face_at(b, M, r * 0.82, r * 0.95, r * 1.22, CHS, hair=None, closed=True, brows=True, lips='M_Skin_Shadow')
         b.hull([(x * 0.6, y, z0) for x, y, z0 in se_ring(0, -r * 0.45, r * 0.75, r * 0.35, -r * 1.2, 10)] + [(0, 0, -r * 0.3)], CHS, M)  # jaw
         b.sphere((0, 0, 0), 0.03, SHAD, 10, 5, M @ Tr(0, -r * 0.84, -r * 0.62) @ Matrix.Diagonal(Vector((1.3, 0.6, 1.0, 1.0))), sz=0.55)  # parted mouth
     cr2('SM_Choir', b, 'Original creature: tall column of fused, eyeless heads on three thin legs', 'bottom centre (between the feet), front -Y',
@@ -3320,6 +3378,7 @@ def drowned():
     b.sphere((0, 0.1, 0.5), 0.2, DRS, 12, 6, sz=0.8)                                      # bloated hips
     hc = Vector((0, -0.4, 1.3))
     b.sphere((0, 0, 0), 0.115, DRS, 14, 8, Tr(*hc) @ Rx(28), sz=1.2)
+    face_at(b, Tr(*hc) @ Rx(28), 0.115, 0.115, 0.138, DRS, hair=None, lips='M_Skin_Shadow')
     for sx in (-1, 1):
         sh, el, wr = (sx * 0.24, -0.2, 1.15), (sx * 0.32, -0.42, 0.72), (sx * 0.22, -0.62, 0.06)
         b.sphere(sh, 0.085, DRS, 10, 6)
@@ -3369,8 +3428,8 @@ def drowned():
 def familiar():
     """An ordinary adult in a dark winter coat and scarf - meant to read as the player."""
     P = dict(leg=0.9, hipw=0.18, torso=0.6, sw=0.42, d=0.25, arm=0.72, neck=0.08, head_r=0.1, head_sz=1.22,
-             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SHAD, shoe=BLK, hem=0.48, buttons=False, cap=False,
-             shirt=False, hand_sz=1.4)
+             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SKN, shoe=BLK, hem=0.48, buttons=False, cap=False,
+             shirt=False, hand_sz=1.4, hair='short', hair_mat='M_Wood_WalnutDark')
     b = MB()
     for fn, M in hum_pose(P, head_M=Rx(2)):
         fn(b, M, P)
@@ -3492,8 +3551,8 @@ def cr3(name, b, use, pivot, boxes=(), hulls=(), notes=''):
 def bellman():
     """The Bellman: an impossibly tall bell captain. Arms too long, neck bent wrong, cap low, a service bell in one hand."""
     P = dict(leg=1.28, hipw=0.17, torso=0.78, sw=0.36, d=0.22, arm=1.18, neck=0.24, head_r=0.095, head_sz=1.3,
-             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.16, buttons=True, cap=True,
-             shirt=False, hand_sz=2.3)
+             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SKN, shoe=BLK, hem=0.16, buttons=True, cap=True,
+             shirt=False, hand_sz=2.3, hair='short')
     b = MB()
     for fn, M in hum_pose(P, head_M=Rx(34) @ Ry(17)):          # the neck bends forward and to one side
         fn(b, M, P)
@@ -3515,8 +3574,8 @@ def waitress():
     """The Waitress: always seen from behind - black uniform, white apron, long dark hair down her back."""
     rnd = random.Random(1955)
     P = dict(leg=0.86, hipw=0.15, torso=0.52, sw=0.34, d=0.2, arm=0.7, neck=0.09, head_r=0.088, head_sz=1.2,
-             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SHAD, shoe=BLK, hem=0.52, buttons=False, cap=False,
-             shirt=False, hand_sz=1.3)
+             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SKN, shoe=BLK, hem=0.52, buttons=False, cap=False,
+             shirt=False, hand_sz=1.3, hair='bob')
     b = MB()
     for fn, M in hum_pose(P, head_M=Rx(-4) @ Ry(-9)):
         fn(b, M, P)
@@ -3549,7 +3608,8 @@ def crawler():
     spine = bez((0, 0.32, 0.6), (0, 0.0, 0.66), (0, -0.34, 0.56), 10)
     sweep(b, spine, lambda i, n: [(rx * 1.05, ry) for rx, ry in circ(0.1 + 0.03 * math.sin(math.pi * i / (n - 1)), 12)], CHS)
     hc = Vector((0, -0.48, 0.46))
-    b.sphere((0, 0, 0), 0.1, CHS, 14, 8, Tr(*hc) @ Rx(40), sz=1.25)                    # head hanging low, no face
+    b.sphere((0, 0, 0), 0.1, CHS, 14, 8, Tr(*hc) @ Rx(40), sz=1.25)                    # head hanging low
+    face_at(b, Tr(*hc) @ Rx(40), 0.1, 0.1, 0.125, CHS, hair=None, lips='M_Skin_Shadow', brows=False)
     ttube(b, (0, -0.34, 0.56), tuple(hc + Vector((0, 0.03, 0.06))), 0.045, 0.04, CHS, 10)
     for sx in (-1, 1):
         sh, el, wr = (sx * 0.15, -0.3, 0.6), (sx * 0.28, -0.36, 0.32), (sx * 0.2, -0.52, 0.03)
@@ -3576,8 +3636,8 @@ def crawler():
 def groundskeeper():
     """The Groundskeeper: very large, in a long hooded winter coat, carrying a lantern."""
     P = dict(leg=1.12, hipw=0.34, torso=0.9, sw=0.74, d=0.44, arm=1.02, neck=0.08, head_r=0.13, head_sz=1.2,
-             jacket=OLV, trousers=FBK, sleeve=OLV, skin=SHAD, shoe=BLK, hem=0.95, buttons=False, cap=False,
-             shirt=False, hand_sz=2.0)
+             jacket=OLV, trousers=FBK, sleeve=OLV, skin=SKN, shoe=BLK, hem=0.95, buttons=False, cap=False,
+             shirt=False, hand_sz=2.0, hair=None)
     b = MB()
     for fn, M in hum_pose(P, head_M=Rx(16)):
         fn(b, M, P)
@@ -3587,7 +3647,6 @@ def groundskeeper():
     hood = Vector((0, 0.03, top + P['neck'] + 0.17))
     b.sphere((0, 0, 0), 0.215, OLV, 16, 9, Tr(*hood) @ Rx(16) @ Matrix.Diagonal(Vector((0.92, 1.08, 1.12, 1.0))), sz=1.0)
     torus(b, Tr(hood.x, hood.y - 0.2, hood.z - 0.02) @ Rx(80), 0.15, 0.035, OLV, 16, 5)          # the cowl's rim round the dark face
-    b.sphere((0, 0, 0), 0.14, SHAD, 12, 7, Tr(hood.x, hood.y - 0.16, hood.z - 0.03) @ Matrix.Diagonal(Vector((1.0, 0.5, 1.1, 1.0))), sz=1.0)
     b.hull([(x * 0.38, y * 0.26, top + 0.02) for x, y in circ(1.0, 12)] + [(x * 0.22, y * 0.2 + 0.03, top + 0.2) for x, y in circ(1.0, 12)], OLV)   # shoulders of the hood
     # the lantern in the left hand
     lx = -(P['sw'] / 2 + 0.02)
@@ -3609,8 +3668,8 @@ def groundskeeper():
 def charlotte():
     """Charlotte: a child of six in a red hooded winter coat, the hood up; her face is never seen."""
     P = dict(leg=0.46, hipw=0.12, torso=0.36, sw=0.25, d=0.17, arm=0.4, neck=0.04, head_r=0.085, head_sz=1.15,
-             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.28, buttons=True, cap=False,
-             shirt=False, hand_sz=1.2)
+             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SKN, shoe=BLK, hem=0.28, buttons=True, cap=False,
+             shirt=False, hand_sz=1.2, hair=None)
     b = MB()
     for fn, M in hum_pose(P, head_M=Rx(-6)):
         fn(b, M, P)
@@ -3618,7 +3677,6 @@ def charlotte():
     hcz = top + P['neck'] + P['head_r'] * 1.15
     b.sphere((0, 0.015, hcz + 0.01), 0.125, FBU, 16, 9, Matrix.Diagonal(Vector((0.95, 1.05, 1.1, 1.0))), sz=1.0)   # the hood
     torus(b, Tr(0, -0.06, hcz) @ Rx(90), 0.095, 0.018, LIN, 16, 5)                                             # fur trim round the face
-    b.sphere((0, -0.075, hcz - 0.01), 0.07, SHAD, 12, 7, sz=1.0)                                             # the face, in shadow
     for sx in (-1, 1):                                                                                       # mittens
         b.sphere((sx * (P['sw'] / 2 + 0.02), -0.03, P['leg'] + P['torso'] - 0.07 - 0.86 * P['arm'] - 0.04), 0.035, LIN, 8, 5)
     H = max(v.co.z for v in b.bm.verts)

@@ -568,7 +568,7 @@ void AKamraHorrorDirector::PlayOpening(AKamraHUD* HUD, float Seconds)
 		const FText Text = Line.Text;
 		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakHUD, Text]()
 		{
-			if (WeakHUD.IsValid()) { WeakHUD->ShowMessage(Text, 4.0f); }
+			if (WeakHUD.IsValid()) { WeakHUD->ShowMessage(Text, 4.0f); AKamraHUD::SpeakFor(WeakHUD.Get(), Text); }
 		}), Line.At, false);
 	}
 	FTimerHandle Arrive;

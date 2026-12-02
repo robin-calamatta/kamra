@@ -3,6 +3,7 @@
 #include "Gameplay/KamraStoryActors.h"
 
 #include "AI/KamraCreatures2.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -275,7 +276,7 @@ void AKamraResident::ApplyLook()
 		Figure->SetRelativeLocation(FVector(0, 0, -95.0f));
 	}
 	// Alive, the faces and hands are in shadow. At the end, the porcelain shows.
-	if (UMaterialInterface* Skin = StorySurface(bGhost ? TEXT("MI_Porcelain") : TEXT("MI_Skin_Shadow")))
+	if (UMaterialInterface* Skin = StorySurface(bGhost ? TEXT("MI_Porcelain") : TEXT("MI_Skin_Human")))
 	{
 		Figure->SetMaterialByName(TEXT("M_Porcelain"), Skin);
 	}
@@ -488,7 +489,7 @@ void AKamraCharlotte::BeginPlay()
 	{
 		Figure->SetStaticMesh(Model);
 		Figure->SetRelativeScale3D(FVector(0.56f)); // a child of six
-		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Human"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
 		if (UMaterialInterface* Red = StorySurface(TEXT("MI_Velvet_Burgundy"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), Red); }
 	}
 	SetActorHiddenInGame(FKamraStory::Stage(this) < FKamraStory::MaxStage);
@@ -514,7 +515,7 @@ void AKamraDinnerScene::BeginPlay()
 	}
 	UStaticMesh* Suit = StoryMesh(TEXT("SM_HollowGuest_A"));
 	UStaticMesh* Gown = StoryMesh(TEXT("SM_HollowGuest_B"));
-	UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"));
+	UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Human"));
 	if (!Suit || !Gown)
 	{
 		return;
@@ -741,7 +742,11 @@ void AKamraBellman::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (Distance < 260.0f)
+	FHitResult Wall;
+	FCollisionQueryParams Sight(TEXT("BellmanSight"), false, this);
+	Sight.AddIgnoredActor(Pawn);
+	const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Wall, Head, Pawn->GetActorLocation() + FVector(0, 0, 50.0f), ECC_Visibility, Sight);
+	if (Distance < 260.0f && !bBlocked)
 	{
 		// He has you. Back to the desk, like a guest out after quiet hours.
 		StoryPlayUI(this, TEXT("SFX_Desk_Bell"), 1.0f);
@@ -1097,7 +1102,7 @@ void AKamraEastWingEnd::BeginPlay()
 	{
 		Figure->SetStaticMesh(Model);
 		Figure->SetRelativeScale3D(FVector(0.92f));
-		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Human"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
 		if (UMaterialInterface* White = StorySurface(TEXT("MI_Linen_Ivory"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), White); }
 	}
 	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
@@ -1159,6 +1164,63 @@ void AKamraEastWingEnd::Tick(float DeltaSeconds)
 	default:
 		break;
 	}
+}
+
+// ------------------------------------------------------------------ Music in the building
+
+AKamraHotelMusic::AKamraHotelMusic()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.5f;
+	Player = CreateDefaultSubobject<UAudioComponent>(TEXT("Player"));
+	SetRootComponent(Player);
+	Player->bAutoActivate = false;
+	Player->bOverrideAttenuation = true;
+	Player->AttenuationOverrides.bAttenuate = true;
+	Player->AttenuationOverrides.bSpatialize = true;
+	Player->AttenuationOverrides.AttenuationShape = EAttenuationShape::Sphere;
+}
+
+void AKamraHotelMusic::BeginPlay()
+{
+	Super::BeginPlay();
+	Stage = FKamraStory::Stage(this);
+	Player->AttenuationOverrides.AttenuationShapeExtents = FVector(Radius * 0.35f, 0, 0);
+	Player->AttenuationOverrides.FalloffDistance = Radius;
+	const FName Track = Stage >= 2 ? WarpedTrack : CleanTrack;
+	if (USoundBase* Sound = StoryLoad<USoundBase>(FString::Printf(TEXT("/Game/Kamra/Audio/SFX/%s"), *Track.ToString())))
+	{
+		Player->SetSound(Sound);
+		Player->SetVolumeMultiplier(Volume);
+		Player->Play(FMath::FRandRange(0.0f, 30.0f)); // somewhere in the middle of the record
+	}
+	Next = FMath::FRandRange(40.0f, 90.0f);
+}
+
+void AKamraHotelMusic::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Stage < 3 || !Player->Sound)
+	{
+		return;
+	}
+	// From Night 4 the music is not to be relied on: it stops, mid-phrase, and later it is playing again.
+	Next -= DeltaSeconds;
+	if (Next > 0.0f)
+	{
+		return;
+	}
+	if (bSilent)
+	{
+		Player->FadeIn(3.0f, Volume, FMath::FRandRange(0.0f, 40.0f));
+		Next = FMath::FRandRange(35.0f, 80.0f);
+	}
+	else
+	{
+		Player->FadeOut(0.4f, 0.0f);
+		Next = FMath::FRandRange(12.0f, 30.0f);
+	}
+	bSilent = !bSilent;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -178,6 +178,10 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	Hub(TEXT("EastWingNames"), LOCTEXT("DEastT", "Card holders on the burnt doors, east wing"),
 		LOCTEXT("DEast", "Each door has a name card, browned by heat. HARROW, T. BELL, A. EVELYN. And, at the far end, where the smoke is thickest: MERCER, D. - the only card that is not burnt at all."),
 		FText::GetEmpty(), FVector(6300, 500, 0));
+	Hub(TEXT("RoofChair"), LOCTEXT("DRoofT", "A chair on the roof"),
+		LOCTEXT("DRoof", "Footprints from the lift to a single dining chair set out in the snow, facing the back of the hotel's sign. They do not go any further. Under the chair, a caretaker's notebook: 'Found them. The footsteps above the third floor. They're mine. I come up here and watch the sign and wait for someone to come and fetch me in.'"),
+		LOCTEXT("DRoofL", "The chair faces the sign. From here, the letters read backwards. The notebook under it has only one line now, in your hand: 'Every winter.'"),
+		FVector(-5400, 6300, 0));
 	Hub(TEXT("VossLetter"), LOCTEXT("DVossT", "Letter from Dr. Voss to the trustees"),
 		LOCTEXT("DVoss", "The patient 014 continues to rebuild the event in new forms. Each winter he believes he is someone else: an inspector, a caretaker, a guest. Each winter we let him walk the building until he reaches the door. I have never once had to tell him where it is. - E.V."),
 		FText::GetEmpty(), FVector(-1050, 200, 0));

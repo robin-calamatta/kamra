@@ -15,6 +15,7 @@
 #include "World/KamraRuntimeBuilder.h"
 #include "Gameplay/KamraSnowfall.h"
 #include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraLiftCar.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -130,6 +131,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ GrandHall, GlassWalk, ESide::S, 1050.0f, 110.0f, 226.0f, true, false },
 		{ GlassWalk, WinterGarden, ESide::S, 1050.0f, 160.0f, 280.0f, false, false },
 		{ Boiler, EastWing, ESide::E, 500.0f, 110.0f, 226.0f, false, false },             // the door you were told not to open
+		{ GuestCorridor, -1, ESide::E, 2650.0f, 140.0f, 230.0f, false, false },          // lift shaft, third floor
+		{ GrandHall, -1, ESide::S, 1350.0f, 140.0f, 230.0f, false, false },              // lift shaft, ground floor
 	};
 	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
 	const float NorthDoors[] = { 500.0f, 900.0f, 2100.0f, 2500.0f, 2900.0f, 3700.0f };
@@ -250,7 +253,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		B.Prop(K.Mesh(TEXT("SM_Column_Round")), FVector(C.X, C.Y, 0), 90.0f, true, FVector(1.0f, 1.0f, 500.0f / 300.0f));
 	}
 	PropOr(TEXT("SM_Rug_Oval"), FVector(1050, 0, 1), 0.0f, true, FVector(400, 260, 1), TEXT("MI_Carpet_Plain"));
-	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(1180, -480, 0), 90.0f);
+	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(850, -480, 0), 90.0f);
 	Result.EvidenceBoardSpot = FVector(800, 480, 120);
 	Lamp(FVector(700, 0, 260), 20.0f, Tungsten, 500.0f, true);
 
@@ -441,28 +444,15 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
 	}
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
-	// The two sliding leaves (the surround alone left the wallpaper showing through: it read as a wall).
-	for (const float Y : { 2620.0f, 2680.0f })
+	if (AKamraLiftCar* Third = B.World->SpawnActor<AKamraLiftCar>(FVector(4000, 2650, 0), FRotator(0, 0, 0)))
 	{
-		PropOr(TEXT("SM_ElevatorDoor_Panel"), FVector(3977, Y, 0), 180.0f, false, FVector(4, 60, 210), TEXT("MI_Brass"));
+		Third->Floor = EKamraFloor::Third;
 	}
-	if (AKamraLift* Upper = B.World->SpawnActor<AKamraLift>(FVector(3935, 2650, 120), FRotator::ZeroRotator)) // from Night 3 it stops at Ward C
+	// The ground-floor shaft, in the grand hall's south wall.
+	PropOr(TEXT("SM_ElevatorDoors"), FVector(1350, -480, 0), 90.0f, false, FVector(200, 20, 250), TEXT("MI_Brass"));
+	if (AKamraLiftCar* Ground = B.World->SpawnActor<AKamraLiftCar>(FVector(1350, -500, 0), FRotator(0, -90, 0)))
 	{
-		Upper->ReturnSpot = FVector(1350, 360, 100); // out at the grand hall
-		Upper->ReturnYaw = -90.0f;
-		Upper->bGoingDown = true;
-	}
-	// The ground-floor lift, in the grand hall's north wall.
-	PropOr(TEXT("SM_ElevatorDoors"), FVector(1350, 480, 0), -90.0f, false, FVector(200, 20, 250), TEXT("MI_Brass"));
-	for (const float X : { 1320.0f, 1380.0f })
-	{
-		PropOr(TEXT("SM_ElevatorDoor_Panel"), FVector(X, 477, 0), -90.0f, false, FVector(60, 4, 210), TEXT("MI_Brass"));
-	}
-	if (AKamraLift* Lower = B.World->SpawnActor<AKamraLift>(FVector(1350, 440, 120), FRotator(0, 90, 0)))
-	{
-		Lower->ReturnSpot = FVector(3850, 2650, 100); // out on the third floor
-		Lower->ReturnYaw = 180.0f;
-		Lower->bGoingDown = false;
+		Ground->Floor = EKamraFloor::Ground;
 	}
 
 	// ---------------------------------------------------------------- Ward C, off the map: where the lift doors open
@@ -475,7 +465,14 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		B.Box(W + FVector(-410, 0, 150), FVector(20, 620, 300), Paint);
 		B.Box(W + FVector(410, 0, 150), FVector(20, 620, 300), Paint);
 		B.Box(W + FVector(0, 310, 150), FVector(820, 20, 300), Paint);
-		B.Box(W + FVector(0, -310, 150), FVector(820, 20, 300), K.Mat(TEXT("MI_Brass"))); // the inside of the lift doors, behind you
+		// The south wall, with the lift shaft in it (the car is the only way in or out).
+		B.Box(W + FVector(-240, -310, 150), FVector(340, 20, 300), Paint);
+		B.Box(W + FVector(240, -310, 150), FVector(340, 20, 300), Paint);
+		B.Box(W + FVector(0, -310, 265), FVector(140, 20, 70), Paint);
+		if (AKamraLiftCar* Four = B.World->SpawnActor<AKamraLiftCar>(W + FVector(0, -310, 0), FRotator(0, -90, 0)))
+		{
+			Four->Floor = EKamraFloor::WardC;
+		}
 		if (UStaticMesh* Tiles = K.Mesh(TEXT("SM_Bathroom_Tiles_Wall")))
 		{
 			const FVector Dado(0.95f, 1.0f, 0.42f);
@@ -674,6 +671,129 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{
 			End->WakeSpot = FVector(-650, 2200, 100);
 		}
+	}
+
+	// ---------------------------------------------------------------- The roof (by the lift): snow, chimneys, the back of the sign
+	{
+		const FVector R0(-5700, 6000, 0);                     // centre of the roof deck, 30 x 24 m
+		const FLinearColor Moon(0.5f, 0.62f, 1.0f);
+		B.Box(R0 + FVector(0, 0, -10), FVector(3000, 2400, 20), K.Mat(TEXT("MI_Rubber_Black")));
+		for (int32 Patch = 0; Patch < 9; ++Patch)
+		{
+			const FVector At = R0 + FVector(-1200.0f + (Patch % 3) * 1100.0f, -900.0f + (Patch / 3) * 850.0f, 1.0f);
+			B.Box(At, FVector(700.0f + 60.0f * Patch, 500.0f, 2.0f), K.Mat(TEXT("MI_Snow")));
+		}
+		// parapet, and an invisible fence above it so nobody falls into the dark
+		for (const FVector& Edge : { FVector(0, 1210, 0), FVector(0, -1210, 0) })
+		{
+			B.Box(R0 + Edge + FVector(0, 0, 55), FVector(3040, 30, 110), K.Mat(TEXT("MI_Stone_Grey")));
+			if (AStaticMeshActor* Fence = B.Box(R0 + Edge + FVector(0, 0, 400), FVector(3040, 30, 600), nullptr)) { Fence->SetActorHiddenInGame(true); }
+		}
+		for (const FVector& Edge : { FVector(1510, 0, 0), FVector(-1510, 0, 0) })
+		{
+			B.Box(R0 + Edge + FVector(0, 0, 55), FVector(30, 2400, 110), K.Mat(TEXT("MI_Stone_Grey")));
+			if (AStaticMeshActor* Fence = B.Box(R0 + Edge + FVector(0, 0, 400), FVector(30, 2400, 600), nullptr)) { Fence->SetActorHiddenInGame(true); }
+		}
+		// the lift house at the west end, with the car
+		B.Box(R0 + FVector(-1380, -220, 160), FVector(240, 200, 320), K.Mat(TEXT("MI_Stone_Grey")));
+		B.Box(R0 + FVector(-1380, 220, 160), FVector(240, 200, 320), K.Mat(TEXT("MI_Stone_Grey")));
+		B.Box(R0 + FVector(-1380, 0, 330), FVector(300, 660, 20), K.Mat(TEXT("MI_Rubber_Black")));
+		PropOr(TEXT("SM_ElevatorDoors"), R0 + FVector(-1240, 0, 0), 0.0f, false, FVector(200, 20, 250), TEXT("MI_Brass"));
+		if (AKamraLiftCar* Roof = B.World->SpawnActor<AKamraLiftCar>(R0 + FVector(-1250, 0, 0), FRotator(0, 180, 0)))
+		{
+			Roof->Floor = EKamraFloor::Roof;
+		}
+		// chimney stacks and the water tank
+		for (const FVector& Stack : { FVector(-300, -800, 0), FVector(200, -820, 0), FVector(900, 700, 0), FVector(-700, 800, 0) })
+		{
+			B.Box(R0 + Stack + FVector(0, 0, 220), FVector(110, 110, 440), K.Mat(TEXT("MI_Stone_Grey")));
+			B.Box(R0 + Stack + FVector(0, 0, 445), FVector(130, 130, 14), K.Mat(TEXT("MI_Plastic_Black")));
+		}
+		if (UStaticMesh* Tank = K.Mesh(TEXT("SM_Boiler")))
+		{
+			B.Prop(Tank, R0 + FVector(1100, -600, 0), 90.0f, true, FVector(1.2f, 1.2f, 1.6f));
+		}
+		// the back of the great sign: a steel frame, bulbs behind the letters, half of them dead
+		B.Box(R0 + FVector(400, 1120, 250), FVector(1600, 20, 20), K.Mat(TEXT("MI_Iron")));
+		B.Box(R0 + FVector(400, 1120, 30), FVector(1600, 20, 20), K.Mat(TEXT("MI_Iron")));
+		for (int32 Letter = 0; Letter < 10; ++Letter)
+		{
+			const bool bDead = Letter == 2 || Letter == 5 || Letter == 6 || Letter == 9;
+			B.Box(R0 + FVector(-320.0f + Letter * 160.0f, 1130, 140), FVector(110, 12, 200), K.Mat(bDead ? TEXT("MI_Plastic_Black") : TEXT("MI_Emissive_Bulb")));
+		}
+		Lamp(R0 + FVector(400, 1000, 160), 18.0f, Tungsten, 900.0f, true); // the sign's glow, flickering
+		// a single chair in the snow, facing the sign
+		PropOr(TEXT("SM_DiningChair"), R0 + FVector(300, 300, 0), 90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
+		if (AKamraSnowfall* Snow = B.World->SpawnActor<AKamraSnowfall>(R0 + FVector(0, 0, 450), FRotator::ZeroRotator))
+		{
+			Snow->Extent = FVector(1500, 1200, 450);
+			Snow->FlakeCount = 1500;
+			Snow->Wind = FVector(220, 60, 0);
+			Snow->FallSpeed = FVector2D(120.0f, 260.0f);
+			Snow->FlakeMaterial = K.Mat(TEXT("MI_SnowFlake")) ? K.Mat(TEXT("MI_SnowFlake")) : K.Mat(TEXT("MI_Linen_Ivory"));
+		}
+		Lamp(R0 + FVector(0, 0, 900), 6.0f, Moon, 2600.0f, false);
+		B.Ambient(K.Sound(TEXT("SFX_Blizzard_Exterior_Loop")), R0 + FVector(0, 0, 200), 2000.0f, 2000.0f, 1.0f, false);
+	}
+
+	// ---------------------------------------------------------------- Music in the building, and the furnishing that makes it a hotel
+	if (AKamraHotelMusic* Waltz = B.World->SpawnActor<AKamraHotelMusic>(FVector(3200, -700, 200), FRotator::ZeroRotator))
+	{
+		Waltz->CleanTrack = TEXT("MUS_Ballroom_Waltz_Loop");      // a gramophone by the piano
+		Waltz->WarpedTrack = TEXT("MUS_Ballroom_Waltz_Warped_Loop");
+		Waltz->Radius = 1900.0f;
+		Waltz->Volume = 0.5f;
+	}
+	if (AKamraHotelMusic* Lounge = B.World->SpawnActor<AKamraHotelMusic>(FVector(1050, 0, 300), FRotator::ZeroRotator))
+	{
+		Lounge->Radius = 1300.0f;                                  // the lounge radio, grand hall and lobby
+		Lounge->Volume = 0.35f;
+	}
+	if (AKamraHotelMusic* Bar = B.World->SpawnActor<AKamraHotelMusic>(FVector(2300, 1700, 200), FRotator::ZeroRotator))
+	{
+		Bar->Radius = 900.0f;                                      // the bar's own radio, very low
+		Bar->Volume = 0.25f;
+	}
+	{
+		// The long guest corridor: pictures between the doors, side tables with lamps, a room-service cart, luggage.
+		for (const float X : { 300.0f, 1300.0f, 2300.0f, 3100.0f })
+		{
+			B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X, 2780, 150), -90.0f);     // north wall
+		}
+		for (const float X : { 900.0f, 2100.0f, 2900.0f, 3800.0f })
+		{
+			B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X, 2520, 150), 90.0f);      // south wall
+		}
+		for (const float X : { 1300.0f, 3100.0f })
+		{
+			PropOr(TEXT("SM_SideTable_Round"), FVector(X, 2735, 0), -90.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
+			PropOr(TEXT("SM_BankersLamp"), FVector(X, 2735, 62), -90.0f, true, FVector(20, 20, 35), TEXT("MI_Brass"));
+			Lamp(FVector(X, 2730, 110), 3.0f, Tungsten, 260.0f, false);
+		}
+		PropOr(TEXT("SM_ServiceCart_Tray"), FVector(1700, 2560, 0), 90.0f, true, FVector(90, 50, 90), TEXT("MI_Steel_Brushed"));
+		PropOr(TEXT("SM_Suitcase_Old"), FVector(2500, 2545, 0), 90.0f, true, FVector(66, 20, 45), TEXT("MI_Leather_Oxblood"));
+		PropOr(TEXT("SM_LuggageCart"), FVector(3550, 2740, 0), -90.0f, true, FVector(120, 60, 160), TEXT("MI_Brass"));
+		for (const float X : { 100.0f, 3880.0f })
+		{
+			PropOr(TEXT("SM_Planter_Stone"), FVector(X, 2730, 0), -90.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+			PropOr(TEXT("SM_DeadPalm_A"), FVector(X, 2730, 60), -90.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+		}
+		// The grand hall: a seating group, palms in the corners, pictures.
+		PropOr(TEXT("SM_Planter_Stone"), FVector(650, -440, 0), 0.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+		PropOr(TEXT("SM_DeadPalm_B"), FVector(650, -440, 60), 0.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+		PropOr(TEXT("SM_Planter_Stone"), FVector(1450, 440, 0), 180.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+		PropOr(TEXT("SM_DeadPalm_A"), FVector(1450, 440, 60), 180.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, 300, 160), 0.0f);
+		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, -300, 160), 0.0f);
+		PropOr(TEXT("SM_SideTable_Round"), FVector(1000, -430, 0), 90.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
+		PropOr(TEXT("SM_RotaryPhone"), FVector(1000, -430, 62), 90.0f, true, FVector(20, 20, 12), TEXT("MI_Bakelite_Oxblood")); // the house phone
+		// The ballroom: chairs pushed back against the walls, a coat stand by the doors.
+		for (const float X : { 1700.0f, 2550.0f, 3300.0f })
+		{
+			PropOr(TEXT("SM_BallroomChair"), FVector(X, -960, 0), 90.0f, true, FVector(45, 45, 90), TEXT("MI_Velvet_Burgundy"));
+		}
+		// The library and the study: more books, a reading lamp, a globe of light on the desk.
+		PropOr(TEXT("SM_BankersLamp"), FVector(-1050, 200, 76), 0.0f, true, FVector(20, 20, 35), TEXT("MI_Brass"));
 	}
 
 	// ---------------------------------------------------------------- Creature routes
