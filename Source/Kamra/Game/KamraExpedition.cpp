@@ -10,6 +10,8 @@
 #include "Gameplay/KamraEventActors.h"
 #include "AI/KamraStiltwalker.h"
 #include "Components/BoxComponent.h"
+#include "Misc/PackageName.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/PointLight.h"
 #include "Engine/StaticMesh.h"
@@ -715,6 +717,27 @@ void AKamraExpedition::Build()
 			Hunter->Graph = Graph;
 			Hunter->ChaseSpeed += Spec.Depth * 15.0f;
 			Creatures.Add(Hunter);
+			// In the labyrinth, the thing in the outer rows is the Groundskeeper: hooded, huge, carrying a lantern.
+			if (bLabyrinth && FPackageName::DoesPackageExist(TEXT("/Game/Kamra/Meshes/Creatures3/SM_Groundskeeper")))
+			{
+				if (UStaticMesh* Keeper = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Kamra/Meshes/Creatures3/SM_Groundskeeper.SM_Groundskeeper")))
+				{
+					TArray<UStaticMeshComponent*> Parts;
+					Hunter->GetComponents<UStaticMeshComponent>(Parts);
+					for (UStaticMeshComponent* Part : Parts)
+					{
+						Part->SetHiddenInGame(true);
+					}
+					UStaticMeshComponent* Coat = NewObject<UStaticMeshComponent>(Hunter);
+					Coat->SetupAttachment(Hunter->GetRootComponent());
+					Coat->RegisterComponent();
+					Coat->SetStaticMesh(Keeper);
+					Coat->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Coat->SetRelativeLocation(FVector(0, 0, -Hunter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+					Coat->SetRelativeRotation(FRotator(0, -90, 0)); // the kit faces -Y; the creature faces +X
+					Coat->SetRenderCustomDepth(false);
+				}
+			}
 		}
 	}
 

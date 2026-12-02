@@ -41,7 +41,7 @@ namespace
 
 	UStaticMesh* CreatureMesh(const TCHAR* Name)
 	{
-		for (const TCHAR* Folder : { TEXT("/Game/Kamra/Meshes/Creatures2"), TEXT("/Game/Kamra/Meshes/Characters"), TEXT("/Game/Kamra/Meshes/Creature") })
+		for (const TCHAR* Folder : { TEXT("/Game/Kamra/Meshes/Creatures3"), TEXT("/Game/Kamra/Meshes/Creatures2"), TEXT("/Game/Kamra/Meshes/Characters"), TEXT("/Game/Kamra/Meshes/Creature") })
 		{
 			if (UStaticMesh* Mesh = LoadNamed<UStaticMesh>(Folder, Name))
 			{
@@ -130,7 +130,12 @@ void AKamraChoir::BeginPlay()
 {
 	Super::BeginPlay();
 	Random.Initialize(GetUniqueID());
-	if (UStaticMesh* Model = CreatureMesh(TEXT("SM_Choir")))
+	UStaticMesh* Model = CreatureMesh(TEXT("SM_Waitress")); // the story's Waitress (falls back to the Choir art)
+	if (!Model)
+	{
+		Model = CreatureMesh(TEXT("SM_Choir"));
+	}
+	if (Model)
 	{
 		Body->SetStaticMesh(Model);
 		Body->SetRelativeScale3D(FVector::OneVector);
@@ -369,7 +374,12 @@ void AKamraDrowned::Tick(float DeltaSeconds)
 			{
 				bCaught = true;
 				// Now all of it: up out of the water beside you, facing you.
-				if (UStaticMesh* Whole = CreatureMesh(TEXT("SM_Drowned")))
+				UStaticMesh* Whole = CreatureMesh(TEXT("SM_Crawler"));
+				if (!Whole)
+				{
+					Whole = CreatureMesh(TEXT("SM_Drowned"));
+				}
+				if (Whole)
 				{
 					Body->SetStaticMesh(Whole);
 					Body->SetRelativeLocation(FVector::ZeroVector);
