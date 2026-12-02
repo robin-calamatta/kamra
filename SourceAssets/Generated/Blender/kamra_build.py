@@ -74,6 +74,11 @@ MATS = {
     'M_Frond_Dead':          ('#6B5A3A', 0.85, 0.0, {}),
     'M_Ice':                 ('#CFE3EA', 0.05, 0.0, {}),
     'M_Iron':                ('#2A2A2C', 0.45, 0.8, {}),
+    # creatures 2 / flooded floors
+    'M_Choir_Skin':          ('#B9AFA2', 0.60, 0.0, {}),
+    'M_Drowned_Skin':        ('#8E9A94', 0.45, 0.0, {}),
+    'M_Water_Dark':          ('#0E1A1C', 0.02, 0.0, {}),
+    'M_Tile_Ceramic':        ('#C9CFC6', 0.15, 0.0, {}),
 }
 
 def make_material(name):
@@ -2805,13 +2810,13 @@ def torus(b, M, R, r, mat, nu=12, nv=4):
     return b.end(mat, smooth=True)
 
 
-def cons(name, b, use, pivot, boxes=(), hulls=(), notes='', large=False, floor=True):
+def cons(name, b, use, pivot, boxes=(), hulls=(), notes='', large=False, floor=True, cat='Conservatory', grid=None):
     if floor:                                         # snap millimetre dips (bar corners, root ring) onto z = 0
         for v in b.bm.verts:
             if -0.02 < v.co.z < 0:
                 v.co.z = 0.0
-    finish(name, b, 'Conservatory', use, pivot, ucx_boxes=list(boxes), ucx_hulls=list(hulls), notes=notes)
-    tag('ConservatoryLarge' if large else 'Conservatory', 'box' if boxes and not hulls else 'hull')
+    finish(name, b, cat, use, pivot, ucx_boxes=list(boxes), ucx_hulls=list(hulls), notes=notes)
+    tag(grid or ('ConservatoryLarge' if large else 'Conservatory'), 'box' if boxes and not hulls else 'hull')
 
 
 # ---------------------------------------------------------------- dead palms
@@ -3269,6 +3274,214 @@ def build_conservatory():
     roof_rib()
 
 
+# ================================================================= CREATURES 2 + FLOODED FLOORS
+CHS, DRS, WAT, TILE = 'M_Choir_Skin', 'M_Drowned_Skin', 'M_Water_Dark', 'M_Tile_Ceramic'
+
+
+def cr2(name, b, use, pivot, boxes=(), hulls=(), notes='', kit=False, floor=True):
+    cons(name, b, use, pivot, boxes, hulls, notes, floor=floor, cat='Creatures2',
+         grid='Creatures2Kit' if kit else 'Creatures2')
+
+
+def choir():
+    """Original creature: a column of fused, eyeless heads on three long, thin legs."""
+    rnd = random.Random(1979)
+    b = MB()
+    hip = Vector((0, 0, 1.2))
+    for k in range(3):
+        a = math.radians(90 + 120 * k)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        knee = hip + d * 0.22 + Vector((0, 0, -0.5))
+        foot = d * 0.38 + Vector((0, 0, 0.02))
+        ttube(b, tuple(hip), tuple(knee), 0.04, 0.026, CHS, 8)
+        b.sphere(tuple(knee), 0.03, CHS, 8, 5)
+        ttube(b, tuple(knee), tuple(foot), 0.026, 0.012, CHS, 8)
+        b.sphere(tuple(foot), 0.02, CHS, 6, 4)
+    core = [(0.02 * math.sin(i * 1.3), 0.015 * math.cos(i * 0.9), 1.1 + 1.12 * i / 12) for i in range(13)]
+    sweep(b, core, lambda i, n: circ(0.085 + 0.02 * math.sin(i * 1.7), 10), CHS)
+    heads = [(1.30, -10), (1.50, 35), (1.68, -45), (1.86, 20), (2.03, -25), (2.19, 50), (2.30, 0)]
+    for i, (z, yaw) in enumerate(heads):
+        r = 0.105 - 0.004 * i
+        M = Tr(0.03 * math.sin(i * 2.1), 0.02 * math.cos(i * 1.4), z) @ Rz(yaw) @ Rx(rnd.uniform(-12, 6)) @ Tr(0, -0.05, 0)
+        b.sphere((0, 0, 0), r, CHS, 14, 9, M @ Matrix.Diagonal(Vector((0.82, 0.95, 1.0, 1.0))), sz=1.22)    # smooth brow, no eyes
+        b.hull([(x * 0.6, y, z0) for x, y, z0 in se_ring(0, -r * 0.45, r * 0.75, r * 0.35, -r * 1.2, 10)] + [(0, 0, -r * 0.3)], CHS, M)  # jaw
+        b.sphere((0, 0, 0), 0.03, SHAD, 10, 5, M @ Tr(0, -r * 0.84, -r * 0.62) @ Matrix.Diagonal(Vector((1.3, 0.6, 1.0, 1.0))), sz=0.55)  # parted mouth
+    cr2('SM_Choir', b, 'Original creature: tall column of fused, eyeless heads on three thin legs', 'bottom centre (between the feet), front -Y',
+        hulls=[[(0.4 * c, 0.4 * s, 0) for c, s in circ(1.0, 8)] + [(0.18 * c, 0.18 * s, z) for z in (1.2, 2.45) for c, s in circ(1.0, 8)]],
+        notes='Seven smooth heads face different ways, each with a slightly parted dark mouth (M_Skin_Shadow) and no eyes. '
+              'Unsettling, not gory: no wounds or exposed anatomy. Static placeholder, no skeleton.')
+
+
+def drowned():
+    rnd = random.Random(1983)
+    b = MB()
+    spine = bez((0, 0.08, 0.52), (0, 0.05, 0.95), (0, -0.25, 1.2), 10)
+    sweep(b, spine, lambda i, n: [(rx * 1.15, ry) for rx, ry in circ(0.2 + 0.08 * math.sin(math.pi * i / (n - 1)) - 0.06 * i / (n - 1), 14)], DRS)
+    b.sphere((0, 0.1, 0.5), 0.2, DRS, 12, 6, sz=0.8)                                      # bloated hips
+    hc = Vector((0, -0.4, 1.3))
+    b.sphere((0, 0, 0), 0.115, DRS, 14, 8, Tr(*hc) @ Rx(28), sz=1.2)
+    for sx in (-1, 1):
+        sh, el, wr = (sx * 0.24, -0.2, 1.15), (sx * 0.32, -0.42, 0.72), (sx * 0.22, -0.62, 0.06)
+        b.sphere(sh, 0.085, DRS, 10, 6)
+        ttube(b, sh, el, 0.08, 0.065, DRS, 10)
+        b.sphere(el, 0.066, DRS, 10, 6)
+        ttube(b, el, wr, 0.065, 0.05, DRS, 10)
+        b.sphere((0, 0, 0), 0.06, DRS, 10, 6, Tr(sx * 0.22, -0.68, 0.033) @ Matrix.Diagonal(Vector((0.9, 1.4, 0.55, 1.0))))   # hand flat on the floor
+        hp, kn, an = (sx * 0.15, 0.08, 0.5), (sx * 0.27, -0.3, 0.56), (sx * 0.2, 0.05, 0.08)
+        ttube(b, hp, kn, 0.11, 0.08, DRS, 10)
+        b.sphere(kn, 0.08, DRS, 10, 6)
+        ttube(b, kn, an, 0.08, 0.055, DRS, 10)
+        b.box((sx * 0.2 - 0.05, -0.12, 0), (sx * 0.2 + 0.05, 0.1, 0.07), DRS, bevel=0.03, segs=2)
+    # long wet hair hanging forward over the face (no face is modelled)
+    for k in range(26):
+        u = rnd.uniform(-1, 1)
+        back = rnd.uniform(0, 1)
+        p0 = hc + Vector((u * 0.09, 0.05 + 0.06 * back, 0.11 - 0.03 * abs(u)))
+        p1 = hc + Vector((u * 0.12, -0.1, 0.06))
+        p2 = Vector((hc.x + u * 0.13 + rnd.uniform(-0.02, 0.02), -0.56 - 0.03 * rnd.random(), rnd.uniform(0.82, 1.05)))
+        w = rnd.uniform(0.012, 0.022)
+        sweep(b, bez(tuple(p0), tuple(p1), tuple(p2), 8),
+              lambda i, n, w=w: [(-w * (1 - 0.6 * i / (n - 1)), 0), (0, 0.004), (w * (1 - 0.6 * i / (n - 1)), 0), (0, -0.004)], FBK)
+    cr2('SM_Drowned', b, 'Waterlogged former guest, bloated and pale, crouched on all fours (flooded floors)', 'bottom centre, front -Y',
+        boxes=[((-0.4, -0.75, 0), (0.4, 0.3, 1.45))],
+        notes='About 1.45 m crouched. Head hangs forward and long wet hair (M_Fabric_Black) covers where the face would be; '
+              'no face is modelled. Static placeholder, no skeleton.')
+    # hand and forearm reaching up out of the water
+    b = MB()
+    ttube(b, (0, 0.02, -0.38), (0, 0, 0.2), 0.05, 0.042, DRS, 12)
+    b.sphere((0, -0.005, 0.2), 0.043, DRS, 10, 6)
+    b.hull([(x, y, z) for x in (-0.045, 0.045) for y in (-0.03, 0.015) for z in (0.2, 0.3)], DRS)
+    for i, x in enumerate((-0.034, -0.012, 0.011, 0.033)):
+        L = (0.045, 0.05, 0.048, 0.038)[i]
+        k1 = Vector((x * 1.66, -0.03, 0.3 + L))
+        k2 = k1 + Vector((x * 0.55, -0.035, L * 0.8))
+        ttube(b, (x, -0.008, 0.29), tuple(k1), 0.012, 0.011, DRS, 6)
+        b.sphere(tuple(k1), 0.011, DRS, 6, 4)
+        ttube(b, tuple(k1), tuple(k2), 0.011, 0.008, DRS, 6)
+        b.sphere(tuple(k2), 0.008, DRS, 6, 4)
+    ttube(b, (-0.04, -0.01, 0.23), (-0.085, -0.04, 0.29), 0.014, 0.011, DRS, 6)
+    ttube(b, (-0.085, -0.04, 0.29), (-0.1, -0.06, 0.34), 0.011, 0.008, DRS, 6)
+    cr2('SM_Drowned_Hand', b, 'Bloated hand and forearm reaching up out of flood water', 'waterline (z = 0); 0.38 m of forearm is below',
+        hulls=[[(x, y, z) for x in (-0.11, 0.11) for y in (-0.1, 0.06) for z in (-0.38, 0.45)]],
+        notes='Fingers spread and slightly curled. Set the actor z to the water surface.', floor=False)
+
+
+def familiar():
+    """An ordinary adult in a dark winter coat and scarf - meant to read as the player."""
+    P = dict(leg=0.9, hipw=0.18, torso=0.6, sw=0.42, d=0.25, arm=0.72, neck=0.08, head_r=0.1, head_sz=1.22,
+             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SHAD, shoe=BLK, hem=0.48, buttons=False, cap=False,
+             shirt=False, hand_sz=1.4)
+    b = MB()
+    for fn, M in hum_pose(P, head_M=Rx(2)):
+        fn(b, M, P)
+    nz = P['leg'] + P['torso']
+    torus(b, Tr(0, 0, nz + 0.03) @ Matrix.Diagonal(Vector((1.0, 0.9, 1.0, 1.0))), 0.075, 0.035, FBU, 14, 6)   # scarf wrap
+    sweep(b, bez((0.05, -0.1, nz + 0.01), (0.07, -0.16, nz - 0.1), (0.08, -0.15, nz - 0.4), 6), flat_bar(0.045, 0.012), FBU)
+    sweep(b, bez((-0.03, -0.1, nz), (-0.02, -0.15, nz - 0.08), (-0.01, -0.14, nz - 0.3), 6), flat_bar(0.04, 0.012), FBU)
+    H = max(v.co.z for v in b.bm.verts)
+    cr2('SM_Familiar', b, 'Plain silhouette of an ordinary adult in a dark winter coat and scarf (reads as "you")',
+        'bottom centre (between the feet), front -Y', boxes=[((-0.26, -0.22, 0), (0.26, 0.18, H))],
+        notes='Knee-length coat, burgundy scarf, no face or features (M_Skin_Shadow head and hands). Same build as the other characters.')
+
+
+def water_surface():
+    b = MB()
+    b.begin()
+    n = 8
+    for i in range(n):
+        for j in range(n):
+            x0, x1, y0, y1 = 4 * i / n, 4 * (i + 1) / n, -4 * j / n, -4 * (j + 1) / n
+            b.face([(x0, y1, 0), (x1, y1, 0), (x1, y0, 0), (x0, y0, 0)])
+    b.end(WAT)
+    for f in b.bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    cr2('SM_WaterSurface_4m', b, 'Flat 4 x 4 m water plane for flooded rooms (top at z = 0)', 'bottom-left-back corner, surface at z = 0',
+        notes='8 x 8 quads so UE can add vertex ripples; single-sided, faces +Z. World-scale UVs (1 tile = 1 m). No collision.', kit=True, floor=False)
+
+
+def debris_chair(b, M):
+    for x in (0.03, 0.39):
+        for y in (-0.04, -0.4):
+            b.box((x - 0.02, y - 0.02, 0), (x + 0.02, y + 0.02, 0.45), WD, M=M)
+    b.box((0, -0.44, 0.45), (0.42, 0, 0.49), WD, M=M)
+    for x in (0.03, 0.39):
+        b.box((x - 0.02, -0.04, 0.49), (x + 0.02, 0.0, 0.92), WD, M=M)
+    b.box((0.0, -0.04, 0.78), (0.42, 0.0, 0.9), WD, M=M)
+    b.box((0.0, -0.035, 0.6), (0.42, -0.005, 0.66), WD, M=M)
+
+
+def debris_suitcase(b, M, lid=0):
+    b.box((0, -0.2, 0), (0.66, 0, 0.1), LEA, bevel=0.02, M=M)
+    b.box((0, -0.2, 0.1), (0.66, 0, 0.2), LEA, bevel=0.02, M=M @ Tr(0, 0, 0.1) @ Rx(-lid) @ Tr(0, 0, -0.1))
+    b.box((0.28, -0.215, 0.05), (0.38, -0.2, 0.08), BR, M=M)
+
+
+def debris_papers(b, rnd, n, cx, cy, spread):
+    for k in range(n):
+        w, h = rnd.uniform(0.15, 0.22), rnd.uniform(0.2, 0.3)
+        M = Tr(cx + rnd.uniform(-spread, spread), cy + rnd.uniform(-spread, spread), rnd.uniform(0.0, 0.004)) @ Rz(rnd.uniform(0, 360)) @ Rx(rnd.uniform(-3, 3))
+        slab_poly(b, [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], -0.001, 0.001, PAP, fit=True, M=M)
+
+
+def floating_debris():
+    rnd = random.Random(1990)
+    b = MB()
+    debris_chair(b, Tr(0.0, 0.0, -0.17) @ Ry(-82) @ Rz(10) @ Tr(0, 0.22, 0))              # chair on its side, half sunk
+    debris_papers(b, rnd, 4, 0.5, -0.5, 0.35)
+    cr2('SM_FloatingDebris_A', b, 'Floating debris: walnut side chair on its side, half sunk, with loose papers', 'waterline (z = 0) at the chair',
+        boxes=[((-0.92, -0.3, -0.36), (0.25, 0.3, 0.36))], notes='Put the actor z on the water surface; parts below z = 0 are underwater.',
+        kit=True, floor=False)
+    b = MB()
+    debris_suitcase(b, Tr(-0.33, 0.1, -0.12) @ Rz(12) @ Rx(6), lid=55)
+    debris_papers(b, rnd, 6, 0.0, -0.45, 0.4)
+    cr2('SM_FloatingDebris_B', b, 'Floating debris: open leather suitcase awash, papers drifting out', 'waterline (z = 0), suitcase centre',
+        boxes=[((-0.4, -0.2, -0.12), (0.35, 0.25, 0.15))], notes='Lid hangs open 55 degrees; papers are UV-fitted 0-1 for decals.',
+        kit=True, floor=False)
+    b = MB()
+    debris_papers(b, rnd, 9, 0.0, 0.0, 0.55)
+    b.box((-0.12, -0.08, -0.02), (0.12, 0.08, 0.025), FBU, bevel=0.005, M=Rz(25))                    # swollen book
+    b.box((-0.115, -0.075, -0.021), (0.115, 0.075, 0.024), PAP, M=Rz(25) @ Tr(0.006, 0, 0))
+    b.lathe([(0, -0.03), (0.2, -0.03), (0.22, 0.0), (0.17, 0.04), (0, 0.05)], FBK, 12,
+            Tr(0.45, 0.3, 0) @ Matrix.Diagonal(Vector((1.0, 0.8, 1.0, 1.0))))                     # sodden cushion
+    b.box((-0.05, -0.13, -0.03), (0.05, 0.13, 0.04), BLK, bevel=0.02, M=Tr(-0.45, 0.35, 0) @ Rz(-40))   # a shoe
+    cr2('SM_FloatingDebris_C', b, 'Floating debris: drifting papers, a swollen book, a cushion and a shoe', 'waterline (z = 0), cluster centre',
+        notes='About 1.4 m across, mostly flat; no collision.', kit=True, floor=False)
+
+
+def bathroom_tiles_wall():
+    rnd = random.Random(1961)
+    b = MB()
+    W, H, T, S, G, R = 4.0, 3.0, WALL_T, 0.2, 0.004, 0.006
+    b.box((0, -T + 0.002, 0), (W, 0, H), STONE)                                          # grout / backing
+    for i in range(int(round(W / S))):
+        for k in range(int(round(H / S))):
+            if rnd.random() < 0.025 and k < 12:
+                continue                                                                 # fallen tiles
+            x0, x1, z0, z1 = i * S + G, (i + 1) * S - G, k * S + G, (k + 1) * S - G
+            yb, yf = -T + 0.002, -T - R
+            b.begin()
+            b.face([(x0, yf, z0), (x1, yf, z0), (x1, yf, z1), (x0, yf, z1)])
+            b.face([(x0, yb, z0), (x0, yf, z0), (x0, yf, z1), (x0, yb, z1)])
+            b.face([(x1, yb, z0), (x1, yb, z1), (x1, yf, z1), (x1, yf, z0)])
+            b.face([(x0, yb, z0), (x1, yb, z0), (x1, yf, z0), (x0, yf, z0)])
+            b.face([(x0, yb, z1), (x0, yf, z1), (x1, yf, z1), (x1, yb, z1)])
+            b.end(TEAL if k == 7 else TILE)                                              # dado band at 1.4-1.6 m
+    cr2('SM_Bathroom_Tiles_Wall', b, 'Flooded-bathroom wall, 4 x 3 m, 20 cm ceramic tiles with a teal dado band', FLOOR_PIVOT,
+        boxes=[((0, -T, 0), (W, 0, H))], kit=True,
+        notes='Kit wall: back on y = 0, tile face at y = -0.206. A few tiles have fallen off below 2.4 m, showing the grout backing. '
+              'New slot M_Tile_Ceramic (#C9CFC6, roughness 0.15).')
+
+
+def build_creatures2():
+    choir()
+    drowned()
+    familiar()
+    water_surface()
+    floating_debris()
+    bathroom_tiles_wall()
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -3291,7 +3504,8 @@ GRID.update({'ExtrasSmall': (-25, 50, 0.7, 0.25, 2.2), 'Extras': (-50, 50, 4.5, 
              'Characters': (-100, 50, 3.0, 0.5, 9), 'Evidence': (-120, 50, 0.3, 0.1, 1.0),
              'Hub': (-140, 50, 3.0, 0.6, 7), 'Expedition': (-170, 50, 3.2, 0.6, 12), 'Ending': (-200, 50, 10, 1.0, 20),
              'Interiors': (-240, 50, 3.6, 0.6, 16), 'InteriorsLarge': (-290, 50, 9.0, 1.0, 20),
-             'Conservatory': (-330, 50, 6.0, 1.0, 24), 'ConservatoryLarge': (-370, 50, 20.0, 2.0, 40)})
+             'Conservatory': (-330, 50, 6.0, 1.0, 24), 'ConservatoryLarge': (-370, 50, 20.0, 2.0, 40),
+             'Creatures2': (-420, 50, 3.0, 0.8, 12), 'Creatures2Kit': (-450, 50, 5.0, 1.0, 14)})
 ATTACH = {}   # name -> (parent name, matrix relative to parent): display placement for attached parts
 
 def layout():
@@ -3336,6 +3550,7 @@ def build_all():
     build_extras()
     build_batch3()
     build_conservatory()
+    build_creatures2()
     layout()
     return ASSETS
 

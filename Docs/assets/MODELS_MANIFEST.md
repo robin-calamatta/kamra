@@ -4,7 +4,7 @@ Generated 2026-12-01 by `SourceAssets/Generated/Blender/kamra_export.py` (do not
 **Provenance:** every model and texture below is original work, modelled procedurally in Blender 5.3 (bpy/bmesh) for KAMRA.
 No third-party models, textures, scans, AI generators or asset libraries were used. No logos or text from real brands.
 
-148 meshes, 119574 triangles in total.
+157 meshes, 132998 triangles in total.
 
 ## Conventions
 
@@ -58,6 +58,11 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   `SM_GlassRoof_Truss` is a lattice rib whose outer flange is a 16 m segmental arch (r 10 m, rise 4 m), pivot at its outer
   springing: place one at bay-local (0, −0.5, 9.0) on every bay joint; it meets the eaves curve tangentially. The opposite row of
   bays is rotated 180° about Z with its back line 17 m away. Original Victorian-style glasshouse; not modelled on a real building.
+- **Creatures 2 and flooded floors:** `SM_Choir`, `SM_Drowned` and `SM_Familiar` are static, faceless placeholders with a
+  bottom-centre pivot between the feet, front -Y. `SM_Drowned_Hand` and the `SM_FloatingDebris_*` set pivot on the waterline
+  (z = 0): set the actor z to the water surface and anything below z = 0 is underwater. `SM_WaterSurface_4m` is a 4 × 4 m,
+  8 × 8-quad plane (corner pivot, top at z = 0) that tiles with the 4 m kit. `SM_Bathroom_Tiles_Wall` matches the 0.2 m kit walls
+  (back on y = 0); its tiles stand 6 mm proud of the room face.
 - **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
   free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
@@ -213,6 +218,15 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `SM_Conservatory_Bay_4m` | `SourceAssets/Generated/Models/Conservatory/SM_Conservatory_Bay_4m.fbx` | 4.00 × 0.63 × 9.00 | 1268 | 3 UCX hulls | bottom-left-back corner (back against wall at y=0) | Winter Garden glazed wall bay (repeat every 4 m). 4 m wide x 9 m tall. Stone dwarf wall to 0.6 m, glazing to 7.5 m, then an eaves curve (r 2.5 m) that ends at (y -0.5, z 9.0) tangent to SM_GlassRoof_Truss. Outside face on y=0; four columns of panes on thin iron bars; half posts at x=0 and x=4 so neighbouring bays share a full post. | original, made in Blender for KAMRA |
 | `SM_Conservatory_Bay_Broken` | `SourceAssets/Generated/Models/Conservatory/SM_Conservatory_Bay_Broken.fbx` | 4.00 × 1.26 × 9.00 | 1572 | 3 UCX hulls | bottom-left-back corner (back against wall at y=0) | Same bay with two panes smashed out, glass on the floor and snow blowing in. Broken panes: column 2 lowest row (0.6-1.75 m, too small to climb through) and column 3 fourth row. Jagged shards stay in both frames; seven shards and a snow drift lie inside (to y -1.3). Collision is unchanged. | original, made in Blender for KAMRA |
 | `SM_GlassRoof_Truss` | `SourceAssets/Generated/Models/Conservatory/SM_GlassRoof_Truss.fbx` | 0.16 × 16.00 × 4.00 | 1384 | none (decorative) | outer springing point (0,0,0); spans to (0,-16,0) | Curved iron roof rib spanning the Winter Garden (one per bay joint). Segmental lattice rib: outer flange r 10 m (glass line), inner flange r 9.6 m, rise 4 m, 8 cm thick, centred on x = 0. Place at bay-local (0, -0.5, 9.0) on every bay joint; the opposite bay row is rotated 180 deg with its back line 17 m away. Overhead only, no collision. | original, made in Blender for KAMRA |
+| `SM_Choir` | `SourceAssets/Generated/Models/Creatures2/SM_Choir.fbx` | 0.70 × 0.60 × 2.40 | 3006 | 1 UCX hull | bottom centre (between the feet), front -Y | Original creature: tall column of fused, eyeless heads on three thin legs. Seven smooth heads face different ways, each with a slightly parted dark mouth (M_Skin_Shadow) and no eyes. Unsettling, not gory: no wounds or exposed anatomy. Static placeholder, no skeleton. | original, made in Blender for KAMRA |
+| `SM_Drowned` | `SourceAssets/Generated/Models/Creatures2/SM_Drowned.fbx` | 0.77 × 1.08 × 1.43 | 3832 | 1 UCX box | bottom centre, front -Y | Waterlogged former guest, bloated and pale, crouched on all fours (flooded floors). About 1.45 m crouched. Head hangs forward and long wet hair (M_Fabric_Black) covers where the face would be; no face is modelled. Static placeholder, no skeleton. | original, made in Blender for KAMRA |
+| `SM_Drowned_Hand` | `SourceAssets/Generated/Models/Creatures2/SM_Drowned_Hand.fbx` | 0.19 × 0.14 × 0.78 | 688 | 1 UCX hull | waterline (z = 0); 0.38 m of forearm is below | Bloated hand and forearm reaching up out of flood water. Fingers spread and slightly curled. Set the actor z to the water surface. | original, made in Blender for KAMRA |
+| `SM_Familiar` | `SourceAssets/Generated/Models/Creatures2/SM_Familiar.fbx` | 0.60 × 0.33 × 1.82 | 2220 | 1 UCX box | bottom centre (between the feet), front -Y | Plain silhouette of an ordinary adult in a dark winter coat and scarf (reads as "you"). Knee-length coat, burgundy scarf, no face or features (M_Skin_Shadow head and hands). Same build as the other characters. | original, made in Blender for KAMRA |
+| `SM_WaterSurface_4m` | `SourceAssets/Generated/Models/Creatures2/SM_WaterSurface_4m.fbx` | 4.00 × 4.00 × 0.00 | 128 | none (decorative) | bottom-left-back corner, surface at z = 0 | Flat 4 x 4 m water plane for flooded rooms (top at z = 0). 8 x 8 quads so UE can add vertex ripples; single-sided, faces +Z. World-scale UVs (1 tile = 1 m). No collision. | original, made in Blender for KAMRA |
+| `SM_FloatingDebris_A` | `SourceAssets/Generated/Models/Creatures2/SM_FloatingDebris_A.fbx` | 1.81 × 1.25 × 0.54 | 156 | 1 UCX box | waterline (z = 0) at the chair | Floating debris: walnut side chair on its side, half sunk, with loose papers. Put the actor z on the water surface; parts below z = 0 are underwater. | original, made in Blender for KAMRA |
+| `SM_FloatingDebris_B` | `SourceAssets/Generated/Models/Creatures2/SM_FloatingDebris_B.fbx` | 0.88 × 1.00 × 0.32 | 172 | 1 UCX box | waterline (z = 0), suitcase centre | Floating debris: open leather suitcase awash, papers drifting out. Lid hangs open 55 degrees; papers are UV-fitted 0-1 for decals. | original, made in Blender for KAMRA |
+| `SM_FloatingDebris_C` | `SourceAssets/Generated/Models/Creatures2/SM_FloatingDebris_C.fbx` | 1.37 × 1.10 × 0.08 | 280 | none (decorative) | waterline (z = 0), cluster centre | Floating debris: drifting papers, a swollen book, a cushion and a shoe. About 1.4 m across, mostly flat; no collision. | original, made in Blender for KAMRA |
+| `SM_Bathroom_Tiles_Wall` | `SourceAssets/Generated/Models/Creatures2/SM_Bathroom_Tiles_Wall.fbx` | 4.00 × 0.21 × 3.00 | 2942 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Flooded-bathroom wall, 4 x 3 m, 20 cm ceramic tiles with a teal dado band. Kit wall: back on y = 0, tile face at y = -0.206. A few tiles have fallen off below 2.4 m, showing the grout backing. New slot M_Tile_Ceramic (#C9CFC6, roughness 0.15). | original, made in Blender for KAMRA |
 
 ## Placeholder materials (sRGB base colour)
 
@@ -221,9 +235,11 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `M_Bakelite_Oxblood` | #4A1218 | 0.25 | 0 | - |
 | `M_Brass` | #B08D45 | 0.35 | 1 | - |
 | `M_Carpet_Burgundy` | #6E1F2A | 0.95 | 0 | tex=T_Carpet_Geometric_1K.png |
+| `M_Choir_Skin` | #B9AFA2 | 0.60 | 0 | - |
 | `M_Cork` | #A07C52 | 0.95 | 0 | - |
 | `M_Creature_Bone` | #CFC4B0 | 0.50 | 0 | - |
 | `M_Creature_Skin` | #3A3430 | 0.60 | 0 | - |
+| `M_Drowned_Skin` | #8E9A94 | 0.45 | 0 | - |
 | `M_Emissive_Bulb` | #FFD9A0 | 0.40 | 0 | emit=6.0 |
 | `M_Enamel_Burgundy` | #6E1F2A | 0.30 | 0 | - |
 | `M_Enamel_White` | #E6E2D8 | 0.20 | 0 | - |
@@ -259,8 +275,10 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `M_Snow` | #E9EEF2 | 0.70 | 0 | - |
 | `M_Steel_Brushed` | #8C8E90 | 0.35 | 1 | - |
 | `M_Stone_Grey` | #6E6A64 | 0.85 | 0 | - |
+| `M_Tile_Ceramic` | #C9CFC6 | 0.15 | 0 | - |
 | `M_Velvet_Burgundy` | #5E1A24 | 0.80 | 0 | - |
 | `M_Wallpaper_Cream` | #E3D6B8 | 0.85 | 0 | tex=T_Wallpaper_Pattern_1K.png |
+| `M_Water_Dark` | #0E1A1C | 0.02 | 0 | - |
 | `M_Wood_Walnut` | #4A2E1F | 0.55 | 0 | - |
 | `M_Wood_WalnutDark` | #2E1B12 | 0.50 | 0 | - |
 
@@ -276,7 +294,7 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
 `preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
 `preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`, `preview_conservatory`,
-`preview_conservatory_large`) and
+`preview_conservatory_large`, `preview_creatures2`, `preview_flooded`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
