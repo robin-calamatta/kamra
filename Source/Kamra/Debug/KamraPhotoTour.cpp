@@ -3,6 +3,7 @@
 #include "Debug/KamraPhotoTour.h"
 
 #include "Camera/CameraActor.h"
+#include "Gameplay/KamraHidingSpot.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -62,6 +63,15 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Ballroom_Piano"),      FVector(2650, -350, 170), FVector(2650, -985, 90) },
 		{ TEXT("GrandHall_Lift"),      FVector(1000, -100, 170), FVector(1350, 480, 120) },
 		{ TEXT("ThirdFloor_Lift"),     FVector(3450, 2650, 170), FVector(3980, 2650, 120) },
+		{ TEXT("Roof"),                FVector(-6700, 5600, 180), FVector(-5100, 6900, 140) },
+		{ TEXT("Lift_Inside"),         FVector(1350, -660, 165), FVector(1350, -300, 140) },
+		{ TEXT("Resident_Evelyn"),     FVector(-2350, -500, 165), FVector(-2650, -500, 150) },
+		{ TEXT("Resident_Arthur"),     FVector(4300, 300, 165), FVector(4600, 300, 150) },
+		{ TEXT("GuestRoom_313"),       FVector(500, 2840, 165), FVector(500, 3180, 60) },
+		{ TEXT("Musicians_Gallery"),   FVector(3325, 1040, 470), FVector(3325, 1480, 340) },
+		{ TEXT("Puzzle_FuseBox"),      FVector(4050, -300, 165), FVector(4290, -300, 150) },
+		{ TEXT("Puzzle_Safe"),         FVector(-900, 250, 165), FVector(-900, 490, 120) },
+		{ TEXT("Puzzle_Clock"),        FVector(1250, -350, 200), FVector(1480, -350, 210) },
 	};
 }
 
@@ -92,6 +102,22 @@ void AKamraPhotoTour::BeginPlay()
 		else if (!bTitleMode)
 		{
 			Views = DevMapViews();
+		}
+		if (!bTitleMode)
+		{
+			// What you see while hiding: one wardrobe and one bed, from their real viewpoints.
+			bool bWardrobe = false, bBed = false;
+			for (TActorIterator<AKamraHidingSpot> It(GetWorld()); It; ++It)
+			{
+				const bool bIsWardrobe = It->SpotKind == TEXT("Wardrobe");
+				if ((bIsWardrobe && bWardrobe) || (!bIsWardrobe && bBed))
+				{
+					continue;
+				}
+				(bIsWardrobe ? bWardrobe : bBed) = true;
+				const FVector Eye = It->ViewPoint->GetComponentLocation();
+				Views.Add({ bIsWardrobe ? FString(TEXT("Hiding_Wardrobe")) : FString(TEXT("Hiding_Bed")), Eye, Eye + It->ViewPoint->GetForwardVector() * 300.0f });
+			}
 		}
 	}
 	if (bTitleMode)

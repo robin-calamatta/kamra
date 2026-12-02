@@ -10,6 +10,7 @@
 #include "Game/KamraExpedition.h"
 #include "Game/KamraRun.h"
 #include "Game/KamraStory.h"
+#include "Gameplay/KamraPuzzles.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -282,6 +283,39 @@ bool FKamraStoryResidents::RunTest(const FString& Parameters)
 		TestNotEqual(TEXT("Their name changes at the end"), FKamraStory::ResidentName(Resident, 0).ToString(), FKamraStory::ResidentName(Resident, 4).ToString());
 	}
 	TestTrue(TEXT("The secret page says more"), FKamraStory::RegisterLastPage(true).ToString().Len() > FKamraStory::RegisterLastPage(false).ToString().Len());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraPuzzleTelephone, "Kamra.Puzzle.TelephoneAnswers", FullFlags)
+bool FKamraPuzzleTelephone::RunTest(const FString& Parameters)
+{
+	TSet<FString> Answers;
+	for (const int32 Number : { 0, 312, 319, 14, 309, 555 })
+	{
+		const FText Answer = AKamraPuzzle::TelephoneAnswer(Number);
+		TestFalse(FString::Printf(TEXT("%d answers"), Number), Answer.IsEmpty());
+		Answers.Add(Answer.ToString());
+	}
+	TestEqual(TEXT("Each story number says something of its own"), Answers.Num(), 6);
+	TestTrue(TEXT("The operator gives the safe's rule"), AKamraPuzzle::TelephoneAnswer(0).ToString().Contains(TEXT("day, then the month")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraPuzzleDocuments, "Kamra.Puzzle.CluesAndRewardsExist", FullFlags)
+bool FKamraPuzzleDocuments::RunTest(const FString& Parameters)
+{
+	for (const TCHAR* Clue : { TEXT("BoilerChart"), TEXT("SheetMusic"), TEXT("Clock317") })
+	{
+		const FKamraDocument* Doc = FKamraStory::FindDocument(Clue);
+		TestTrue(FString::Printf(TEXT("Clue %s lies in the hotel"), Clue), Doc && Doc->Chapter == -1);
+	}
+	for (const TCHAR* Reward : { TEXT("BoilerEnvelope"), TEXT("PianoRibbon"), TEXT("SafeFile014"), TEXT("Patient015"), TEXT("ClockPhoto") })
+	{
+		const FKamraDocument* Doc = FKamraStory::FindDocument(Reward);
+		TestTrue(FString::Printf(TEXT("Reward %s exists and is only handed out"), Reward), Doc && Doc->Chapter == -3);
+	}
+	TestTrue(TEXT("The sheet music names the phrase"), FKamraStory::FindDocument(TEXT("SheetMusic"))->Body.ToString().Contains(TEXT("E - C - A - E - G")));
+	TestTrue(TEXT("The boiler chart names the pressures"), FKamraStory::FindDocument(TEXT("BoilerChart"))->Body.ToString().Contains(TEXT("FEED 3")));
 	return true;
 }
 

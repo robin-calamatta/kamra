@@ -110,6 +110,10 @@ namespace KamraImport
 		{ TEXT("M_Steel_Brushed"),      TEXT("8C8E90"), 0.40f, 0.5f, 0.0f,  nullptr },
 		{ TEXT("M_Stone_Grey"),         TEXT("6E6A64"), 0.85f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Tile_Ceramic"),       TEXT("C9CFC6"), 0.15f, 0.0f, 0.0f,  nullptr },
+		// Faces (the characters' human features)
+		{ TEXT("M_Skin_Human"),         TEXT("C9A08A"), 0.55f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Eye_White"),          TEXT("E6E0D4"), 0.25f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Lips"),               TEXT("7A3B3A"), 0.45f, 0.0f, 0.0f,  nullptr },
 	};
 
 	bool SaveAsset(UObject* Asset)

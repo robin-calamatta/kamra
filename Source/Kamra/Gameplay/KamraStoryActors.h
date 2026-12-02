@@ -336,3 +336,30 @@ private:
 	int32 Beat = -1;
 	float Timer = 0.0f;
 };
+
+/**
+ * Music somewhere in the building (a gramophone in the ballroom, the lounge radio). Nights 1-2 play the clean recording;
+ * from Night 3 the warped one, and from Night 4 it drops out now and then, and comes back.
+ */
+UCLASS()
+class KAMRA_API AKamraHotelMusic : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraHotelMusic();
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") FName CleanTrack = TEXT("MUS_Hotel_Lounge_Loop");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") FName WarpedTrack = TEXT("MUS_Hotel_Lounge_Warped_Loop");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") float Radius = 1400.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") float Volume = 0.45f;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Music") TObjectPtr<class UAudioComponent> Player;
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	int32 Stage = 0;
+	float Next = 40.0f;
+	bool bSilent = false;
+};

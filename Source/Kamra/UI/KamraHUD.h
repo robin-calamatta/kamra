@@ -58,6 +58,12 @@ public:
 	// ---- Accessibility captions ("[knocking, far away]"); shown only if the setting is on.
 	static void ShowCaptionFor(const UObject* WorldContext, const FText& Caption);
 
+	/** Plays the recorded line for this text, if there is one (VO_<namespace>_<key>), and returns true if it did. */
+	static bool SpeakFor(const UObject* WorldContext, const FText& Line);
+
+	/** All in-game text is drawn this much larger (captions, notes, prompts, cards, the objective, menus). */
+	static constexpr float TextScale = 1.75f;
+
 	// ---- Full-screen cards and fades (death, ending, transitions)
 	/** Fade the screen to Alpha (0 clear, 1 black) over Seconds. */
 	UFUNCTION(BlueprintCallable, Category = "HUD")
@@ -122,4 +128,11 @@ private:
 	TArray<FTimedMessage> Messages;
 	bool bInventoryOpen = false;
 	bool bUsingGamepad = false;
+
+	/** The line being spoken (one at a time). */
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> CurrentVoice;
+
+	/** Which dialogue body was last voiced (so a page is spoken once, when it changes). */
+	FString LastSpokenBody;
 };

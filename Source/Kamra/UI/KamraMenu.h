@@ -75,6 +75,9 @@ class KAMRA_API AKamraMenuHUD : public AHUD
 public:
 	FKamraMenu Menu;
 
+	/** Multiplies the menu's text and panel size (the in-game HUD reads bigger than the title card). */
+	float MenuTextScale = 1.0f;
+
 	/** Routed from the player controller's menu input. Returns true if consumed. */
 	virtual bool HandleMenuInput(EKamraMenuInput Input);
 

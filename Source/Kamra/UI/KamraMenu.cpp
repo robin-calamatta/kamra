@@ -254,7 +254,7 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 		return;
 	}
 	EnsureFonts();
-	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f) * MenuTextScale;
 	const float LineH = 34.0f * Scale;
 
 	int32 VisibleCount = 0;
