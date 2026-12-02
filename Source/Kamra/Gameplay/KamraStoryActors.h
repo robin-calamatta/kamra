@@ -1,0 +1,209 @@
+// KAMRA — story actors: readable documents, the residents (who turn out to be the missing), and the hotel's voices.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Interaction/Interactable.h"
+#include "KamraStoryActors.generated.h"
+
+class UBoxComponent;
+class UStaticMeshComponent;
+
+/** Opens a document as a reading page (and records it in your notebook). */
+KAMRA_API void KamraReadDocument(const UObject* WorldContext, FName DocumentId);
+
+/** The notebook page (pause menu): your folder and everything you have read. */
+KAMRA_API void KamraOpenNotebook(const UObject* WorldContext);
+
+/** A note, cutting or notebook page lying somewhere. Read it; it stays where it is. */
+UCLASS()
+class KAMRA_API AKamraDocumentPickup : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraDocumentPickup();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document") TObjectPtr<UBoxComponent> Volume;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document") TObjectPtr<UStaticMeshComponent> Paper;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Document") FName DocumentId;
+
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+
+protected:
+	virtual void BeginPlay() override;
+};
+
+/**
+ * One of the people in the hotel: Mr. Harrow, Arthur Bell, Evelyn. Helpful at first; their stories shift with the Fracture
+ * stage; at stage 3 they turn to face you when you look away; at stage 4 they are porcelain, standing in a line at the
+ * front desk, and the register says they died in 1974.
+ */
+UCLASS()
+class KAMRA_API AKamraResident : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraResident();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<UBoxComponent> Volume;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<UStaticMeshComponent> Figure;
+	/** A breath of warm light behind them, so they read as a shape in the dark (never enough to see a face). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<class UPointLightComponent> Rim;
+
+	/** 0 Harrow, 1 Arthur, 2 Evelyn (EKamraResident). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Resident") int32 Resident = 0;
+	/** Where they stand at the end: in the lobby, facing the desk. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Resident") FVector GhostLocation = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Resident") float GhostYaw = 180.0f;
+
+	/** QA/tests: force a stage instead of reading the profile (-1 = profile). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Resident") int32 StageOverride = -1;
+
+	bool IsGhost() const { return bGhost; }
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override { return bPresent; }
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	int32 Stage = 0;
+	bool bGhost = false;
+	bool bPresent = false;
+	float Unseen = 0.0f;
+	void ApplyLook();
+};
+
+/** The hotel talks to you in the hub: telephones, bells, voices. More often, and more personal, as the Fracture deepens. */
+UCLASS()
+class KAMRA_API AKamraHubVoices : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraHubVoices();
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	float Next = 45.0f;
+	int32 Count = 0;
+	int32 Stage = 0;
+	bool bActive = false;
+};
+
+/** Screen-space Fracture: call to make the picture break up for a moment (a reveal, a voice, a stage change). */
+struct KAMRA_API FKamraFractureFX
+{
+	static void Pulse(const UObject* WorldContext, float Strength = 1.0f);
+};
+
+/** Night 5 only: a place where the story can end (the front doors - Acceptance; the boiler - The Fire). */
+UCLASS()
+class KAMRA_API AKamraEndingSpot : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraEndingSpot();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ending") TObjectPtr<UBoxComponent> Volume;
+	/** Acceptance or Fire. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ending") FName Ending = TEXT("Acceptance");
+
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+};
+
+/** Charlotte, in the snow outside the front doors, on the last night. Seen only at the very end. */
+UCLASS()
+class KAMRA_API AKamraCharlotte : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraCharlotte();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Charlotte") TObjectPtr<UStaticMeshComponent> Figure;
+
+protected:
+	virtual void BeginPlay() override;
+};
+
+
+/**
+ * Night 4+: the dinner. Fourteen guests at the long tables, silent, dressed for the evening; at the head, an empty
+ * chair with Charlotte's name. Look away, and when you look back every one of them is staring at you. Then, together:
+ * "You left her outside." The lights go. When they come back, the room is empty. Once only.
+ */
+UCLASS()
+class KAMRA_API AKamraDinnerScene : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraDinnerScene();
+
+	/** The dining room, in world space (the scene only plays while you are inside it). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dinner") FBox Room = FBox(FVector(1500, -1800, -50), FVector(2900, -1000, 400));
+	/** QA: force the scene regardless of the story stage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dinner") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Guests;
+	enum class EState : uint8 { Off, Waiting, Watching, Dark, Done };
+	EState State = EState::Off;
+	float Timer = 0.0f;
+	float AwayTimer = 0.0f;
+};
+
+/**
+ * The Bellman (Night 2+, in the hotel). An impossibly tall bell captain in an immaculate uniform. He appears at the far
+ * end of whatever you are looking down, rings his bell, and does not move while watched. Look away and he is closer.
+ * If he reaches you, the bell rings at your ear, everything goes black, and you are back at the front desk - "returned
+ * to your room", as the service orders put it. Never lethal: he is obedience, not death.
+ */
+UCLASS()
+class KAMRA_API AKamraBellman : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraBellman();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bellman") TObjectPtr<UStaticMeshComponent> Figure;
+	/** Seconds between appearances (random in range), shorter on later nights. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") FVector2D Interval = FVector2D(50.0f, 110.0f);
+	/** Where he returns you. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") FVector ReturnTo = FVector(0, -150, 100);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	bool bActive = false;
+	bool bPresent = false;
+	float Timer = 0.0f;
+	float Unseen = 0.0f;
+	int32 Stage = 0;
+	bool TryAppear(APawn* Pawn);
+	void Vanish();
+	void Place(const FVector& Floor, const APawn* Pawn);
+};

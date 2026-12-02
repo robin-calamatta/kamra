@@ -25,30 +25,33 @@ const TArray<FKamraChapter>& UKamraRunSubsystem::Chapters()
 			C.EvidenceTag = Tag; C.EvidenceName = Name; C.EvidenceText = Text; C.EvidenceMesh = Mesh;
 			List.Add(C);
 		};
-		Add(314, 1314, EKamraCreatureKind::HollowGuests, 7, LOCTEXT("Ch1", "Room 314 - The Party That Stayed"),
-			LOCTEXT("Ch1Line", "Three-fourteen. They are still dressed for dinner. Don't stare."),
-			KamraTags::Item_Evidence_LedgerPage, LOCTEXT("Ev1", "Ledger page, 1974"),
-			LOCTEXT("Ev1Text", "Every guest from the night of the storm, in the same handwriting. Your name is on it twice."), TEXT("SM_Evidence_LedgerPage"));
-		Add(317, 2317, EKamraCreatureKind::Stiltwalker, 8, LOCTEXT("Ch2", "Room 317 - Service Stairs"),
-			LOCTEXT("Ch2Line", "Three-seventeen. Use the stairs. The lift remembers people."),
-			KamraTags::Item_Evidence_Cassette, LOCTEXT("Ev2", "Cassette tape"),
-			LOCTEXT("Ev2Text", "No label. When you hold it to your ear you can hear a lobby, very far away, and a bell."), TEXT("SM_Evidence_Cassette"));
-		Add(320, 3320, EKamraCreatureKind::Shear, 9, LOCTEXT("Ch3", "Room 320 - Housekeeping"),
-			LOCTEXT("Ch3Line", "Three-twenty. Housekeeping never finished. Something is still tidying."),
-			KamraTags::Item_Evidence_StaffBadge, LOCTEXT("Ev3", "Staff badge"),
-			LOCTEXT("Ev3Text", "Night clerk. The name has been scratched away so carefully that the brass shines."), TEXT("SM_Evidence_Badge"));
-		Add(323, 4323, EKamraCreatureKind::Choir, 10, LOCTEXT("Ch4", "Room 323 - Long Exposure"),
-			LOCTEXT("Ch4Line", "Three-twenty-three. Bring something back for the board."),
-			KamraTags::Item_Evidence_Polaroid, LOCTEXT("Ev4", "Polaroid"),
-			LOCTEXT("Ev4Text", "An empty corridor. In the next one, someone is standing at the end of it. In the next, closer."), TEXT("SM_Evidence_Polaroid"));
-		Add(326, 5326, EKamraCreatureKind::Drowned, 11, LOCTEXT("Ch5", "Room 326 - Room Service"),
-			LOCTEXT("Ch5Line", "Three-twenty-six. Someone ordered for you."),
-			KamraTags::Item_Evidence_RoomServiceTicket, LOCTEXT("Ev5", "Room service ticket"),
-			LOCTEXT("Ev5Text", "One child's supper, Room 312. Delivered. Signed for in your hand."), TEXT("SM_Evidence_RoomServiceTicket"));
-		Add(329, 6329, EKamraCreatureKind::Shear, 12, LOCTEXT("Ch6", "Room 329 - The Drawing"),
-			LOCTEXT("Ch6Line", "Three-twenty-nine. The last one. Then we can talk about your bill."),
+		// Night 2 - The Occupants
+		Add(319, 1314, EKamraCreatureKind::HollowGuests, 7, LOCTEXT("Ch1", "Room 319 - The Telephone"),
+			LOCTEXT("Ch1Line", "Three-nineteen. The telephone in there has no line. Answer it anyway."),
+			KamraTags::Item_Evidence_LedgerPage, LOCTEXT("Ev1", "Guest registration card"),
+			LOCTEXT("Ev1Text", "GUEST: Daniel Mercer. ROOM: 312. ARRIVAL: December 14, 1999. DEPARTURE: blank. You have never been here before."), TEXT("SM_Evidence_LedgerPage"));
+		Add(317, 2317, EKamraCreatureKind::Stiltwalker, 8, LOCTEXT("Ch2", "The Service Stairs - The Bellman"),
+			LOCTEXT("Ch2Line", "The service stairs. The bell captain works nights. If you hear his bell, don't let him see you looking."),
 			KamraTags::Item_Evidence_ChildDrawing, LOCTEXT("Ev6", "A child's drawing"),
-			LOCTEXT("Ev6Text", "The hotel in crayon, every window lit. A tall figure stands behind the desk. You are inside it, waving."), TEXT("SM_Evidence_ChildDrawing"));
+			LOCTEXT("Ev6Text", "A hotel, a maze and three people, one crossed out. On the back: 'Daddy says we have to pretend again.' You have no children."), TEXT("SM_Evidence_ChildDrawing"));
+		// Night 3 - The Labyrinth
+		Add(301, 3320, EKamraCreatureKind::Shear, 9, LOCTEXT("Ch3", "The Labyrinth - Outer Rows"),
+			LOCTEXT("Ch3Line", "The labyrinth. The generator is past it. Something big walks the outer rows; it will stand in your way."),
+			KamraTags::Item_Evidence_Polaroid, LOCTEXT("Ev4", "Polaroid"),
+			LOCTEXT("Ev4Text", "You, in the labyrinth, from behind, taken from very close. The picture is still warm."), TEXT("SM_Evidence_Polaroid"));
+		Add(302, 4323, EKamraCreatureKind::Choir, 10, LOCTEXT("Ch4", "The Labyrinth - The Small Wooden Door"),
+			LOCTEXT("Ch4Line", "The heart of the labyrinth. A woman out there whispers your name. Don't go to her."),
+			KamraTags::Item_Evidence_Cassette, LOCTEXT("Ev2", "Cassette: 'the first crack'"),
+			LOCTEXT("Ev2Text", "Your voice, much younger: 'I didn't mean to leave her there.' Then a calm man: 'There it is. The first crack.'"), TEXT("SM_Evidence_Cassette"));
+		// Night 4 - The Institution
+		Add(1, 5326, EKamraCreatureKind::Drowned, 11, LOCTEXT("Ch5", "Behind the Laundry - The Basement"),
+			LOCTEXT("Ch5Line", "There is a staircase behind the laundry that is not on the plans. The basement floods. Things crawl there."),
+			KamraTags::Item_Evidence_StaffBadge, LOCTEXT("Ev3", "Staff badge"),
+			LOCTEXT("Ev3Text", "EVELYN. PSYCHIATRIC NURSING STAFF - WARD C. Her photograph. Dated 1999."), TEXT("SM_Evidence_Badge"));
+		Add(3, 6329, EKamraCreatureKind::Shear, 12, LOCTEXT("Ch6", "Ward C"),
+			LOCTEXT("Ch6Line", "Ward C. Your name is on one of the doors. It always has been."),
+			KamraTags::Item_Evidence_RoomServiceTicket, LOCTEXT("Ev5", "Patient wristband"),
+			LOCTEXT("Ev5Text", "PATIENT 014 - MERCER, D. - WARD C - DO NOT DISCHARGE WITHOUT SUPERVISION."), TEXT("SM_Evidence_RoomServiceTicket"));
 	}
 	return List;
 }

@@ -64,6 +64,8 @@ listen to the walls. Take what you find, then get out through the front doors.
 The Stiltwalker hunts by sound and sight. Crouch to move quietly, break its line of sight, and hide in the wardrobe
 in 311 or under the bed in 310. Throw bottles to send it somewhere else.
 
+**The story** (spoilers in [Docs/STORY.md](Docs/STORY.md)): you are Daniel Mercer, sent for a five-night winter inspection of the Bellwether Hotel. Read everything; talk to the people you meet; your notebook (pause menu) keeps what you find. The evidence you secure on the board moves the nights on, and the hotel changes with them.
+
 After Room 312 the hotel opens up. The night clerk hands out keys to six story rooms. Each room behind them is a
 different procedural night with one of five things in it:
 

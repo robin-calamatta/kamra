@@ -7,6 +7,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Game/KamraRun.h"
+#include "Game/KamraStory.h"
+#include "Gameplay/KamraStoryActors.h"
 #include "GameFramework/PlayerController.h"
 #include "KamraGameMode.h"
 #include "Kismet/GameplayStatics.h"
@@ -135,7 +137,7 @@ void AKamraAttendant::SetPresent(bool bPresent)
 
 FText AKamraAttendant::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
-	return LOCTEXT("SpeakClerk", "Speak to the night clerk");
+	return FKamraStory::Stage(this) >= 3 ? LOCTEXT("SpeakVoss", "Speak to the man at the desk") : LOCTEXT("SpeakClerk", "Speak to the night manager");
 }
 
 void AKamraAttendant::Interact_Implementation(AActor* Interactor)
@@ -175,7 +177,10 @@ void AKamraAttendant::Interact_Implementation(AActor* Interactor)
 	};
 
 	FKamraMenuPage Page;
-	Page.Title = LOCTEXT("NightDesk", "THE NIGHT DESK");
+	const int32 Stage = FKamraStory::Stage(this);
+	Page.Title = Stage >= 3 ? LOCTEXT("NurseStation", "NURSES' STATION - WARD C") : LOCTEXT("NightDesk", "THE FRONT DESK");
+	Page.Body = FKamraStory::AttendantGreeting(Stage);
+	if (Stage >= 1) { FKamraFractureFX::Pulse(this, 0.25f * Stage); }
 	const int32 Next = Run->NextChapter();
 	if (UKamraRunSubsystem::Chapters().IsValidIndex(Next))
 	{
@@ -188,27 +193,33 @@ void AKamraAttendant::Interact_Implementation(AActor* Interactor)
 	}
 	else
 	{
-		Page.Footer = LOCTEXT("AllDone", "\"Everything you came for is on the board. Will you be checking out, or staying with us?\"");
+		Page.Footer = LOCTEXT("AllDone", "Every key is back on its hook but one. The register is open on the desk. Outside the front doors, someone small is standing in the snow.");
 	}
 	FKamraMenuItem Random;
 	Random.Label = LOCTEXT("AnyRoom", "Any room. Surprise me.");
 	Random.OnConfirm = [Handover]() { Handover([](UKamraRunSubsystem* R) { R->EnterRandomRoom(); }); };
 	Page.Items.Add(Random);
 
-	if (KamraAllEvidenceSecured(this))
+	if (Stage >= 1)
 	{
-		FKamraMenuItem CheckOut;
-		CheckOut.Label = LOCTEXT("CheckOut", "Settle the bill and check out");
-		TWeakObjectPtr<AKamraAttendant> Weak = WeakThis;
-		CheckOut.OnConfirm = [Weak]()
+		// "You've never once asked what you did."
+		FKamraMenuItem Ask;
+		Ask.Label = Stage >= 3 ? LOCTEXT("AskVoss", "\"Dr. Voss.\"") : LOCTEXT("AskWhat", "\"What happened here?\"");
+		Ask.OnConfirm = [WeakThis, Stage]()
 		{
-			if (Weak.IsValid())
+			if (!WeakThis.IsValid()) { return; }
+			if (AKamraHUD* H = LocalHUD(WeakThis.Get()))
 			{
-				if (AKamraHUD* H = LocalHUD(Weak.Get())) { H->Menu.Close(); }
-				if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(Weak.Get()))) { GM->HandleEnding(TEXT("Departure")); }
+				if (FKamraMenuPage* Top = H->Menu.Top())
+				{
+					Top->Body = Stage >= 3
+						? LOCTEXT("VossAnswer", "\"I am the only person who ever understood you, Daniel, and I am the reason you are still here. Both of those are true. Decide which one you can live with.\"")
+						: LOCTEXT("WhatAnswer", "\"You keep asking what happened here. You've never once asked what you did.\"");
+				}
 			}
+			FKamraFractureFX::Pulse(WeakThis.Get(), 0.6f);
 		};
-		Page.Items.Add(CheckOut);
+		Page.Items.Add(Ask);
 	}
 	FKamraMenuItem Leave;
 	Leave.Label = LOCTEXT("NotTonight", "Not tonight");
@@ -291,7 +302,12 @@ void AKamraEvidenceBoard::Interact_Implementation(AActor* Interactor)
 		const FKamraInventoryItem* Item = Profile->GetProfile()->SecuredEvidence.FindByPredicate([&Tag](const FKamraInventoryItem& I) { return I.ItemTag == Tag; });
 		FKamraMenuItem Line;
 		Line.Label = Item ? Item->DisplayName : LOCTEXT("Missing", "( a pin with nothing on it )");
-		const FText Description = Item ? Item->Description : FText::GetEmpty();
+		FText Description = Item ? Item->Description : FText::GetEmpty();
+		if (Item && FKamraStory::Stage(this) >= 3)
+		{
+			// Read it again. It does not say what it said.
+			Description = FText::Format(LOCTEXT("SecondReading", "{0}\n\nYou read it again. {1}"), Description, FKamraStory::EvidenceSecondReading(Tag));
+		}
 		TWeakObjectPtr<AKamraEvidenceBoard> Weak(this);
 		Line.OnConfirm = [Weak, Description]()
 		{
@@ -299,7 +315,13 @@ void AKamraEvidenceBoard::Interact_Implementation(AActor* Interactor)
 			{
 				if (AKamraHUD* H = LocalHUD(Weak.Get()))
 				{
-					H->ShowMessage(Description, 7.0f);
+					FKamraMenuPage Read;
+					Read.Body = Description;
+					FKamraMenuItem Back;
+					Back.Label = LOCTEXT("BackToBoard", "Back to the board");
+					Back.OnConfirm = [Weak]() { if (Weak.IsValid()) { if (AKamraHUD* H2 = LocalHUD(Weak.Get())) { H2->Menu.Pop(); } } };
+					Read.Items.Add(Back);
+					H->Menu.Push(Read);
 				}
 			}
 		};
@@ -320,25 +342,65 @@ AKamraRegister::AKamraRegister()
 
 FText AKamraRegister::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
-	return KamraAllEvidenceSecured(this) ? LOCTEXT("Sign", "Sign the register") : LOCTEXT("ReadRegister", "Read the register");
+	return KamraAllEvidenceSecured(this) ? LOCTEXT("FindEntry", "Find your entry in the register") : LOCTEXT("ReadRegister", "Read the register");
 }
 
 void AKamraRegister::Interact_Implementation(AActor* Interactor)
 {
+	const int32 Stage = FKamraStory::Stage(this);
 	if (!KamraAllEvidenceSecured(this))
 	{
-		static const TCHAR* Lines[] = {
-			TEXT("Every line is the same night in 1974. Some of the names are crossed out, gently."),
-			TEXT("The newest entry is in your handwriting. The ink is still wet."),
-			TEXT("Under STAFF, a column of names, the last one left blank."),
+		// Names change every time you come back. Eventually, every entry is yours.
+		static const TCHAR* Early[] = {
+			TEXT("Winter season, 1955. Politicians, film people, a bishop. Every line has a departure date but nine."),
+			TEXT("The last entry is yours, today's date: December 14, 1978. You don't remember signing it."),
+			TEXT("A guest called Harrow, 1955. No departure date. Somebody has pencilled beside it: 'still waiting'."),
 		};
-		AKamraHUD::ShowMessageFor(Interactor, FText::FromString(Lines[FMath::RandRange(0, 2)]), 5.0f);
+		static const TCHAR* Late[] = {
+			TEXT("Every entry on the page is in your handwriting now. Every one says DANIEL MERCER."),
+			TEXT("The columns have changed. NAME. WARD. ROOM. RESTRAINTS (Y/N)."),
+			TEXT("December 14, 1999, over and over, down the whole page, in the same blue ink."),
+		};
+		AKamraHUD::ShowMessageFor(Interactor, FText::FromString((Stage >= 2 ? Late : Early)[FMath::RandRange(0, 2)]), 6.0f);
+		if (Stage >= 2) { FKamraFractureFX::Pulse(this, 0.5f); }
 		return;
 	}
-	if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)))
+	AKamraHUD* HUD = LocalHUD(this);
+	if (!HUD)
 	{
-		GM->HandleEnding(TEXT("Residency"));
+		return;
 	}
+	const bool bSecret = FKamraStory::AllDocumentsFound(this);
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("RegisterTitle", "THE REGISTER");
+	Page.Body = FKamraStory::RegisterLastPage(bSecret);
+	TWeakObjectPtr<AKamraRegister> Weak(this);
+	auto Ending = [Weak](FName Name)
+	{
+		return [Weak, Name]()
+		{
+			if (!Weak.IsValid()) { return; }
+			if (AKamraHUD* H = LocalHUD(Weak.Get())) { H->Menu.Close(); }
+			if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(Weak.Get()))) { GM->HandleEnding(Name); }
+		};
+	};
+	if (bSecret)
+	{
+		FKamraMenuItem Turn;
+		Turn.Label = LOCTEXT("TurnAround", "Turn around");
+		Turn.OnConfirm = Ending(TEXT("MissingPatient"));
+		Page.Items.Add(Turn);
+	}
+	FKamraMenuItem Sign;
+	Sign.Label = LOCTEXT("SignIt", "Refuse it. Sign in as a guest and go to your room.");
+	Sign.OnConfirm = Ending(TEXT("Bellwether"));
+	Page.Items.Add(Sign);
+	FKamraMenuItem Close;
+	Close.Label = LOCTEXT("CloseRegister", "Close the register");
+	Close.OnConfirm = [Weak]() { if (Weak.IsValid()) { if (AKamraHUD* H = LocalHUD(Weak.Get())) { H->CloseMenu(); } } };
+	Page.Items.Add(Close);
+	HUD->OpenMenu(Page);
+	FKamraFractureFX::Pulse(this, 1.0f);
 }
 
 #undef LOCTEXT_NAMESPACE

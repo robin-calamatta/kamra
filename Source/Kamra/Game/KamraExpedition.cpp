@@ -4,6 +4,9 @@
 
 #include "AI/KamraCreatures.h"
 #include "AI/KamraCreatures2.h"
+#include "Game/KamraStory.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraSnowfall.h"
 #include "AI/KamraStiltwalker.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -267,6 +270,7 @@ void AKamraExpedition::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraSeed="), Value)) { Spec = UKamraRunSubsystem::MakeSpec(Value, Spec.Depth); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraDepth="), Value)) { const int32 Seed = Spec.Seed; Spec = UKamraRunSubsystem::MakeSpec(Seed, Value); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraCreature="), Value)) { Spec.Creature = static_cast<EKamraCreatureKind>(FMath::Clamp(Value, 0, 4)); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraChapter="), Value)) { Spec.Chapter = FMath::Clamp(Value, -1, 5); } // the look and the papers of a story room
 	}
 
 	// Generate and validate; a bad seed just moves on to the next one.
@@ -313,6 +317,10 @@ void AKamraExpedition::Build()
 		return B.Box(Centre, FallbackSize, Kit.Mat(FallbackMat), FRotator(0, Facing, 0));
 	};
 
+	// ---- Looks: Night 3 is Voss's labyrinth out in the snow; Night 4 is the institution under the hotel.
+	const bool bLabyrinth = Spec.Chapter == 2 || Spec.Chapter == 3;
+	const bool bWard = Spec.Chapter == 4 || Spec.Chapter == 5;
+
 	// ---- Shells
 	for (int32 Index = 0; Index < Layout.Cells.Num(); ++Index)
 	{
@@ -332,7 +340,18 @@ void AKamraExpedition::Build()
 		case EKamraRoomTheme::Flooded: FloorMat = TEXT("MI_Plastic_Ivory"); WallMat = TEXT("MI_Paint_Teal"); break;
 		default: break;
 		}
-		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat), Kit.Mat(TEXT("MI_Plaster_Cream")));
+		if (bLabyrinth)
+		{
+			FloorMat = TEXT("MI_Snow");     // dry-stone rows, snow underfoot, night overhead
+			WallMat = TEXT("MI_Stone_Grey");
+		}
+		else if (bWard && Theme != EKamraRoomTheme::Flooded)
+		{
+			FloorMat = TEXT("MI_Plastic_Ivory"); // linoleum, institutional paint
+			WallMat = Theme == EKamraRoomTheme::Bathroom ? TEXT("MI_Paint_Teal") : TEXT("MI_Paint_Cream");
+		}
+		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
+			Kit.Mat(bLabyrinth ? TEXT("MI_Glass_Night") : TEXT("MI_Plaster_Cream")));
 
 		TArray<FKamraRuntimeBuilder::FGap> GapN, GapS, GapE, GapW;
 		for (int32 EdgeIndex = 0; EdgeIndex < Layout.Edges.Num(); ++EdgeIndex)
@@ -363,7 +382,55 @@ void AKamraExpedition::Build()
 		B.Wall(true, C.X + Half - T, C.Y - Half, C.Y + Half, RoomHeight, GapE, Walls);
 
 		// Light (or not: dark rooms get only a breath of cold light - bring the torch).
-		if (Layout.DarkRooms.Contains(Index))
+		if (bLabyrinth)
+		{
+			// Lanterns on the walls in some rows; the rest is snow-light and your torch.
+			if (!Layout.DarkRooms.Contains(Index) && R.FRand() < 0.7f)
+			{
+				const FVector Lantern = C + FVector((R.FRand() < 0.5f) ? Face - 25.0f : -Face + 25.0f, ((R.FRand() < 0.5f) ? 1.0f : -1.0f) * R.FRandRange(130.0f, 250.0f), 170.0f); // clear of the mid-wall doorways
+				B.Box(Lantern, FVector(18, 18, 28), Kit.Mat(TEXT("MI_Emissive_Bulb")));
+				B.Light(Lantern, 8.0f, Tungsten, 420.0f);
+			}
+			B.Light(C + FVector(0, 0, RoomHeight - 20.0f), 2.6f, Cold, 760.0f); // moon through the snow: enough to read the rows, not to feel safe
+			if (AKamraSnowfall* Snow = World->SpawnActorDeferred<AKamraSnowfall>(AKamraSnowfall::StaticClass(), FTransform(C + FVector(0, 0, RoomHeight * 0.5f))))
+			{
+				Snow->Extent = FVector(Half, Half, RoomHeight * 0.5f);
+				Snow->FlakeCount = 260;
+				Snow->Wind = FVector(R.FRandRange(-120.0f, 120.0f), R.FRandRange(-60.0f, 60.0f), 0.0f);
+				Snow->FlakeMaterial = Kit.Mat(TEXT("MI_SnowFlake")) ? Kit.Mat(TEXT("MI_SnowFlake")) : Kit.Mat(TEXT("MI_Linen_Ivory"));
+				Snow->FinishSpawning(FTransform(C + FVector(0, 0, RoomHeight * 0.5f)));
+			}
+			if (Index % 3 == 0)
+			{
+				B.Ambient(Kit.Sound(TEXT("SFX_Blizzard_Exterior_Loop")), C + FVector(0, 0, 200), 300.0f, 900.0f, 0.5f, true);
+			}
+		}
+		else if (bWard)
+		{
+			// Cold strip light that never quite settles.
+			APointLight* Light = B.Light(C + FVector(0, 0, RoomHeight - 30.0f), Layout.DarkRooms.Contains(Index) ? 1.5f : 12.0f, Cold, 650.0f);
+			if (Light && R.FRand() < 0.85f)
+			{
+				Flicker.Add(Light);
+			}
+			if (Theme != EKamraRoomTheme::Flooded)
+			{
+				if (UStaticMesh* Tiles = Kit.Mesh(TEXT("SM_Bathroom_Tiles_Wall")))
+				{
+					const float Length = Face - 85.0f;
+					const float Mid = 85.0f + Length * 0.5f;
+					const FVector Scale(Length / 400.0f, 1.0f, 0.42f); // a tiled dado, not a whole wall
+					for (const float Side : { -Mid, Mid })
+					{
+						B.Prop(Tiles, C + FVector(Face, Side, 0), 180.0f, false, Scale);
+						B.Prop(Tiles, C + FVector(-Face, Side, 0), 0.0f, false, Scale);
+						B.Prop(Tiles, C + FVector(Side, Face, 0), -90.0f, false, Scale);
+						B.Prop(Tiles, C + FVector(Side, -Face, 0), 90.0f, false, Scale);
+					}
+				}
+			}
+		}
+		else if (Layout.DarkRooms.Contains(Index))
 		{
 			B.Light(C + FVector(0, 0, RoomHeight - 40.0f), 1.5f, Cold, 600.0f);
 		}
@@ -446,6 +513,21 @@ void AKamraExpedition::Build()
 			if (AKamraWaterVolume* Volume = World->SpawnActor<AKamraWaterVolume>(C + FVector(0, 0, 60), FRotator::ZeroRotator))
 			{
 				Volume->Box->SetBoxExtent(FVector(Half - 25.0f, Half - 25.0f, 60.0f));
+			}
+			// Tiled bathroom walls, a few tiles fallen, either side of the mid-wall doorways.
+			if (UStaticMesh* Tiles = Kit.Mesh(TEXT("SM_Bathroom_Tiles_Wall")))
+			{
+				const float DoorClear = 85.0f;
+				const float Length = Face - DoorClear;
+				const float Mid = DoorClear + Length * 0.5f;
+				const FVector Scale(Length / 400.0f, 1.0f, 1.0f);
+				for (const float Side : { -Mid, Mid })
+				{
+					B.Prop(Tiles, C + FVector(Face, Side, 0), 180.0f, false, Scale);
+					B.Prop(Tiles, C + FVector(-Face, Side, 0), 0.0f, false, Scale);
+					B.Prop(Tiles, C + FVector(Side, Face, 0), -90.0f, false, Scale);
+					B.Prop(Tiles, C + FVector(Side, -Face, 0), 90.0f, false, Scale);
+				}
 			}
 			B.Ambient(Kit.Sound(TEXT("SFX_Amb_Flooded_Loop")) ? Kit.Sound(TEXT("SFX_Amb_Flooded_Loop")) : Kit.Sound(TEXT("SFX_Water_Drip_Loop")), C + FVector(0, 0, 100), 250.0f, 450.0f, 0.8f, true);
 			break;
@@ -630,6 +712,43 @@ void AKamraExpedition::Build()
 					}
 					break;
 				}
+			}
+		}
+	}
+
+	// ---- The story's papers: this chapter's documents (or, in a random room, one of the stray ones), in far rooms
+	{
+		TArray<FName> Papers;
+		for (const FKamraDocument& Doc : FKamraStory::Documents())
+		{
+			if ((Spec.Chapter >= 0 && Doc.Chapter == Spec.Chapter) || (Spec.Chapter < 0 && Doc.Chapter == -2))
+			{
+				Papers.Add(Doc.Id);
+			}
+		}
+		if (Spec.Chapter < 0 && Papers.Num() > 1)
+		{
+			const FName Pick = Papers[R.RandRange(0, Papers.Num() - 1)];
+			Papers = { Pick };
+		}
+		const TArray<int32> Dist = Layout.Distances(Layout.Start, true);
+		TArray<int32> Rooms;
+		for (int32 Index = 0; Index < Layout.Cells.Num(); ++Index)
+		{
+			if (Dist.IsValidIndex(Index) && Dist[Index] >= 1 && Index != Layout.Exit)
+			{
+				Rooms.Add(Index);
+			}
+		}
+		Rooms.Sort([&Dist](int32 A, int32 B) { return Dist[A] > Dist[B]; }); // the farthest rooms first: you have to go looking
+		for (int32 Paper = 0; Paper < Papers.Num() && Rooms.Num() > 0; ++Paper)
+		{
+			const int32 Room = Rooms[(Paper * 2) % Rooms.Num()];
+			const bool bWet = Layout.Themes.IsValidIndex(Room) && Layout.Themes[Room] == EKamraRoomTheme::Flooded;
+			const FVector At = CellCentre(Layout.Cells[Room]) + FVector(R.FRandRange(-140.0f, 140.0f), R.FRandRange(-140.0f, 140.0f), bWet ? 46.0f : 12.0f);
+			if (AKamraDocumentPickup* Doc = World->SpawnActor<AKamraDocumentPickup>(At, FRotator::ZeroRotator, Params))
+			{
+				Doc->DocumentId = Papers[Paper];
 			}
 		}
 	}

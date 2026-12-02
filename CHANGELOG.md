@@ -10,6 +10,31 @@
 - Added README, CHANGELOG, Docs/DECISIONS, ASSET_INVENTORY and ASSET_LICENSES.
 - QA framework: `Docs/QA/TEST_PLAN.md`, per-milestone checklists `Docs/QA/CHECKLISTS/M1–M7.md`, `Docs/QA/AUTOMATION_SPECS.md` (`Kamra.*` tests for the dev session), and `Tools/QA/check-repo.ps1` static checks. GitHub labels for bug severity, area and milestone.
 
+### The story: the Bellwether (feature/polish)
+- **Robin's story, adapted** (Docs/STORY.md). Daniel Mercer's five-night inspection of the Bellwether Hotel becomes the discovery of Patient 014, Dr. Voss, Evelyn and Charlotte. The reading stays ambiguous: psychological, supernatural or conspiracy.
+- **Five nights, set by the evidence on the board.** Each night opens with a title card.
+  - The objective note rewrites itself as you go, and on Night 4 it lies.
+  - A hidden Fracture effect breaks up the picture (vignette, colour fringing, grain, draining colour), with jolts on reveals. It is gentler with Reduce Motion on.
+- **37 documents** in the hotel, the grounds and the story rooms. Several read differently from Night 4. Your notebook in the pause menu holds the folder and everything you have read.
+- **Residents.**
+  - Mr. Harrow (ballroom piano), Arthur Bell (boiler room) and Evelyn (library fire). What they say shifts and contradicts itself every night.
+  - From Night 4 they turn to watch you when you look away. On Night 5 they are porcelain figures in a line at the desk.
+  - The night manager is Dr. Voss.
+- **Hotel and threats.**
+  - The hotel's voices: phones with no line, the PA, a child at the glass.
+  - The Waitress calls in Evelyn's or Charlotte's voice.
+  - **The Bellman** appears at the far end of what you're looking at and comes closer when you look away. He returns you to the desk instead of killing you.
+  - **The dinner** on Night 4: fourteen guests, Charlotte's empty chair, "You left her outside."
+- **Endings:** Acceptance (the front doors), The Bellwether (the register), The Fire (the boiler), and the secret Missing Patient (every document found).
+- **Looks.** Night 3 story rooms are Voss's labyrinth: snow, dry stone, lanterns, falling snow, a night sky. Night 4 rooms are the Ward: tiled lower walls, cold flicker.
+- **Fixes.**
+  - 12 missing material slots: 40+ models no longer show the grey checkerboard. A test guards it.
+  - Tiled flooded rooms.
+  - The Drowned gives a warning and rises slowly.
+  - Menu, document and card text wraps.
+  - The hub no longer replays Night 1's nursery messages.
+- **QA:** `KamraSetStage N [1]` jumps to a night and photo-tours it; `-KamraChapter=N` renders a story room's look. 62 tests pass.
+
 ### Finishing pass (feature/finish)
 - **Three more creatures:**
   - **The Choir** drifts out of sight and mimics hotel sounds (knocks, the desk bell, the music box, footsteps) to lure you. Get close and it turns, then lunges. Back out of its sight and it slips away.

@@ -166,6 +166,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Nursery")
 	void SetStage(EKamraNurseryStage NewStage);
 
+	/** Set while a saved state is being restored on load: no messages, no sounds. */
+	bool bRestoring = false;
+
 	/** Re-evaluates the toy count (called when a socket fills). */
 	UFUNCTION()
 	void HandleSocketFilled(AKamraToySocket* Socket);

@@ -47,6 +47,8 @@
 #include "Game/KamraExpedition.h"
 #include "World/KamraRuntimeBuilder.h"
 #include "Title/KamraTitle.h"
+#include "Game/KamraStory.h"
+#include "Gameplay/KamraStoryActors.h"
 #include "UObject/Package.h"
 #include "UObject/SavePackage.h"
 
@@ -904,7 +906,7 @@ namespace KamraDevMap
 		B.Light(TEXT("Light_Impossible_Lamp"), FVector(-1060, 2260, 170), 12.0f, Tungsten, 520.0f);
 
 		AKamraPickup* Photo = B.Pickup(TEXT("Pickup_Photograph1974"), K.PictureFrame, FVector(-1075, 2200, B.SurfaceZ(-1075, 2200, 200, 110)), B.FaceUp(), KamraTags::Item_Evidence_Photograph1974,
-			TEXT("Photograph, 1974"), TEXT("Guests in this lobby. One of them is you. Dated on the back: 1974."), true);
+			TEXT("Photograph, 1999"), TEXT("You, outside the Bellwether in the snow. Dated on the back: December 1999. Your paperwork says it is 1978."), true);
 
 		// ================================================================ Nursery puzzle
 		AKamraNurseryPuzzle* Nursery = B.World->SpawnActor<AKamraNurseryPuzzle>(FVector(-350, 2200, 0), FRotator::ZeroRotator);
@@ -1123,6 +1125,71 @@ namespace KamraDevMap
 		{
 			Board->SetActorLabel(TEXT("EvidenceBoard"));
 			Board->SetFolderPath(TEXT("Hub"));
+		}
+
+		// ---- The story (Docs/STORY.md): the people, the papers, the voices, and where it can end
+		struct FResidentSpot { int32 Who; FVector At; float Yaw; FVector Ghost; };
+		const FResidentSpot Residents[] = {
+			{ 0, FVector(3200, -870, 95), -90.0f, FVector(-200, -270, 95) },  // Mr. Harrow, at the ballroom piano, his back to you
+			{ 1, FVector(4600, 300, 95), 180.0f, FVector(-200, -170, 95) },   // Arthur Bell, by the boiler
+			{ 2, FVector(-2650, -500, 95), 0.0f, FVector(-200, -70, 95) },    // Evelyn, by the library fire
+		};
+		for (const FResidentSpot& Spot : Residents)
+		{
+			if (AKamraResident* Resident = B.World->SpawnActor<AKamraResident>(Spot.At, FRotator(0, Spot.Yaw, 0)))
+			{
+				Resident->Resident = Spot.Who;
+				Resident->GhostLocation = Spot.Ghost;
+				Resident->GhostYaw = 180.0f; // in a line, facing the desk
+				Resident->SetActorLabel(FString::Printf(TEXT("Resident_%d"), Spot.Who));
+				Resident->SetFolderPath(TEXT("Story"));
+			}
+		}
+		for (const FKamraDocument& Doc : FKamraStory::Documents())
+		{
+			if (Doc.Chapter != -1)
+			{
+				continue;
+			}
+			const float Z = B.SurfaceZ(Doc.Location.X, Doc.Location.Y, 200.0f, 0.0f) + 12.0f;
+			if (AKamraDocumentPickup* Paper = B.World->SpawnActor<AKamraDocumentPickup>(FVector(Doc.Location.X, Doc.Location.Y, Z), FRotator::ZeroRotator))
+			{
+				Paper->DocumentId = Doc.Id;
+				Paper->SetActorLabel(FString::Printf(TEXT("Doc_%s"), *Doc.Id.ToString()));
+				Paper->SetFolderPath(TEXT("Story/Documents"));
+			}
+		}
+		if (AKamraHubVoices* Voices = B.World->SpawnActor<AKamraHubVoices>(FVector(0, 0, 200), FRotator::ZeroRotator))
+		{
+			Voices->SetActorLabel(TEXT("HubVoices"));
+			Voices->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraEndingSpot* Doors = B.World->SpawnActor<AKamraEndingSpot>(FVector(0, -560, 100), FRotator::ZeroRotator))
+		{
+			Doors->Ending = TEXT("Acceptance");
+			Doors->SetActorLabel(TEXT("Ending_Acceptance"));
+			Doors->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraEndingSpot* Boiler = B.World->SpawnActor<AKamraEndingSpot>(FVector(4850, 380, 100), FRotator::ZeroRotator))
+		{
+			Boiler->Ending = TEXT("Fire");
+			Boiler->SetActorLabel(TEXT("Ending_Fire"));
+			Boiler->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraBellman* Bellman = B.World->SpawnActor<AKamraBellman>(FVector(0, 0, -2000), FRotator::ZeroRotator))
+		{
+			Bellman->SetActorLabel(TEXT("Bellman"));
+			Bellman->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraDinnerScene* Dinner = B.World->SpawnActor<AKamraDinnerScene>(FVector(2200, -1400, 0), FRotator::ZeroRotator))
+		{
+			Dinner->SetActorLabel(TEXT("DinnerScene"));
+			Dinner->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraCharlotte* Charlotte = B.World->SpawnActor<AKamraCharlotte>(FVector(0, -1250, B.SurfaceZ(0, -1250, 200.0f, 0.0f)), FRotator(0, 90, 0)))
+		{
+			Charlotte->SetActorLabel(TEXT("Charlotte"));
+			Charlotte->SetFolderPath(TEXT("Story"));
 		}
 
 		AKamraCheckpointTrigger* Checkpoint = B.World->SpawnActor<AKamraCheckpointTrigger>(FVector(0, 600, 100), FRotator::ZeroRotator);

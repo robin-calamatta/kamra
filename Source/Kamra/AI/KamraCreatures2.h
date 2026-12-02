@@ -120,6 +120,7 @@ private:
 	float SurfaceTimer = -1.0f;
 	float Cooldown = 0.0f;
 	bool bCaught = false;
+	bool bWarned = false;
 	void Submerge();
 };
 

@@ -97,6 +97,19 @@ namespace KamraImport
 		{ TEXT("M_Paper_Cream"),        TEXT("E8DFC8"), 0.90f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Creature_Skin"),      TEXT("3A3430"), 0.60f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Creature_Bone"),      TEXT("CFC4B0"), 0.50f, 0.0f, 0.0f,  nullptr },
+		// Slots the art kit uses that were missing here (meshes showed the default checker). Values from the manifest.
+		{ TEXT("M_Cork"),               TEXT("A07C52"), 0.95f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Enamel_White"),       TEXT("E6E2D8"), 0.20f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Fabric_Black"),       TEXT("1C1A1A"), 0.85f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Fabric_Burgundy"),    TEXT("5A1A22"), 0.85f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Iron_Cast"),          TEXT("2E2C2A"), 0.60f, 0.6f, 0.0f,  nullptr },
+		{ TEXT("M_Mirror_Glass"),       TEXT("C8CCCC"), 0.05f, 1.0f, 0.0f,  nullptr },
+		{ TEXT("M_Paint_Olive"),        TEXT("5E604A"), 0.55f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Porcelain"),          TEXT("E4DED4"), 0.30f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Skin_Shadow"),        TEXT("2A231F"), 0.70f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Steel_Brushed"),      TEXT("8C8E90"), 0.40f, 0.5f, 0.0f,  nullptr },
+		{ TEXT("M_Stone_Grey"),         TEXT("6E6A64"), 0.85f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Tile_Ceramic"),       TEXT("C9CFC6"), 0.15f, 0.0f, 0.0f,  nullptr },
 	};
 
 	bool SaveAsset(UObject* Asset)

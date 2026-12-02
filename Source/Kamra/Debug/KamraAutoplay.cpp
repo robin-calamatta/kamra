@@ -150,12 +150,12 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 					return true;
 				}
 				OutName = TEXT("Hub: all seven pieces - settle the bill");
-				if (GameMode) { GameMode->HandleEnding(TEXT("Departure")); }
+				if (GameMode) { GameMode->HandleEnding(TEXT("Acceptance")); }
 				return KamraAllEvidenceSecured(this);
 			case 3: OutName = TEXT("(wait)"); return true;
 			case 4: OutName = TEXT("Ending recorded");
 				Run->bQAStoryAutoplay = false;
-				return Profile->GetProfile()->Endings.Contains(TEXT("Departure"));
+				return Profile->GetProfile()->Endings.Contains(TEXT("Acceptance"));
 			default: OutName.Empty(); return true;
 			}
 		}
@@ -308,7 +308,7 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 			}
 			return bAllClear;
 		}
-	case 12: OutName = TEXT("Take the 1974 photograph");
+	case 12: OutName = TEXT("Take the photograph");
 		Teleport(FVector(-800, 2200, 0));
 		Use(Director->PhotoPickup);
 		return Inventory->HasItemWithTag(KamraTags::Item_Evidence_Photograph1974) && Director->IsFinale();

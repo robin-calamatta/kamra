@@ -208,6 +208,44 @@ void AKamraMenuHUD::OnMenuOpenChanged(bool bOpen)
 	}
 }
 
+namespace
+{
+	/** Greedy word wrap of Text to MaxWidth pixels (respects explicit newlines). */
+	TArray<FString> WrapText(UCanvas* Canvas, UFont* Font, const FText& Text, float MaxWidth, float Scale)
+	{
+		TArray<FString> Out;
+		if (Text.IsEmpty() || !Canvas || !Font)
+		{
+			return Out;
+		}
+		TArray<FString> Paragraphs;
+		Text.ToString().ParseIntoArray(Paragraphs, TEXT("\n"), false);
+		for (const FString& Paragraph : Paragraphs)
+		{
+			TArray<FString> Words;
+			Paragraph.ParseIntoArrayWS(Words);
+			FString Line;
+			for (const FString& Word : Words)
+			{
+				const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+				float W = 0.0f, H = 0.0f;
+				Canvas->TextSize(Font, Try, W, H, Scale, Scale);
+				if (W > MaxWidth && !Line.IsEmpty())
+				{
+					Out.Add(Line);
+					Line = Word;
+				}
+				else
+				{
+					Line = Try;
+				}
+			}
+			Out.Add(Line); // empty paragraphs keep their blank line
+		}
+		return Out;
+	}
+}
+
 void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearColor& Paper, const FLinearColor& Ink, const FLinearColor& Accent, bool bCardStyle)
 {
 	FKamraMenuPage* Page = Menu.Top();
@@ -224,7 +262,15 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	{
 		VisibleCount += Item.Visible() ? 1 : 0;
 	}
-	const float Height = (90.0f + 40.0f) * Scale + VisibleCount * LineH + (Page->Footer.IsEmpty() ? 0.0f : 40.0f * Scale);
+	const float TextWidth = Width - 56.0f * Scale;
+	const float BodyScale = Scale * 0.85f;
+	const float BodyLH = 28.0f * Scale;
+	const float FootScale = Scale * 0.8f;
+	const float FootLH = 26.0f * Scale;
+	const TArray<FString> BodyLines = WrapText(Canvas, MenuFont, Page->Body, TextWidth, BodyScale);
+	const TArray<FString> FootLines = WrapText(Canvas, MenuFont, Page->Footer, TextWidth, FootScale);
+	const float BodyH = BodyLines.Num() > 0 ? BodyLines.Num() * BodyLH + 18.0f * Scale : 0.0f;
+	const float Height = (90.0f + 40.0f) * Scale + BodyH + VisibleCount * LineH + (FootLines.Num() > 0 ? 20.0f * Scale + FootLines.Num() * FootLH : 0.0f);
 
 	// Paper
 	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(Width, Height), Paper);
@@ -235,7 +281,7 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 		// Thin printed rules like a registration card.
 		for (int32 Line = 0; Line < VisibleCount + 1; ++Line)
 		{
-			FCanvasTileItem Rule(FVector2D(X + 24 * Scale, Y + 88 * Scale + Line * LineH), FVector2D(Width - 48 * Scale, 1.0f), Accent * FLinearColor(1, 1, 1, 0.35f));
+			FCanvasTileItem Rule(FVector2D(X + 24 * Scale, Y + 88 * Scale + BodyH + Line * LineH), FVector2D(Width - 48 * Scale, 1.0f), Accent * FLinearColor(1, 1, 1, 0.35f));
 			Rule.BlendMode = SE_BLEND_Translucent;
 			Canvas->DrawItem(Rule);
 		}
@@ -246,6 +292,14 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	Canvas->DrawItem(Title);
 
 	float LineY = Y + 96 * Scale;
+	for (const FString& BodyLine : BodyLines)
+	{
+		FCanvasTextItem Text(FVector2D(X + 28 * Scale, LineY), FText::FromString(BodyLine), MenuFont, Ink * FLinearColor(1, 1, 1, 0.92f));
+		Text.Scale = FVector2D(BodyScale);
+		Canvas->DrawItem(Text);
+		LineY += BodyLH;
+	}
+	LineY += BodyLines.Num() > 0 ? 18.0f * Scale : 0.0f;
 	for (int32 Index = 0; Index < Page->Items.Num(); ++Index)
 	{
 		const FKamraMenuItem& Item = Page->Items[Index];
@@ -265,11 +319,13 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 		Canvas->DrawItem(Text);
 		LineY += LineH;
 	}
-	if (!Page->Footer.IsEmpty())
+	LineY += 14.0f * Scale;
+	for (const FString& FootLine : FootLines)
 	{
-		FCanvasTextItem Footer(FVector2D(X + 28 * Scale, LineY + 14 * Scale), Page->Footer, MenuFont, Ink * FLinearColor(1, 1, 1, 0.7f));
-		Footer.Scale = FVector2D(Scale * 0.8f);
+		FCanvasTextItem Footer(FVector2D(X + 28 * Scale, LineY), FText::FromString(FootLine), MenuFont, Ink * FLinearColor(1, 1, 1, 0.7f));
+		Footer.Scale = FVector2D(FootScale);
 		Canvas->DrawItem(Footer);
+		LineY += FootLH;
 	}
 }
 

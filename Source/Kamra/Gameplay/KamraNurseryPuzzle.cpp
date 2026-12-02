@@ -189,6 +189,10 @@ int32 AKamraNurseryPuzzle::GetToysReturned() const
 void AKamraNurseryPuzzle::HandleSocketFilled(AKamraToySocket* Socket)
 {
 	const int32 Returned = GetToysReturned();
+	if (bRestoring)
+	{
+		return;
+	}
 	if (Stage == EKamraNurseryStage::ReturnToys && Returned >= Sockets.Num() && Sockets.Num() > 0)
 	{
 		SetStage(EKamraNurseryStage::ListenToWalls);
@@ -214,7 +218,7 @@ void AKamraNurseryPuzzle::SetStage(EKamraNurseryStage NewStage)
 		return;
 	}
 	Stage = NewStage;
-	ApplyStage(/*bAnnounce*/ true);
+	ApplyStage(/*bAnnounce*/ !bRestoring);
 	OnStageChanged.Broadcast(Stage);
 }
 

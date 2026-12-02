@@ -2,6 +2,8 @@
 
 
 #include "KamraPlayerController.h"
+#include "Game/KamraStory.h"
+#include "Kismet/GameplayStatics.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
@@ -142,7 +144,7 @@ void AKamraPlayerController::KamraAutoplay(const FString& Mode, int32 QuitWhenDo
 			Profile->ResetProfile(true);
 			FKamraInventoryItem Photo;
 			Photo.ItemTag = KamraTags::Item_Evidence_Photograph1974;
-			Photo.DisplayName = NSLOCTEXT("Kamra", "QAPhoto", "Photograph, 1974");
+			Photo.DisplayName = NSLOCTEXT("Kamra", "QAPhoto", "Photograph, 1999");
 			Photo.bIsEvidence = true;
 			Profile->GetProfile()->SecuredEvidence.Add(Photo);
 			Profile->RecordSliceComplete();
@@ -160,6 +162,39 @@ void AKamraPlayerController::KamraAutoplay(const FString& Mode, int32 QuitWhenDo
 		Autoplay->bQuitWhenDone = QuitWhenDone != 0;
 		Autoplay->FinishSpawning(FTransform::Identity);
 	}
+}
+
+void AKamraPlayerController::KamraSetStage(int32 Stage, int32 PhotoTour)
+{
+	UKamraRunSubsystem* Run = GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	if (!Run || !Profile)
+	{
+		return;
+	}
+	Profile->ResetProfile(true);
+	const int32 Pieces[] = { 1, 2, 4, 6, 7, 7 };
+	const TArray<FGameplayTag> StoryTags = UKamraRunSubsystem::StoryEvidenceTags();
+	for (int32 Index = 0; Index < Pieces[FMath::Clamp(Stage, 0, 5)] && Index < StoryTags.Num(); ++Index)
+	{
+		FKamraInventoryItem Item;
+		Item.ItemTag = StoryTags[Index];
+		Item.DisplayName = FText::FromString(StoryTags[Index].ToString());
+		Item.bIsEvidence = true;
+		Profile->GetProfile()->SecuredEvidence.Add(Item);
+	}
+	if (Stage >= 5)
+	{
+		for (const FKamraDocument& Doc : FKamraStory::Documents())
+		{
+			Profile->GetProfile()->Discoveries.Add(FKamraStory::DiscoveryName(Doc.Id));
+		}
+	}
+	Profile->RecordSliceComplete();
+	Profile->GetProfile()->SeenStoryStage = FMath::Min(Stage, FKamraStory::MaxStage);
+	Profile->Save();
+	Run->bQAPhotoTourOnLoad = PhotoTour != 0;
+	UGameplayStatics::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
 }
 
 bool AKamraPlayerController::ShouldUseTouchControls() const

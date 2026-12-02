@@ -111,6 +111,12 @@ private:
 	void DrawMessages();
 	void DrawInventory();
 	void DrawShadowedText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale = 1.0f);
+
+	/** The note in your pocket (top left), and noticing when it has rewritten itself. */
+	void DrawObjective();
+	float ObjectiveTimer = 0.0f;
+	int32 ObjectiveStage = -1;
+	float ObjectiveFlash = 0.0f;
 	UFont* GetHUDFont() const;
 
 	TArray<FTimedMessage> Messages;
