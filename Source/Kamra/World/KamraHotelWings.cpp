@@ -245,7 +245,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 
 	// ---------------------------------------------------------------- Grand Hall
 	Chandelier(FVector2D(1050, 0), 500.0f, true, 90.0f);
-	for (const FVector2D& C : { FVector2D(800, -300), FVector2D(800, 300) }) // the east pair would stand in the staircase
+	for (const FVector2D& C : { FVector2D(800, -300), FVector2D(800, 300), FVector2D(1300, -300), FVector2D(1300, 300) })
 	{
 		B.Prop(K.Mesh(TEXT("SM_Column_Round")), FVector(C.X, C.Y, 0), 90.0f, true, FVector(1.0f, 1.0f, 500.0f / 300.0f));
 	}
@@ -259,11 +259,34 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	Chandelier(FVector2D(2100, 0), 700.0f, true, 70.0f);
 	Chandelier(FVector2D(2900, 0), 700.0f, true, 45.0f);
 	PropOr(TEXT("SM_BallroomStage"), FVector(3490, 0, 0), 180.0f, false, FVector(300, 600, 60), TEXT("MI_Wood_WalnutDark"));
-	PropOr(TEXT("SM_PianoUpright"), FVector(3200, -980, 0), 90.0f, false, FVector(60, 150, 130), TEXT("MI_Wood_WalnutDark"));
+	PropOr(TEXT("SM_PianoUpright"), FVector(2650, -985, 0), 90.0f, false, FVector(60, 150, 130), TEXT("MI_Wood_WalnutDark")); // clear of the kitchen door (x 3200)
+
+	// The grand stair climbs the ballroom's north wall to a balcony (mezzanine closed for the season).
+	PropOr(TEXT("SM_GrandStair_Flight"), FVector(3150, 835, 0), 180.0f, false, FVector(758, 300, 300), TEXT("MI_Wood_WalnutDark"));
+	B.Box(FVector(3325, 835, 150), FVector(350, 300, 300), K.Mat(TEXT("MI_Wood_WalnutDark")));   // the balcony, at the top step
+	B.Box(FVector(3325, 835, 301), FVector(350, 300, 2), K.Mat(TEXT("MI_Carpet_Plain")));
+	if (UStaticMesh* Rail = K.Mesh(TEXT("SM_Balustrade_2m")))
+	{
+		B.Prop(Rail, FVector(3325, 688, 300), -90.0f, false, FVector(1.75f, 1.0f, 1.0f));   // along the balcony's open edge
+	}
+	PropOr(TEXT("SM_Door_Leaf"), FVector(3325, 985, 300), -90.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
+	if (AKamraInteractProp* Mezzanine = B.World->SpawnActor<AKamraInteractProp>(FVector(3325, 955, 410), FRotator::ZeroRotator))
+	{
+		Mezzanine->Volume->SetBoxExtent(FVector(60, 20, 110));
+		Mezzanine->Prompt = LOCTEXT("MezzDoor", "Try the door");
+		Mezzanine->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
+		Mezzanine->Lines = { LOCTEXT("Mezz1", "Locked. MEZZANINE - CLOSED FOR THE SEASON."),
+			LOCTEXT("Mezz2", "Locked. Someone has scratched under the sign: WARD C IS BELOW YOU, NOT ABOVE.") };
+	}
+	Lamp(FVector(3325, 835, 520), 6.0f, Tungsten, 450.0f, false);
 	for (const float X : { 1900.0f, 2300.0f, 2700.0f })
 	{
 		for (const float Y : { -600.0f, -200.0f, 200.0f, 600.0f })
 		{
+			if (Y > 500.0f && X > 2100.0f)
+			{
+				continue; // the stair
+			}
 			if (UStaticMesh* Table = K.Mesh(TEXT("SM_BallroomTable_Round")))
 			{
 				B.Prop(Table, FVector(X, Y, 0), 0.0f, true);
@@ -282,7 +305,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	}
 	for (const float X : { 1800.0f, 2400.0f, 3000.0f })
 	{
-		PropOr(TEXT("SM_Curtain_Tall"), FVector(X, 990, 0), -90.0f, false, FVector(20, 200, 300), TEXT("MI_Velvet_Burgundy"));
+		if (X < 2200.0f) { PropOr(TEXT("SM_Curtain_Tall"), FVector(X, 990, 0), -90.0f, false, FVector(20, 200, 300), TEXT("MI_Velvet_Burgundy")); } // the stair runs along the rest
 		PropOr(TEXT("SM_Curtain_Tall"), FVector(X, -990, 0), 90.0f, false, FVector(20, 200, 300), TEXT("MI_Velvet_Burgundy"));
 	}
 	Lamp(FVector(3300, 0, 300), 18.0f, Tungsten, 700.0f, true); // stage light
@@ -419,7 +442,20 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
 	}
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
-	B.World->SpawnActor<AKamraLift>(FVector(3960, 2650, 120), FRotator::ZeroRotator); // from Night 3 it opens onto Ward C
+	if (AKamraLift* Upper = B.World->SpawnActor<AKamraLift>(FVector(3935, 2650, 120), FRotator::ZeroRotator)) // from Night 3 it stops at Ward C
+	{
+		Upper->ReturnSpot = FVector(1350, 360, 100); // out at the grand hall
+		Upper->ReturnYaw = -90.0f;
+		Upper->bGoingDown = true;
+	}
+	// The ground-floor lift, in the grand hall's north wall.
+	PropOr(TEXT("SM_ElevatorDoors"), FVector(1350, 480, 0), -90.0f, false, FVector(200, 20, 250), TEXT("MI_Brass"));
+	if (AKamraLift* Lower = B.World->SpawnActor<AKamraLift>(FVector(1350, 440, 120), FRotator(0, 90, 0)))
+	{
+		Lower->ReturnSpot = FVector(3850, 2650, 100); // out on the third floor
+		Lower->ReturnYaw = 180.0f;
+		Lower->bGoingDown = false;
+	}
 
 	// ---------------------------------------------------------------- Ward C, off the map: where the lift doors open
 	{

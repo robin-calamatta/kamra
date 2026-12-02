@@ -775,29 +775,44 @@ AKamraLift::AKamraLift()
 
 FText AKamraLift::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
-	return LOCTEXT("CallLift", "Call the lift");
+	return bGoingDown ? LOCTEXT("LiftDown", "Call the lift (ground floor)") : LOCTEXT("LiftUp", "Call the lift (third floor)");
 }
 
 void AKamraLift::Interact_Implementation(AActor* Interactor)
 {
-	StoryPlayUI(this, TEXT("SFX_Elevator_Ding"), 0.7f);
-	const int32 Stage = FKamraStory::Stage(this);
 	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (Stage < 2 || !Pawn)
+	if (!Pawn)
 	{
-		static const TCHAR* Lines[] = {
-			TEXT("Far above, something mechanical starts, then stops."),
-			TEXT("OUT OF SERVICE, says a card in the brass frame. The ink is wet."),
-			TEXT("The indicator needle swings to a number that is not on the dial, and back."),
-		};
-		AKamraHUD::ShowMessageFor(this, FText::FromString(Lines[Calls++ % 3]), 4.0f);
+		return;
+	}
+	// A real lift: doors, the ride, the other floor. From Night 3 it stops somewhere first.
+	bRiding = true;
+	StoryPlayUI(this, TEXT("SFX_Elevator_Ding"), 0.7f);
+	StoryPlayUI(this, TEXT("SFX_Elevator_Doors"), 0.8f);
+	if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.6f); }
+	const bool bWard = FKamraStory::Stage(this) >= 2;
+	TWeakObjectPtr<AKamraLift> Weak(this);
+	auto Arrive = [Weak]()
+	{
+		AKamraLift* Me = Weak.Get();
+		APawn* P = Me ? UGameplayStatics::GetPlayerPawn(Me, 0) : nullptr;
+		if (!P) { return; }
+		P->SetActorLocation(Me->ReturnSpot, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Me->ReturnYaw, 0)); }
+		StoryPlayUI(Me, TEXT("SFX_Elevator_Ding"), 0.8f);
+		if (AKamraHUD* HUD = StoryHUD(Me)) { HUD->FadeTo(0.0f, 1.0f); }
+		Me->bRiding = false;
+	};
+	if (!bWard)
+	{
+		StoryPlayUI(this, TEXT("SFX_Elevator_Travel_Loop"), 0.5f);
+		AKamraHUD::ShowCaptionFor(this, bGoingDown ? LOCTEXT("RideDown", "The lift sinks, slowly. The needle passes 2, then 1, then G.")
+		                                            : LOCTEXT("RideUp", "The lift climbs. The needle passes 1, then 2, then 3, and wavers a moment past it."));
+		FTimerHandle Ride;
+		GetWorldTimerManager().SetTimer(Ride, FTimerDelegate::CreateWeakLambda(this, Arrive), 2.6f, false);
 		return;
 	}
 	// The doors open onto the floor that was painted over.
-	bRiding = true;
-	StoryPlayUI(this, TEXT("SFX_Elevator_Doors"), 0.8f);
-	if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.6f); }
-	TWeakObjectPtr<AKamraLift> Weak(this);
 	FTimerHandle Open;
 	GetWorldTimerManager().SetTimer(Open, FTimerDelegate::CreateWeakLambda(this, [Weak]()
 	{
@@ -811,23 +826,20 @@ void AKamraLift::Interact_Implementation(AActor* Interactor)
 		FKamraFractureFX::Pulse(Self, 0.9f);
 	}), 0.7f, false);
 	FTimerHandle Close;
-	GetWorldTimerManager().SetTimer(Close, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+	GetWorldTimerManager().SetTimer(Close, FTimerDelegate::CreateWeakLambda(this, [Weak, Arrive]()
 	{
 		AKamraLift* Self = Weak.Get();
 		if (!Self) { return; }
 		StoryPlayUI(Self, TEXT("SFX_Elevator_Ding"), 0.8f);
 		if (AKamraHUD* HUD = StoryHUD(Self)) { HUD->FadeTo(1.0f, 0.4f); }
 		FTimerHandle Back;
-		Self->GetWorldTimerManager().SetTimer(Back, FTimerDelegate::CreateWeakLambda(Self, [Weak]()
+		Self->GetWorldTimerManager().SetTimer(Back, FTimerDelegate::CreateWeakLambda(Self, [Weak, Arrive]()
 		{
-			AKamraLift* Me = Weak.Get();
-			APawn* P = Me ? UGameplayStatics::GetPlayerPawn(Me, 0) : nullptr;
-			if (!P) { return; }
-			P->SetActorLocation(Me->ReturnSpot, false, nullptr, ETeleportType::TeleportPhysics);
-			if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Me->ReturnYaw, 0)); }
-			if (AKamraHUD* HUD = StoryHUD(Me)) { HUD->FadeTo(0.0f, 1.0f); }
-			AKamraHUD::ShowCaptionFor(Me, LOCTEXT("WardClose", "The doors close. OUT OF SERVICE, says the card. You are standing in the corridor, and your shoes are wet."));
-			Me->bRiding = false;
+			Arrive();
+			if (Weak.IsValid())
+			{
+				AKamraHUD::ShowCaptionFor(Weak.Get(), LOCTEXT("WardClose", "The doors close, and open again on the floor you asked for. Your shoes are wet."));
+			}
 		}), 0.5f, false);
 	}), 0.7f + SecondsOnTheWard, false);
 }

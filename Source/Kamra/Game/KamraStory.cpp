@@ -134,7 +134,7 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 		FText::GetEmpty(), FVector(1450, 450, 0));
 	Hub(TEXT("PianoCard"), LOCTEXT("DPianoT", "Registration card on the piano"),
 		LOCTEXT("DPiano", "GUEST: Daniel Mercer. ROOM: 312. ARRIVAL: December 14, 1999. DEPARTURE: (blank). The handwriting on the signature line is yours."),
-		FText::GetEmpty(), FVector(3260, -960, 0));
+		FText::GetEmpty(), FVector(2710, -965, 0));
 	Hub(TEXT("SeatingPlan"), LOCTEXT("DSeatT", "Seating plan, dining room"),
 		LOCTEXT("DSeat", "Dinner for fourteen. Every place has a name card and a small photograph clipped to it, the kind used on medical files. At the head of the table, an empty chair: CHARLOTTE MERCER."),
 		LOCTEXT("DSeatL", "Dinner for fourteen. Under the head of the table, scratched into the wood with a fork: YOU LEFT HER OUTSIDE."),

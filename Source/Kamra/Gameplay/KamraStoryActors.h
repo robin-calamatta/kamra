@@ -228,6 +228,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") FVector ReturnSpot = FVector(3850, 2650, 100);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float ReturnYaw = 180.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float SecondsOnTheWard = 9.0f;
+	/** For the floor announcement. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") bool bGoingDown = true;
 
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override { return !bRiding; }
 	virtual void Interact_Implementation(AActor* Interactor) override;
