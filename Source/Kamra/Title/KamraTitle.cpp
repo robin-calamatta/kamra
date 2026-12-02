@@ -69,6 +69,13 @@ void AKamraTitleGameMode::StartPlay()
 		UKamraProfileSave* Save = Profile->GetProfile();
 		++Save->TitleVisits;
 		Variation = ChooseVariation(Save->TitleVisits, Save->Deaths);
+		if (Save->Deaths > 0 && FPackageName::DoesPackageExist(TEXT("/Game/Kamra/Audio/SFX/MUS_Piano_Motif")))
+		{
+			if (USoundBase* Piano = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/MUS_Piano_Motif.MUS_Piano_Motif")))
+			{
+				UGameplayStatics::PlaySound2D(this, Piano, 0.55f); // no music on a first launch; only after you have died
+			}
+		}
 		Profile->Save();
 		Profile->ApplySettings();
 	}

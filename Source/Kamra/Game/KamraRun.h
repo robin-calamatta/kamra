@@ -20,7 +20,9 @@ enum class EKamraCreatureKind : uint8
 {
 	Stiltwalker,
 	Shear,
-	HollowGuests
+	HollowGuests,
+	Choir,
+	Drowned
 };
 
 /** One story expedition: a guest-room door the Attendant gives you the key to. */

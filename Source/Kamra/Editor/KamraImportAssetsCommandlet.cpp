@@ -83,6 +83,9 @@ namespace KamraImport
 		{ TEXT("M_Wood_WalnutDark"),    TEXT("2E1B12"), 0.50f, 0.0f, 0.0f,  nullptr },
 		// Slots added for the vertical slice (art follow-up) and level dressing
 		{ TEXT("M_Snow"),               TEXT("E9EEF2"), 0.70f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Water_Dark"),         TEXT("0E1A1C"), 0.02f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Choir_Skin"),         TEXT("B9AFA2"), 0.70f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Drowned_Skin"),       TEXT("8E9A94"), 0.40f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Glass_Night"),        TEXT("1E2A36"), 0.05f, 0.0f, 0.9f,  nullptr }, // conservatory panes: moonlit sky through glass
 		{ TEXT("M_Iron"),               TEXT("2A2A2C"), 0.45f, 0.8f, 0.0f,  nullptr },
 		{ TEXT("M_Ice"),                TEXT("CFE3EA"), 0.05f, 0.0f, 0.15f, nullptr },

@@ -10,6 +10,17 @@
 - Added README, CHANGELOG, Docs/DECISIONS, ASSET_INVENTORY and ASSET_LICENSES.
 - QA framework: `Docs/QA/TEST_PLAN.md`, per-milestone checklists `Docs/QA/CHECKLISTS/M1–M7.md`, `Docs/QA/AUTOMATION_SPECS.md` (`Kamra.*` tests for the dev session), and `Tools/QA/check-repo.ps1` static checks. GitHub labels for bug severity, area and milestone.
 
+### Finishing pass (feature/finish)
+- **Three more creatures:**
+  - **The Choir** drifts out of sight and mimics hotel sounds (knocks, the desk bell, the music box, footsteps) to lure you. Get close and it turns, then lunges. Back out of its sight and it slips away.
+  - **The Drowned** waits under the water of flooded rooms. Wade too long, or run through the water, and it surfaces, then grabs if you are still in it.
+  - **The Familiar** is an occasional scare: a figure in your coat far down the rooms. Once seen, it walks out of sight and is gone.
+- **Flooded rooms:** Drowned expeditions are about 60% under shin-deep dark water, with floating debris and dripping. Wading is slower (0.55x) and louder (1.6x noise radius) and has its own footsteps. Guest rooms stay dry so you can still hide.
+- **Chapters:** 323 is now the Choir and 326 the Drowned. Random rooms and Endless draw from all five creatures.
+- **Departure ending:** the doors open onto snow and dawn, and the sky warms before the fade.
+- **Title:** a piano motif plays, but only after your first death.
+- **QA:** `-KamraSeed=`, `-KamraCreature=0..4` and `-KamraDepth=` override an expedition for renders and repro. Story autoplay covers all five creatures. 58 automation tests pass.
+
 ### Full game, first pass (feature/full-game)
 - **A massive hotel:**
   - East wing: grand hall with a staircase, a two-storey ballroom, the Alpine bar, games room, dining room, kitchen, service corridor, laundry and boiler room.

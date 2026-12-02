@@ -102,6 +102,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Kamra")
 	bool IsHiding() const;
 
+	/** In flood water: slower, louder steps (set by water volumes). */
+	UFUNCTION(BlueprintCallable, Category = "Kamra")
+	void SetWading(bool bInWater);
+
+	UFUNCTION(BlueprintPure, Category = "Kamra")
+	bool IsWading() const { return bWading; }
+
 	/** Freeze/unfreeze all player control (death, cutaways). */
 	UFUNCTION(BlueprintCallable, Category = "Kamra")
 	void SetControlLocked(bool bLocked) { bControlLocked = bLocked; }
@@ -131,6 +138,7 @@ protected:
 	bool bSprintHeld = false;
 	bool bSprinting = false;
 	bool bControlLocked = false;
+	bool bWading = false;
 
 protected:
 

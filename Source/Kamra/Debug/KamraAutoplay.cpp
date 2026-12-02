@@ -20,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
 #include "AI/KamraCreatures.h"
+#include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
 #include "Game/KamraHub.h"
 #include "Game/KamraRun.h"
@@ -169,6 +170,8 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 		case 1: OutName = TEXT("Expedition: creatures kept asleep for the test");
 			for (TActorIterator<AKamraStiltwalker> It(World); It; ++It) { It->Deactivate(); }
 			for (TActorIterator<AKamraHollowGuest> It(World); It; ++It) { It->bActive = false; }
+			for (TActorIterator<AKamraChoir> It(World); It; ++It) { It->bActive = false; }
+			for (TActorIterator<AKamraDrowned> It(World); It; ++It) { It->bActive = false; }
 			return true;
 		case 2: OutName = TEXT("Expedition: take the key");
 			Teleport(Centre(L.KeyRoom));

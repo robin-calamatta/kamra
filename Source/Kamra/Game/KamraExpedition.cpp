@@ -3,6 +3,7 @@
 #include "Game/KamraExpedition.h"
 
 #include "AI/KamraCreatures.h"
+#include "AI/KamraCreatures2.h"
 #include "AI/KamraStiltwalker.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -178,6 +179,18 @@ FKamraExpeditionLayout AKamraExpedition::Generate(const FKamraExpeditionSpec& In
 	}
 	L.CreatureRoom = Far.Num() ? Far[R.RandRange(0, Far.Num() - 1)] : L.Exit;
 
+	// The Drowned's expeditions are half under water (never the start; guest rooms stay dry so you can hide).
+	if (InSpec.Creature == EKamraCreatureKind::Drowned)
+	{
+		for (int32 Index = 1; Index < L.Cells.Num(); ++Index)
+		{
+			if (Index != L.Exit && L.Themes[Index] != EKamraRoomTheme::GuestRoom && R.FRand() < 0.6f)
+			{
+				L.Themes[Index] = EKamraRoomTheme::Flooded;
+			}
+		}
+	}
+
 	// Hiding places live in guest rooms; make sure there are at least two.
 	for (int32 Index = 1; Index < L.Cells.Num(); ++Index)
 	{
@@ -249,6 +262,11 @@ void AKamraExpedition::BeginPlay()
 	else
 	{
 		Spec = UKamraRunSubsystem::MakeSpec(FMath::Rand(), 1); // opened directly (editor / QA)
+		// QA: -KamraSeed=N -KamraCreature=0..4 (Stiltwalker, Shear, HollowGuests, Choir, Drowned) -KamraDepth=N
+		int32 Value = 0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraSeed="), Value)) { Spec = UKamraRunSubsystem::MakeSpec(Value, Spec.Depth); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraDepth="), Value)) { const int32 Seed = Spec.Seed; Spec = UKamraRunSubsystem::MakeSpec(Seed, Value); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraCreature="), Value)) { Spec.Creature = static_cast<EKamraCreatureKind>(FMath::Clamp(Value, 0, 4)); }
 	}
 
 	// Generate and validate; a bad seed just moves on to the next one.
@@ -311,6 +329,7 @@ void AKamraExpedition::Build()
 		case EKamraRoomTheme::Library: FloorMat = TEXT("MI_Carpet_Plain"); WallMat = TEXT("MI_Wood_Walnut"); break;
 		case EKamraRoomTheme::Dining: FloorMat = TEXT("MI_Marble_Cream"); WallMat = TEXT("MI_Wallpaper_Cream"); break;
 		case EKamraRoomTheme::Corridor: case EKamraRoomTheme::Vestibule: FloorMat = TEXT("MI_Wood_WalnutDark"); break;
+		case EKamraRoomTheme::Flooded: FloorMat = TEXT("MI_Plastic_Ivory"); WallMat = TEXT("MI_Paint_Teal"); break;
 		default: break;
 		}
 		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat), Kit.Mat(TEXT("MI_Plaster_Cream")));
@@ -406,6 +425,31 @@ void AKamraExpedition::Build()
 				PropOr(TEXT("SM_DiningChair"), C + FVector(X, 30, 0), 90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
 			}
 			break;
+		case EKamraRoomTheme::Flooded:
+		{
+			// Dark water to the shins, things floating, dripping pipes. Wading is slow and loud.
+			UMaterialInterface* Water = Kit.Mat(TEXT("MI_Water_Dark")) ? Kit.Mat(TEXT("MI_Water_Dark")) : Kit.Mat(TEXT("MI_Glass_Night"));
+			if (AStaticMeshActor* Surface = B.Box(C + FVector(0, 0, 34), FVector(CellSize - 40.0f, CellSize - 40.0f, 2.0f), Water))
+			{
+				Surface->SetActorEnableCollision(false);
+			}
+			for (const TCHAR* Debris : { TEXT("SM_FloatingDebris_A"), TEXT("SM_FloatingDebris_B"), TEXT("SM_FloatingDebris_C") })
+			{
+				if (UStaticMesh* Mesh = Kit.Mesh(Debris))
+				{
+					if (AStaticMeshActor* Float = B.Prop(Mesh, C + FVector(R.FRandRange(-200, 200), R.FRandRange(-200, 200), 30), R.FRandRange(0, 360), true))
+					{
+						Float->SetActorEnableCollision(false);
+					}
+				}
+			}
+			if (AKamraWaterVolume* Volume = World->SpawnActor<AKamraWaterVolume>(C + FVector(0, 0, 60), FRotator::ZeroRotator))
+			{
+				Volume->Box->SetBoxExtent(FVector(Half - 25.0f, Half - 25.0f, 60.0f));
+			}
+			B.Ambient(Kit.Sound(TEXT("SFX_Amb_Flooded_Loop")) ? Kit.Sound(TEXT("SFX_Amb_Flooded_Loop")) : Kit.Sound(TEXT("SFX_Water_Drip_Loop")), C + FVector(0, 0, 100), 250.0f, 450.0f, 0.8f, true);
+			break;
+		}
 		case EKamraRoomTheme::Corridor:
 		case EKamraRoomTheme::Vestibule:
 			B.Box(C + FVector(0, 0, 0.5f), FVector(200, 600, 1), Kit.Mat(TEXT("MI_Carpet_Plain")));
@@ -506,7 +550,31 @@ void AKamraExpedition::Build()
 	const FVector CreatureAt = CellCentre(Layout.Cells[Layout.CreatureRoom]);
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	if (Spec.Creature == EKamraCreatureKind::HollowGuests)
+	if (Spec.Creature == EKamraCreatureKind::Choir)
+	{
+		if (AKamraChoir* Choir = World->SpawnActor<AKamraChoir>(CreatureAt + FVector(0, 0, 102), FRotator::ZeroRotator, Params))
+		{
+			Choir->Graph = Graph;
+			if (GameMode)
+			{
+				Choir->OnCaughtPlayer.AddDynamic(GameMode, &AKamraGameMode::HandlePlayerCaught);
+			}
+			Creatures.Add(Choir);
+		}
+	}
+	else if (Spec.Creature == EKamraCreatureKind::Drowned)
+	{
+		if (AKamraDrowned* Drowned = World->SpawnActor<AKamraDrowned>(CreatureAt, FRotator::ZeroRotator, Params))
+		{
+			Drowned->Patience = FMath::Max(3.0f, 6.0f - Spec.Depth * 0.3f);
+			if (GameMode)
+			{
+				Drowned->OnCaughtPlayer.AddDynamic(GameMode, &AKamraGameMode::HandlePlayerCaught);
+			}
+			Creatures.Add(Drowned);
+		}
+	}
+	else if (Spec.Creature == EKamraCreatureKind::HollowGuests)
 	{
 		const int32 Count = 2 + Spec.Depth / 3 + Layout.Cells.Num() / 8;
 		const TArray<int32> Dist = Layout.Distances(Layout.Start, true);
@@ -542,6 +610,27 @@ void AKamraExpedition::Build()
 			Hunter->Graph = Graph;
 			Hunter->ChaseSpeed += Spec.Depth * 15.0f;
 			Creatures.Add(Hunter);
+		}
+	}
+
+	// ---- The Familiar: sometimes, far down the rooms, someone in your coat
+	if (R.FRand() < 0.45f)
+	{
+		const TArray<int32> Dist = Layout.Distances(Layout.Start, true);
+		for (int32 Index = 0; Index < Layout.Cells.Num(); ++Index)
+		{
+			if (Dist[Index] >= 2 && Index != Layout.Exit)
+			{
+				const TArray<int32> Next = Layout.Neighbours(Index, true);
+				if (Next.Num() > 0)
+				{
+					if (AKamraFamiliar* Familiar = World->SpawnActor<AKamraFamiliar>(CellCentre(Layout.Cells[Index]), FRotator::ZeroRotator, Params))
+					{
+						Familiar->WalkTo = CellCentre(Layout.Cells[Next[0]]);
+					}
+					break;
+				}
+			}
 		}
 	}
 
@@ -600,6 +689,14 @@ void AKamraExpedition::WakeCreatures()
 		else if (AKamraHollowGuest* Hollow = Cast<AKamraHollowGuest>(Creature))
 		{
 			Hollow->bActive = true;
+		}
+		else if (AKamraChoir* Choir = Cast<AKamraChoir>(Creature))
+		{
+			Choir->bActive = true;
+		}
+		else if (AKamraDrowned* Drowned = Cast<AKamraDrowned>(Creature))
+		{
+			Drowned->bActive = true;
 		}
 	}
 	AKamraHUD::ShowCaptionFor(this, LOCTEXT("SomethingMoves", "something in the rooms ahead has started to move"));
