@@ -238,6 +238,7 @@ void AKamraHorrorDirector::StartExpedition()
 	}
 	if (Profile->HasDiscovery(KamraDiscovery::SecondExit) && Nursery)
 	{
+		Nursery->bRestoring = true; // a saved state, not a discovery: no messages
 		for (AKamraToySocket* Socket : Nursery->Sockets)
 		{
 			if (Socket)
@@ -253,6 +254,7 @@ void AKamraHorrorDirector::StartExpedition()
 			}
 		}
 		Nursery->SetStage(EKamraNurseryStage::SecondExit);
+		Nursery->bRestoring = false;
 	}
 }
 

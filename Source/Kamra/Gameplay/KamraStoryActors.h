@@ -51,6 +51,8 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<UBoxComponent> Volume;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<UStaticMeshComponent> Figure;
+	/** A breath of warm light behind them, so they read as a shape in the dark (never enough to see a face). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Resident") TObjectPtr<class UPointLightComponent> Rim;
 
 	/** 0 Harrow, 1 Arthur, 2 Evelyn (EKamraResident). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Resident") int32 Resident = 0;
@@ -135,4 +137,73 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+};
+
+
+/**
+ * Night 4+: the dinner. Fourteen guests at the long tables, silent, dressed for the evening; at the head, an empty
+ * chair with Charlotte's name. Look away, and when you look back every one of them is staring at you. Then, together:
+ * "You left her outside." The lights go. When they come back, the room is empty. Once only.
+ */
+UCLASS()
+class KAMRA_API AKamraDinnerScene : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraDinnerScene();
+
+	/** The dining room, in world space (the scene only plays while you are inside it). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dinner") FBox Room = FBox(FVector(1500, -1800, -50), FVector(2900, -1000, 400));
+	/** QA: force the scene regardless of the story stage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dinner") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Guests;
+	enum class EState : uint8 { Off, Waiting, Watching, Dark, Done };
+	EState State = EState::Off;
+	float Timer = 0.0f;
+	float AwayTimer = 0.0f;
+};
+
+/**
+ * The Bellman (Night 2+, in the hotel). An impossibly tall bell captain in an immaculate uniform. He appears at the far
+ * end of whatever you are looking down, rings his bell, and does not move while watched. Look away and he is closer.
+ * If he reaches you, the bell rings at your ear, everything goes black, and you are back at the front desk - "returned
+ * to your room", as the service orders put it. Never lethal: he is obedience, not death.
+ */
+UCLASS()
+class KAMRA_API AKamraBellman : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraBellman();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Bellman") TObjectPtr<UStaticMeshComponent> Figure;
+	/** Seconds between appearances (random in range), shorter on later nights. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") FVector2D Interval = FVector2D(50.0f, 110.0f);
+	/** Where he returns you. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") FVector ReturnTo = FVector(0, -150, 100);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bellman") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	bool bActive = false;
+	bool bPresent = false;
+	float Timer = 0.0f;
+	float Unseen = 0.0f;
+	int32 Stage = 0;
+	bool TryAppear(APawn* Pawn);
+	void Vanish();
+	void Place(const FVector& Floor, const APawn* Pawn);
 };

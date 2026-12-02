@@ -270,6 +270,7 @@ void AKamraExpedition::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraSeed="), Value)) { Spec = UKamraRunSubsystem::MakeSpec(Value, Spec.Depth); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraDepth="), Value)) { const int32 Seed = Spec.Seed; Spec = UKamraRunSubsystem::MakeSpec(Seed, Value); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraCreature="), Value)) { Spec.Creature = static_cast<EKamraCreatureKind>(FMath::Clamp(Value, 0, 4)); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraChapter="), Value)) { Spec.Chapter = FMath::Clamp(Value, -1, 5); } // the look and the papers of a story room
 	}
 
 	// Generate and validate; a bad seed just moves on to the next one.
@@ -390,7 +391,7 @@ void AKamraExpedition::Build()
 				B.Box(Lantern, FVector(18, 18, 28), Kit.Mat(TEXT("MI_Emissive_Bulb")));
 				B.Light(Lantern, 8.0f, Tungsten, 420.0f);
 			}
-			B.Light(C + FVector(0, 0, RoomHeight - 20.0f), 0.8f, Cold, 700.0f); // moon through the snow
+			B.Light(C + FVector(0, 0, RoomHeight - 20.0f), 2.6f, Cold, 760.0f); // moon through the snow: enough to read the rows, not to feel safe
 			if (AKamraSnowfall* Snow = World->SpawnActorDeferred<AKamraSnowfall>(AKamraSnowfall::StaticClass(), FTransform(C + FVector(0, 0, RoomHeight * 0.5f))))
 			{
 				Snow->Extent = FVector(Half, Half, RoomHeight * 0.5f);

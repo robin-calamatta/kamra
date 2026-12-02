@@ -174,12 +174,12 @@ void AKamraPlayerController::KamraSetStage(int32 Stage, int32 PhotoTour)
 	}
 	Profile->ResetProfile(true);
 	const int32 Pieces[] = { 1, 2, 4, 6, 7, 7 };
-	const TArray<FGameplayTag> Tags = UKamraRunSubsystem::StoryEvidenceTags();
-	for (int32 Index = 0; Index < Pieces[FMath::Clamp(Stage, 0, 5)] && Index < Tags.Num(); ++Index)
+	const TArray<FGameplayTag> StoryTags = UKamraRunSubsystem::StoryEvidenceTags();
+	for (int32 Index = 0; Index < Pieces[FMath::Clamp(Stage, 0, 5)] && Index < StoryTags.Num(); ++Index)
 	{
 		FKamraInventoryItem Item;
-		Item.ItemTag = Tags[Index];
-		Item.DisplayName = FText::FromString(Tags[Index].ToString());
+		Item.ItemTag = StoryTags[Index];
+		Item.DisplayName = FText::FromString(StoryTags[Index].ToString());
 		Item.bIsEvidence = true;
 		Profile->GetProfile()->SecuredEvidence.Add(Item);
 	}

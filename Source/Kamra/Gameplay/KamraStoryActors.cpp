@@ -4,9 +4,11 @@
 
 #include "AI/KamraCreatures2.h"
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Game/KamraStory.h"
+#include "Game/KamraRun.h"
 #include "GameFramework/PlayerController.h"
 #include "KamraCameraManager.h"
 #include "KamraGameMode.h"
@@ -229,6 +231,15 @@ AKamraResident::AKamraResident()
 	Figure->SetRelativeScale3D(FVector(0.4f, 0.3f, 1.8f));
 	Figure->SetRelativeLocation(FVector(0, 0, -5.0f));
 	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	Rim = CreateDefaultSubobject<UPointLightComponent>(TEXT("Rim"));
+	Rim->SetupAttachment(Volume);
+	Rim->SetRelativeLocation(FVector(-60.0f, 30.0f, 60.0f)); // behind and above the shoulder
+	Rim->SetIntensityUnits(ELightUnits::Candelas);
+	Rim->SetIntensity(2.0f);
+	Rim->SetLightColor(FLinearColor(1.0f, 0.62f, 0.38f));
+	Rim->SetAttenuationRadius(170.0f);
+	Rim->SetCastShadows(false);
 }
 
 void AKamraResident::BeginPlay()
@@ -245,6 +256,7 @@ void AKamraResident::BeginPlay()
 	}
 	SetActorHiddenInGame(!bPresent);
 	SetActorEnableCollision(bPresent);
+	Rim->SetVisibility(bPresent && !bGhost);
 	ApplyLook();
 }
 
@@ -472,6 +484,283 @@ void AKamraCharlotte::BeginPlay()
 		if (UMaterialInterface* Red = StorySurface(TEXT("MI_Velvet_Burgundy"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), Red); }
 	}
 	SetActorHiddenInGame(FKamraStory::Stage(this) < FKamraStory::MaxStage);
+}
+
+// ------------------------------------------------------------------ The dinner
+
+AKamraDinnerScene::AKamraDinnerScene()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.05f;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+void AKamraDinnerScene::BeginPlay()
+{
+	Super::BeginPlay();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bSeen = Profile && Profile->HasDiscovery(TEXT("DinnerSeen"));
+	if (!bForce && (FKamraStory::Stage(this) < 3 || bSeen || !(Profile && Profile->GetProfile()->bCompletedSlice)))
+	{
+		return;
+	}
+	UStaticMesh* Suit = StoryMesh(TEXT("SM_HollowGuest_A"));
+	UStaticMesh* Gown = StoryMesh(TEXT("SM_HollowGuest_B"));
+	UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"));
+	if (!Suit || !Gown)
+	{
+		return;
+	}
+	// Behind the chairs of the two long tables (Docs/STORY.md: fourteen people, nobody speaks).
+	int32 Count = 0;
+	for (const float TableX : { 1900.0f, 2500.0f })
+	{
+		for (int32 Seat = 0; Seat < 4; ++Seat)
+		{
+			for (const bool bSouth : { true, false })
+			{
+				if (Count >= 14 || (TableX == 2500.0f && Seat == 3 && !bSouth))
+				{
+					continue;
+				}
+				UStaticMeshComponent* Guest = NewObject<UStaticMeshComponent>(this);
+				Guest->SetupAttachment(GetRootComponent());
+				Guest->RegisterComponent();
+				Guest->SetStaticMesh(Count % 2 == 0 ? Suit : Gown);
+				if (Shadow) { Guest->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+				Guest->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				const float X = TableX - 150.0f + Seat * 100.0f;
+				const float Y = bSouth ? -1565.0f : -1235.0f;
+				Guest->SetWorldLocation(FVector(X, Y, 0.0f));
+				// Facing the table (the kit faces -Y): south row looks north, north row looks south.
+				Guest->SetWorldRotation(FRotator(0, bSouth ? 180.0f : 0.0f, 0));
+				Guests.Add(Guest);
+				++Count;
+			}
+		}
+	}
+	State = EState::Waiting;
+}
+
+void AKamraDinnerScene::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (State == EState::Off || State == EState::Done)
+	{
+		return;
+	}
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	Timer += DeltaSeconds;
+	const bool bInside = Room.IsInsideOrOn(Pawn->GetActorLocation());
+	switch (State)
+	{
+	case EState::Waiting:
+	{
+		if (!bInside)
+		{
+			Timer = 0.0f;
+			AwayTimer = 0.0f;
+			return;
+		}
+		// Let them be seen first; then wait for the player to look away from the tables.
+		const bool bLooking = FKamraSense::PlayerSees(this, FVector(2200, -1400, 120), 40.0f, this);
+		AwayTimer = bLooking ? 0.0f : AwayTimer + DeltaSeconds;
+		if (Timer > 4.0f && AwayTimer > 1.2f)
+		{
+			for (UStaticMeshComponent* Guest : Guests)
+			{
+				const FVector To = Pawn->GetActorLocation() - Guest->GetComponentLocation();
+				Guest->SetWorldRotation(FRotator(0, To.Rotation().Yaw + 90.0f, 0)); // the kit faces -Y
+			}
+			State = EState::Watching;
+			Timer = 0.0f;
+		}
+		break;
+	}
+	case EState::Watching:
+		// Every one of them is staring at you. Nobody moves. Then, together:
+		if (Timer > 2.2f)
+		{
+			StoryPlayUI(this, TEXT("SFX_Scare_Sting_01"), 0.9f);
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("Dinner", "(fourteen voices, all at once) \"You left her outside.\""));
+			FKamraFractureFX::Pulse(this, 1.0f);
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.15f); }
+			State = EState::Dark;
+			Timer = 0.0f;
+		}
+		break;
+	case EState::Dark:
+		if (Timer > 1.6f)
+		{
+			for (UStaticMeshComponent* Guest : Guests)
+			{
+				Guest->SetVisibility(false);
+			}
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(0.0f, 0.8f); }
+			if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("DinnerSeen")); }
+			State = EState::Done;
+		}
+		break;
+	default:
+		break;
+	}
+}
+
+// ------------------------------------------------------------------ The Bellman
+
+AKamraBellman::AKamraBellman()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.05f;
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	SetRootComponent(Figure);
+	Figure->SetStaticMesh(Cylinder.Get());
+	Figure->SetRelativeScale3D(FVector(0.4f, 0.3f, 2.6f));
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+void AKamraBellman::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMesh* Model = StoryMesh(TEXT("SM_Attendant")))
+	{
+		Figure->SetStaticMesh(Model);
+		Figure->SetRelativeScale3D(FVector(0.82f, 0.82f, 1.32f)); // too tall, too narrow: proportions that are wrong
+	}
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	Stage = FKamraStory::Stage(this);
+	bActive = bForce || (Profile && Profile->GetProfile()->bCompletedSlice && Stage >= 1 && Stage < FKamraStory::MaxStage);
+	if (const UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+	{
+		bActive = bActive && !Run->bQAStoryAutoplay; // QA autoplay walks a fixed route; he would only send it back to the desk
+	}
+	Timer = bForce ? 3.0f : FMath::FRandRange(Interval.X * 0.5f, Interval.Y * 0.6f);
+	SetActorHiddenInGame(true);
+}
+
+void AKamraBellman::Place(const FVector& Floor, const APawn* Pawn)
+{
+	const FVector To = Pawn->GetActorLocation() - Floor;
+	SetActorLocationAndRotation(Floor, FRotator(0, To.Rotation().Yaw + 90.0f, 0)); // the kit faces -Y
+	SetActorHiddenInGame(false);
+	bPresent = true;
+	Unseen = 0.0f;
+}
+
+void AKamraBellman::Vanish()
+{
+	SetActorHiddenInGame(true);
+	bPresent = false;
+	const float Scale = Stage >= 3 ? 0.6f : 1.0f;
+	Timer = FMath::FRandRange(Interval.X, Interval.Y) * Scale;
+}
+
+bool AKamraBellman::TryAppear(APawn* Pawn)
+{
+	// At the far end of where you are looking: a corridor end, the other side of a hall.
+	const FVector Eye = Pawn->GetActorLocation() + FVector(0, 0, 60.0f);
+	const float BaseYaw = Pawn->GetControlRotation().Yaw;
+	FCollisionQueryParams Query(TEXT("Bellman"), false, Pawn);
+	Query.AddIgnoredActor(this);
+	for (int32 Attempt = 0; Attempt < 8; ++Attempt)
+	{
+		const FVector Dir = FRotator(0, BaseYaw + FMath::FRandRange(-35.0f, 35.0f), 0).Vector();
+		FHitResult Hit;
+		const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Eye + Dir * 1800.0f, ECC_Visibility, Query);
+		const float Distance = bHit ? Hit.Distance : 1800.0f;
+		if (Distance < 750.0f)
+		{
+			continue;
+		}
+		const FVector Spot = Eye + Dir * (Distance - 90.0f);
+		FHitResult Down;
+		if (GetWorld()->LineTraceSingleByChannel(Down, Spot, Spot - FVector(0, 0, 400.0f), ECC_Visibility, Query))
+		{
+			Place(Down.ImpactPoint, Pawn);
+			StoryPlayUI(this, TEXT("SFX_Desk_Bell"), 0.35f); // one small ring, far away
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("BellmanBell", "(a small service bell, at the far end of the room)"));
+			return true;
+		}
+	}
+	return false;
+}
+
+void AKamraBellman::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!bActive || !Pawn)
+	{
+		return;
+	}
+	if (!bPresent)
+	{
+		Timer -= DeltaSeconds;
+		if (Timer <= 0.0f && !TryAppear(Pawn))
+		{
+			Timer = 5.0f; // nowhere to stand yet; try again soon
+		}
+		return;
+	}
+	const FVector Head = GetActorLocation() + FVector(0, 0, 210.0f);
+	const float Distance = FVector::Dist2D(Pawn->GetActorLocation(), GetActorLocation());
+	if (Distance > 2600.0f)
+	{
+		Vanish();
+		return;
+	}
+	if (FKamraSense::PlayerSees(this, Head, 50.0f, this))
+	{
+		Unseen = 0.0f; // he does not move while you watch
+		return;
+	}
+	Unseen += DeltaSeconds;
+	if (Unseen < 1.4f)
+	{
+		return;
+	}
+	if (Distance < 260.0f)
+	{
+		// He has you. Back to the desk, like a guest out after quiet hours.
+		StoryPlayUI(this, TEXT("SFX_Desk_Bell"), 1.0f);
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("BellmanTook", "(the bell, right at your ear) - and then you are standing at the front desk, and you do not remember the walk"));
+		FKamraFractureFX::Pulse(this, 1.0f);
+		if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.05f); HUD->FadeTo(0.0f, 2.5f); }
+		Pawn->SetActorLocation(ReturnTo, false, nullptr, ETeleportType::TeleportPhysics);
+		Vanish();
+		return;
+	}
+	if (FMath::FRand() < 0.25f)
+	{
+		Vanish(); // sometimes he is simply gone
+		return;
+	}
+	// Closer: halfway (or most of the way), along the line between you, if nothing is in the way.
+	const FVector From = GetActorLocation() + FVector(0, 0, 60.0f);
+	const FVector Target = FMath::Lerp(GetActorLocation(), Pawn->GetActorLocation(), Distance < 700.0f ? 0.75f : 0.5f);
+	FCollisionQueryParams Query(TEXT("BellmanStep"), false, Pawn);
+	Query.AddIgnoredActor(this);
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, From, FVector(Target.X, Target.Y, From.Z), ECC_Visibility, Query))
+	{
+		Vanish();
+		return;
+	}
+	FHitResult Down;
+	if (GetWorld()->LineTraceSingleByChannel(Down, FVector(Target.X, Target.Y, From.Z + 100.0f), FVector(Target.X, Target.Y, From.Z - 400.0f), ECC_Visibility, Query))
+	{
+		Place(Down.ImpactPoint, Pawn);
+		StoryPlayUI(this, TEXT("SFX_Hollow_Move_02"), 0.5f);
+	}
+	else
+	{
+		Vanish();
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

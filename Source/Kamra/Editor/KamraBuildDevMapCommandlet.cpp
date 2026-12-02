@@ -1176,6 +1176,16 @@ namespace KamraDevMap
 			Boiler->SetActorLabel(TEXT("Ending_Fire"));
 			Boiler->SetFolderPath(TEXT("Story"));
 		}
+		if (AKamraBellman* Bellman = B.World->SpawnActor<AKamraBellman>(FVector(0, 0, -2000), FRotator::ZeroRotator))
+		{
+			Bellman->SetActorLabel(TEXT("Bellman"));
+			Bellman->SetFolderPath(TEXT("Story"));
+		}
+		if (AKamraDinnerScene* Dinner = B.World->SpawnActor<AKamraDinnerScene>(FVector(2200, -1400, 0), FRotator::ZeroRotator))
+		{
+			Dinner->SetActorLabel(TEXT("DinnerScene"));
+			Dinner->SetFolderPath(TEXT("Story"));
+		}
 		if (AKamraCharlotte* Charlotte = B.World->SpawnActor<AKamraCharlotte>(FVector(0, -1250, B.SurfaceZ(0, -1250, 200.0f, 0.0f)), FRotator(0, 90, 0)))
 		{
 			Charlotte->SetActorLabel(TEXT("Charlotte"));
