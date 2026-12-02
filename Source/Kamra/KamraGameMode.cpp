@@ -178,6 +178,16 @@ void AKamraGameMode::HandleEnding(FName Ending)
 			Sky(1.2f, FLinearColor(0.85f, 0.88f, 1.0f));
 			HUD->FadeTo(0.0f, 0.1f);
 			FadeOutLater(7.0f, 6.0f);
+			// The closing shot: a small room, tea, Evelyn. "I remember now." And in the glass...
+			FTimerHandle Closing;
+			GetWorldTimerManager().SetTimer(Closing, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]()
+			{
+				if (WeakHUD.IsValid())
+				{
+					WeakHUD->ShowCard(LOCTEXT("ClosingTitle", "\"I remember now.\""),
+						LOCTEXT("ClosingSub", "A small room. Snow at the window. Evelyn puts down a cup of tea and takes your hand.\nIn the glass, far off, the lights of a great hotel come on, one window at a time. It is not outside. It is the reflection of the room.\nBehind your reflection, very tall, someone is standing in a bell captain's cap."));
+				}
+			}), 13.0f, false);
 			HUD->ShowCard(LOCTEXT("AcceptTitle", "\"I'm sorry. I should have come back.\""),
 				LOCTEXT("AcceptSub", "Her hand is cold, and real enough. The snow falls gently. Behind you, one by one, the hotel's lights go out.\n\nPATIENT 014 HAS AGREED TO TREATMENT."));
 		}
@@ -203,7 +213,7 @@ void AKamraGameMode::HandleEnding(FName Ending)
 				LOCTEXT("LoopSub", "You lie down on the bed in Room 312. The telephone rings. You know the voice. You always know the voice. Somewhere a car is driving up the pass road in the snow."));
 		}
 	}
-	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::ReturnToTitle, 16.0f, false);
+	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::ReturnToTitle, bAcceptance ? 27.0f : 16.0f, false);
 }
 
 void AKamraGameMode::HandleSliceComplete()

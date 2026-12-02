@@ -207,3 +207,58 @@ private:
 	void Vanish();
 	void Place(const FVector& Floor, const APawn* Pawn);
 };
+
+/**
+ * The lift at the end of the third-floor corridor. Out of service, at first. From Night 3 it comes when called, and the
+ * doors open onto a floor the directory has painted over: Ward C. You stand there a few seconds; then the doors close.
+ */
+UCLASS()
+class KAMRA_API AKamraLift : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraLift();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lift") TObjectPtr<UBoxComponent> Volume;
+	/** Where the doors open (inside the Ward C room built off the map), facing +Y. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") FVector WardSpot = FVector(0, 11760, 100);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float WardYaw = 90.0f;
+	/** Where you are when the doors close again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") FVector ReturnSpot = FVector(3850, 2650, 100);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float ReturnYaw = 180.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float SecondsOnTheWard = 9.0f;
+
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override { return !bRiding; }
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+
+private:
+	bool bRiding = false;
+	int32 Calls = 0;
+};
+
+/** Night 2+: wet footprints appear on the floor behind you, following your path, one step behind. Your size. */
+UCLASS()
+class KAMRA_API AKamraFootprints : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraFootprints();
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footprints") bool bForce = false;
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	bool bActive = false;
+	bool bCaptioned = false;
+	float Next = 60.0f;
+	float Sample = 0.0f;
+	float Clear = -1.0f;
+	TArray<FVector> Path;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Prints;
+	void LayTrail();
+};

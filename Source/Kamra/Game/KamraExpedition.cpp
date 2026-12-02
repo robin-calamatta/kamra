@@ -7,6 +7,7 @@
 #include "Game/KamraStory.h"
 #include "Gameplay/KamraStoryActors.h"
 #include "Gameplay/KamraSnowfall.h"
+#include "Gameplay/KamraEventActors.h"
 #include "AI/KamraStiltwalker.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -455,6 +456,28 @@ void AKamraExpedition::Build()
 			PropOr(TEXT("SM_Bathtub"), C + FVector(Face, 180, 0), 180.0f, false, FVector(80, 170, 60), TEXT("MI_Plastic_Ivory"));
 			PropOr(TEXT("SM_Sink_Pedestal"), C + FVector(-Face, 200, 0), 0.0f, false, FVector(50, 60, 90), TEXT("MI_Plastic_Ivory"));
 			PropOr(TEXT("SM_Mirror_Wall"), C + FVector(-Face, 200, 120), 0.0f, false, FVector(5, 60, 80), TEXT("MI_Brass"));
+			// Your reflection, which does not always keep up with you.
+			if (AKamraInteractProp* Mirror = World->SpawnActor<AKamraInteractProp>(C + FVector(-Face + 20.0f, 200, 160), FRotator::ZeroRotator))
+			{
+				Mirror->Volume->SetBoxExtent(FVector(15, 40, 45));
+				Mirror->Prompt = LOCTEXT("LookMirror", "Look in the mirror");
+				Mirror->NoiseRadius = 0.0f;
+				const int32 StoryStage = FKamraStory::Stage(World);
+				if (StoryStage <= 0)
+				{
+					Mirror->Lines = { LOCTEXT("Mirror0a", "You look tired. Older than you remember being."), LOCTEXT("Mirror0b", "Just you, and the bathroom behind you, and the light buzzing.") };
+				}
+				else if (StoryStage <= 2)
+				{
+					Mirror->Lines = { LOCTEXT("Mirror1a", "You stop. Your reflection finishes buttoning its coat a moment after you have stopped."),
+						LOCTEXT("Mirror1b", "Behind your reflection, the door is open. Behind you, it is closed.") };
+				}
+				else
+				{
+					Mirror->Lines = { LOCTEXT("Mirror3a", "For a moment, the reflection is wearing a hospital gown, and it is smiling. You are not."),
+						LOCTEXT("Mirror3b", "In the mirror, someone very tall is standing behind you in a bell captain's cap. You do not turn round.") };
+				}
+			}
 			break;
 		case EKamraRoomTheme::Linen:
 			PropOr(TEXT("SM_LinenShelf"), C + FVector(Face, -200, 0), 180.0f, false, FVector(50, 150, 220), TEXT("MI_Wood_Walnut"));
