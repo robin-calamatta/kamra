@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Room nightmares, the grounds, people (feature/room-nightmares)
+- **Every open guest room is its own nightmare.** Walk in: the door slams and locks, the lamps die, the walls bleed and breathe, the furniture lifts, and the room becomes that night. No second door.
+- **Three seals per room** (lock with blood-written numbers, the portrait that stopped watching, give back what was taken, candles in order). Each seal reads you a voiced fragment of the Bellwether's history; the last gives you the key. 36 fragments, 12 owners, 12 looks.
+- **Nightmare dressing:** watching portraits (also 15 in the hotel), bleeding walls, writing that appears behind you, figures that move only unseen, the flashgun in 323, breathing walls, furniture on the ceiling, snow indoors.
+- **Real mirrors:** a planar scene-capture reflection shows you (Daniel in his grey coat); deep in the Fracture the reflection lags.
+- **Notes are hidden in things:** pages tuck into the nearest drawer, desk, shelf, suitcase or cot; you search it. Writing on glass, doors and boards stays where it is.
+- **Inventory you can navigate:** mouse wheel, [ ] or d-pad left/right to choose what to hold; the item is in your hand on screen and named in the corner.
+- **Crouch works visibly** (C / Ctrl / right stick): the view drops with you.
+- **Your own arms:** grey wool overcoat sleeves, leather gloves, a 1970s chrome torch.
+- **People rebuilt:** an anatomical body generator (women and men built differently, hands with fingers, long and wet hair, dresses and coats). New: Agnes Kell (the bath, 313), each resident with their own body, the Waitress, the Winter Ball's guests, Charlotte, Daniel.
+- **The grounds:** stone shell around the whole hotel with windows and shutters, four ways out, the drive, statues, fountain, pond, graveyard, gazebo, service yard, the labyrinth's gate, and tall hedges round the estate. (The labyrinth stays stone: a hedge maze is a recognisable set piece from another work.)
+- **Every document and fragment is read aloud** (placeholder voices; replace before release).
+- New procedural sounds (camera flash, blood drip, whispers, breathing wall, candles, seal, party, portrait) and textures (hedge, gravel).
+
 ### Milestone 1 — Repository and project baseline
 - Initialised the Git repository on `main` with Git LFS hooks.
 - `.gitignore`: stopped ignoring `*.obj`, so OBJ models can be committed. Compiled objects stay excluded because `Intermediate/` is ignored.

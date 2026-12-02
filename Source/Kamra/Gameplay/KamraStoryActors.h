@@ -28,12 +28,23 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document") TObjectPtr<UBoxComponent> Volume;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Document") TObjectPtr<UStaticMeshComponent> Paper;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Document") FName DocumentId;
+	/** False: the page lies where it is (writing on glass, a card on a door). True: it hides in the nearest drawer, desk, shelf... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Document") bool bStoreInFurniture = true;
 
 	virtual void Interact_Implementation(AActor* Interactor) override;
 	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	/** What you search to find it ("the nightstand drawer"), once it has been hidden. Empty while it lies in the open. */
+	const FText& GetHidingPlace() const { return HidingPlace; }
 
 protected:
 	virtual void BeginPlay() override;
+
+private:
+	void HideInFurniture();
+	FText HidingPlace;
+	FName SearchSound;
+	bool bSearched = false;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Lid;
 };
 
 /**
@@ -364,18 +375,43 @@ private:
 	bool bSilent = false;
 };
 
-/** Inside a guest room: the bathroom door, which does not lead to a bathroom. Each room's own adventure. */
+/**
+ * A guest room that is its own nightmare. Walk in: the door slams and locks behind you, the lamps die, the walls start
+ * to bleed and breathe, the furniture lifts off the floor, the person whose night this was speaks - and the room is
+ * somewhere else entirely (the room's adventure). Once you have survived it, it is only a room again.
+ */
 UCLASS()
-class KAMRA_API AKamraRoomPassage : public AActor, public IInteractable
+class KAMRA_API AKamraRoomPassage : public AActor
 {
 	GENERATED_BODY()
 
 public:
 	AKamraRoomPassage();
+	/** The inside of the room, from about a metre past the door. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Passage") TObjectPtr<UBoxComponent> Volume;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Passage") int32 Room = 313;
-	virtual void Interact_Implementation(AActor* Interactor) override;
-	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	/** The room's own door, which shuts behind you. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Passage") TObjectPtr<class AKamraDoor> Door;
+	/** The direction from the door into the room (for the bleeding back wall). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Passage") FVector Inward = FVector(0, 1, 0);
+
+	/** Starts the change (the walk-in trigger calls it; QA can too). */
+	void Begin();
+	bool HasBegun() const { return bBegun; }
+	bool IsCleared() const;
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UFUNCTION() void OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit);
+	bool bBegun = false;
+	float Elapsed = 0.0f;
+	int32 Phase = 0;
+	struct FFloating { TWeakObjectPtr<AActor> Actor; FVector Start; FRotator Spin; float Delay; };
+	TArray<FFloating> Floating;
+	TArray<TWeakObjectPtr<class APointLight>> Lamps;
 };
 
 /** A stairwell door: walk the stairs between the ground floor, the third floor and the roof. */

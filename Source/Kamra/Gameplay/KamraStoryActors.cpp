@@ -1,6 +1,13 @@
 // KAMRA — story actors: readable documents, the residents (who turn out to be the missing), and the hotel's voices.
 
 #include "Gameplay/KamraStoryActors.h"
+#include "Kamra.h"
+#include "Game/KamraAdventures.h"
+#include "Components/LightComponent.h"
+#include "Engine/PointLight.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "TimerManager.h"
+#include "Engine/StaticMeshActor.h"
 
 #include "AI/KamraCreatures2.h"
 #include "Components/AudioComponent.h"
@@ -207,16 +214,153 @@ void AKamraDocumentPickup::BeginPlay()
 	{
 		Paper->SetMaterial(0, Cream);
 	}
+	// Pages that are written on things (glass, doors, a board, a card by the boiler) stay where they are.
+	static const TCHAR* InPlace[] = { TEXT("Frost"), TEXT("EastWingNames"), TEXT("Directory"), TEXT("RoofChair"), TEXT("BoilerChart"), TEXT("SheetMusic"), TEXT("LabyrinthPlan") };
+	for (const TCHAR* Id : InPlace)
+	{
+		bStoreInFurniture &= DocumentId != FName(Id);
+	}
+	if (bStoreInFurniture)
+	{
+		// Wait a moment: a generated room builds its furniture in the same frame.
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, this, &AKamraDocumentPickup::HideInFurniture, 0.2f, false);
+	}
+}
+
+void AKamraDocumentPickup::HideInFurniture()
+{
+	struct FPlace { const TCHAR* Word; FText Where; const TCHAR* Sound; };
+	static const FPlace Places[] = {
+		{ TEXT("Nightstand"), LOCTEXT("InNightstand", "the nightstand drawer"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("ManagerDesk"), LOCTEXT("InManagerDesk", "the desk drawers"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("ReceptionDesk"), LOCTEXT("InReception", "the pigeonholes behind the desk"), TEXT("SFX_Pickup") },
+		{ TEXT("Desk"), LOCTEXT("InDesk", "the desk drawers"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("FilingCabinet"), LOCTEXT("InFiling", "the filing cabinet"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("Locker"), LOCTEXT("InLocker", "the staff locker"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("Bookshelf"), LOCTEXT("InBooks", "the bookshelf"), TEXT("SFX_Pickup") },
+		{ TEXT("LinenShelf"), LOCTEXT("InLinen", "the folded linen"), TEXT("SFX_Pickup") },
+		{ TEXT("LinenCart"), LOCTEXT("InLinenCart", "the laundry cart"), TEXT("SFX_Pickup") },
+		{ TEXT("Suitcase"), LOCTEXT("InSuitcase", "the old suitcase"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("SideTable"), LOCTEXT("InSideTable", "under the side table's cloth"), TEXT("SFX_Pickup") },
+		{ TEXT("ToyShelf"), LOCTEXT("InToys", "the toy shelf"), TEXT("SFX_Pickup") },
+		{ TEXT("Crib"), LOCTEXT("InCrib", "the cot's blanket"), TEXT("SFX_Pickup") },
+		{ TEXT("ServiceCart"), LOCTEXT("InCart", "under the room-service cloche"), TEXT("SFX_Pickup") },
+		{ TEXT("PianoUpright"), LOCTEXT("InPiano", "the piano stool"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("KitchenCounter"), LOCTEXT("InKitchen", "the kitchen drawers"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("BarCounter"), LOCTEXT("InBar", "behind the bar"), TEXT("SFX_Pickup") },
+		{ TEXT("BarBackShelf"), LOCTEXT("InBarShelf", "the bottles on the back bar"), TEXT("SFX_Pickup") },
+		{ TEXT("CardTable"), LOCTEXT("InCards", "the card table drawer"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("Fireplace"), LOCTEXT("InFire", "the cold grate"), TEXT("SFX_Pickup") },
+		{ TEXT("Typewriter"), LOCTEXT("InTypewriter", "the typewriter"), TEXT("SFX_Typewriter_Key") },
+		{ TEXT("WashingMachine"), LOCTEXT("InWasher", "the washing machine drum"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("GuestRegister"), LOCTEXT("InRegister", "the guest register"), TEXT("SFX_Pickup") },
+		{ TEXT("Boiler"), LOCTEXT("InBoiler", "the gap behind the boiler"), TEXT("SFX_Pickup") },
+		{ TEXT("Bathtub"), LOCTEXT("InBath", "the bath"), TEXT("SFX_Water_Wade_01") },
+		{ TEXT("Sink"), LOCTEXT("InSink", "the cabinet under the basin"), TEXT("SFX_Hide_Wardrobe") },
+		{ TEXT("ReadingChair"), LOCTEXT("InChair", "down the side of the armchair"), TEXT("SFX_Pickup") },
+		{ TEXT("Armchair"), LOCTEXT("InArmchair", "down the side of the armchair"), TEXT("SFX_Pickup") },
+	};
+	const FVector Here = GetActorLocation();
+	// Never take over furniture something else already uses (a safe, an altar, a hiding place, a person).
+	TArray<FBox> Taken;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && It->GetClass()->ImplementsInterface(UInteractable::StaticClass()) && !It->IsA<AKamraDoor>())
+		{
+			const FBox Box = It->GetComponentsBoundingBox(true);
+			if (Box.IsValid && FVector::Dist(Box.GetCenter(), Here) < 800.0f) { Taken.Add(Box); }
+		}
+	}
+	AStaticMeshActor* Best = nullptr;
+	const FPlace* BestPlace = nullptr;
+	float BestDistance = 280.0f;
+	for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+	{
+		const UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
+		if (!Mesh || !Mesh->GetStaticMesh() || It->Tags.Contains(TEXT("KamraHoldsPage")))
+		{
+			continue;
+		}
+		const FString Name = Mesh->GetStaticMesh()->GetName();
+		const FPlace* Match = nullptr;
+		for (const FPlace& Place : Places)
+		{
+			if (Name.Contains(Place.Word)) { Match = &Place; break; }
+		}
+		if (!Match)
+		{
+			continue;
+		}
+		const FBox Box = It->GetComponentsBoundingBox();
+		const float Distance = FVector::Dist(Box.GetClosestPointTo(Here), Here);
+		bool bInUse = false;
+		for (const FBox& Other : Taken) { bInUse |= Other.Intersect(Box.ExpandBy(-2.0f)); }
+		if (!bInUse && Distance < BestDistance && FMath::Abs(Box.GetCenter().Z - Here.Z) < 260.0f)
+		{
+			BestDistance = Distance;
+			Best = *It;
+			BestPlace = Match;
+		}
+	}
+	if (Best)
+	{
+		Best->Tags.Add(TEXT("KamraHoldsPage"));
+		const FBox Box = Best->GetComponentsBoundingBox();
+		SetActorLocation(Box.GetCenter());
+		Volume->SetBoxExtent(Box.GetExtent() + FVector(4.0f));
+		HidingPlace = BestPlace->Where;
+		SearchSound = BestPlace->Sound;
+	}
+	else
+	{
+		// Nothing to hide it in: it is in a little wooden writing box, left where the page was.
+		HidingPlace = LOCTEXT("InBox", "the little wooden writing box");
+		SearchSound = TEXT("SFX_Hide_Wardrobe");
+		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+		UStaticMeshComponent* BoxMesh = NewObject<UStaticMeshComponent>(this);
+		BoxMesh->SetupAttachment(Volume);
+		BoxMesh->SetStaticMesh(Cube);
+		BoxMesh->SetRelativeLocation(FVector(0, 0, -6.0f));
+		BoxMesh->SetRelativeScale3D(FVector(0.34f, 0.24f, 0.12f));
+		BoxMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Wood = StorySurface(TEXT("MI_Wood_Walnut"))) { BoxMesh->SetMaterial(0, Wood); }
+		BoxMesh->RegisterComponent();
+		AddInstanceComponent(BoxMesh);
+		Lid = NewObject<UStaticMeshComponent>(this);
+		Lid->SetupAttachment(Volume);
+		Lid->SetStaticMesh(Cube);
+		Lid->SetRelativeLocation(FVector(0, 0, 0.8f));
+		Lid->SetRelativeScale3D(FVector(0.35f, 0.25f, 0.015f));
+		Lid->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (UMaterialInterface* Brass = StorySurface(TEXT("MI_Brass"))) { Lid->SetMaterial(0, Brass); }
+		Lid->RegisterComponent();
+		AddInstanceComponent(Lid);
+	}
+	Paper->SetVisibility(false);
 }
 
 FText AKamraDocumentPickup::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
 	const FKamraDocument* Doc = FKamraStory::FindDocument(DocumentId);
+	if (!HidingPlace.IsEmpty())
+	{
+		return bSearched && Doc ? FText::Format(LOCTEXT("ReadAgain", "Read again: {0}"), Doc->Title) : FText::Format(LOCTEXT("SearchIn", "Search {0}"), HidingPlace);
+	}
 	return Doc ? FText::Format(LOCTEXT("ReadDoc", "Read: {0}"), Doc->Title) : LOCTEXT("ReadPaper", "Read");
 }
 
 void AKamraDocumentPickup::Interact_Implementation(AActor* Interactor)
 {
+	if (!HidingPlace.IsEmpty() && !bSearched)
+	{
+		bSearched = true;
+		StoryPlayUI(this, *SearchSound.ToString(), 0.6f);
+		if (Lid)
+		{
+			Lid->SetRelativeLocationAndRotation(FVector(-14.0f, 0, 8.0f), FRotator(70.0f, 0, 0)); // the lid stays open
+		}
+	}
 	KamraReadDocument(this, DocumentId);
 }
 
@@ -267,7 +411,9 @@ void AKamraResident::BeginPlay()
 void AKamraResident::ApplyLook()
 {
 	const EKamraResident Who = static_cast<EKamraResident>(FMath::Clamp(Resident, 0, 2));
-	const TCHAR* MeshName = Who == EKamraResident::Evelyn ? TEXT("SM_HollowGuest_B") : TEXT("SM_HollowGuest_A");
+	// Each of them has their own body now; the hollow guests are only the fallback.
+	const TCHAR* OwnName = Who == EKamraResident::Evelyn ? TEXT("SM_Res_Evelyn") : Who == EKamraResident::Harrow ? TEXT("SM_Res_Harrow") : TEXT("SM_Res_Arthur");
+	const TCHAR* MeshName = StoryMesh(OwnName) ? OwnName : (Who == EKamraResident::Evelyn ? TEXT("SM_HollowGuest_B") : TEXT("SM_HollowGuest_A"));
 	if (UStaticMesh* Model = StoryMesh(MeshName))
 	{
 		Figure->SetStaticMesh(Model);
@@ -1227,51 +1373,173 @@ void AKamraHotelMusic::Tick(float DeltaSeconds)
 
 AKamraRoomPassage::AKamraRoomPassage()
 {
-	PrimaryActorTick.bCanEverTick = false;
-	Volume = StoryVolume(this, FVector(20.0f, 50.0f, 100.0f));
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	Volume = CreateDefaultSubobject<UBoxComponent>(TEXT("Volume"));
 	SetRootComponent(Volume);
+	Volume->SetBoxExtent(FVector(160.0f, 140.0f, 130.0f));
+	Volume->SetCollisionProfileName(TEXT("Trigger"));
+	Volume->SetGenerateOverlapEvents(true);
 }
 
-FText AKamraRoomPassage::GetInteractionPrompt_Implementation(AActor* Interactor) const
+void AKamraRoomPassage::BeginPlay()
+{
+	Super::BeginPlay();
+	Volume->OnComponentBeginOverlap.AddDynamic(this, &AKamraRoomPassage::OnOverlap);
+}
+
+bool AKamraRoomPassage::IsCleared() const
 {
 	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
-	const bool bDone = Profile && Profile->HasDiscovery(UKamraRunSubsystem::AdventureKey(Room));
-	return bDone ? LOCTEXT("PassageAgain", "Open the bathroom door again") : LOCTEXT("Passage", "Open the bathroom door");
+	return Profile && Profile->HasDiscovery(UKamraRunSubsystem::AdventureKey(Room));
 }
 
-void AKamraRoomPassage::Interact_Implementation(AActor* Interactor)
+void AKamraRoomPassage::OnOverlap(UPrimitiveComponent* Comp, AActor* Other, UPrimitiveComponent* OtherComp, int32 Index, bool bSweep, const FHitResult& Hit)
 {
-	const FKamraStory::FRoomAdventure* Adventure = FKamraStory::FindRoomAdventure(Room);
-	if (!Adventure)
+	const APawn* Pawn = Cast<APawn>(Other);
+	if (bBegun || !Pawn || !Pawn->IsPlayerControlled() || IsCleared())
 	{
 		return;
 	}
-	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
-	const bool bDone = Profile && Profile->HasDiscovery(UKamraRunSubsystem::AdventureKey(Room));
-	FKamraMenuPage Page;
-	Page.Title = Adventure->Title;
-	Page.Body = bDone ? FText::Format(LOCTEXT("PassageDone", "{0}\n\nYou have been through this door before. It has not forgotten you."), Adventure->Teaser) : Adventure->Teaser;
-	TWeakObjectPtr<AKamraRoomPassage> Weak(this);
-	FKamraMenuItem Go;
-	Go.Label = LOCTEXT("GoThrough", "Open it and go through");
-	Go.OnConfirm = [Weak]()
+	// QA walks and photo tours pass through rooms; they must not fall into them.
+	for (TActorIterator<AKamraPhotoTour> It(GetWorld()); It; ++It) { return; }
+	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
 	{
-		if (!Weak.IsValid()) { return; }
-		if (AKamraHUD* H = StoryHUD(Weak.Get())) { H->CloseMenu(); H->FadeTo(1.0f, 1.2f); }
-		StoryPlayUI(Weak.Get(), TEXT("SFX_Door_Open"), 0.9f);
-		FTimerHandle Go2;
-		const int32 Room = Weak->Room;
-		Weak->GetWorldTimerManager().SetTimer(Go2, FTimerDelegate::CreateWeakLambda(Weak.Get(), [Weak, Room]()
+		if (Run->bQAStoryAutoplay) { return; }
+	}
+	Begin();
+}
+
+void AKamraRoomPassage::Begin()
+{
+	if (bBegun)
+	{
+		return;
+	}
+	bBegun = true;
+	Elapsed = 0.0f;
+	Phase = 0;
+	SetActorTickEnabled(true);
+	UE_LOG(LogKamra, Display, TEXT("Room %d: the door shuts behind you."), Room);
+
+	// The door slams and locks.
+	if (Door)
+	{
+		Door->SetOpen(false, nullptr, false);
+		Door->Lock();
+		Door->LockedMessage = LOCTEXT("RoomShut", "The handle will not move. On this side, there is no keyhole at all.");
+		UGameplayStatics::PlaySoundAtLocation(this, FKamraNightmare::Sound(TEXT("SFX_Door_Close")), Door->GetActorLocation(), 1.0f, 0.8f);
+	}
+	FKamraFractureFX::Pulse(this, 0.7f);
+
+	// What is in here with you.
+	const FBox Inside = Volume->Bounds.GetBox().ExpandBy(FVector(60.0f, 60.0f, 200.0f));
+	for (TActorIterator<APointLight> It(GetWorld()); It; ++It)
+	{
+		if (Inside.IsInside(It->GetActorLocation())) { Lamps.Add(*It); }
+	}
+	FRandomStream R(Room * 31);
+	for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+	{
+		const UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
+		const FString Name = Mesh && Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetName() : FString();
+		if (!Name.StartsWith(TEXT("SM_")) || Name.Contains(TEXT("Door")) || Name.Contains(TEXT("Wall")) || Name.Contains(TEXT("Frame")) || Name.Contains(TEXT("Plaque")))
 		{
-			if (Weak.IsValid())
+			continue;
+		}
+		if (Inside.IsInside(It->GetComponentsBoundingBox().GetCenter()))
+		{
+			It->SetActorEnableCollision(false);
+			Floating.Add({ *It, It->GetActorLocation(), FRotator(R.FRandRange(-25, 25), R.FRandRange(-60, 60), R.FRandRange(-30, 30)), static_cast<float>(R.FRandRange(0.0f, 0.8f)) });
+		}
+	}
+}
+
+void AKamraRoomPassage::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Elapsed += DeltaSeconds;
+	const FBox Box = Volume->Bounds.GetBox();
+	const FVector Centre = Box.GetCenter();
+	const FVector Extent = Box.GetExtent();
+
+	// The lamps fail.
+	for (const TWeakObjectPtr<APointLight>& Lamp : Lamps)
+	{
+		if (Lamp.IsValid() && Lamp->GetLightComponent())
+		{
+			const float Fade = FMath::Clamp(1.0f - Elapsed / 2.6f, 0.0f, 1.0f);
+			Lamp->GetLightComponent()->SetIntensity(FMath::FRand() < 0.35f ? 0.0f : 4.0f * Fade * FMath::FRandRange(0.3f, 1.2f));
+		}
+	}
+	// The furniture lets go of the floor.
+	if (Elapsed > 1.4f)
+	{
+		for (const FFloating& F : Floating)
+		{
+			if (AActor* A = F.Actor.Get())
 			{
-				if (UKamraRunSubsystem* Run = Weak->GetGameInstance()->GetSubsystem<UKamraRunSubsystem>()) { Run->EnterRoomAdventure(Room); }
+				const float T = FMath::Max(0.0f, Elapsed - 1.4f - F.Delay);
+				A->SetActorLocation(F.Start + FVector(0, 0, FMath::Min(T * 45.0f, 140.0f) + FMath::Sin(T * 3.0f) * 4.0f));
+				A->AddActorWorldRotation(F.Spin * DeltaSeconds * FMath::Min(T, 1.0f) * 0.4f);
 			}
-		}), 1.3f, false);
-	};
-	Page.Items.Add(Go);
-	Page.Items.Add(StoryBackItem(this, LOCTEXT("LeaveShut", "Leave it shut")));
-	StoryShowPage(this, Page);
+		}
+	}
+	if (Phase == 0 && Elapsed > 0.6f)
+	{
+		Phase = 1;
+		if (const FKamraAdventureDef* Def = FKamraAdventures::Find(Room))
+		{
+			AKamraHUD::SpeakFor(this, Def->Intro);
+		}
+		if (const FKamraStory::FRoomAdventure* Adventure = FKamraStory::FindRoomAdventure(Room))
+		{
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->ShowMessage(Adventure->Teaser, 6.0f); }
+		}
+	}
+	if (Phase == 1 && Elapsed > 1.0f)
+	{
+		Phase = 2;
+		// The back wall starts to bleed.
+		const FVector Back = Centre + Inward * Extent.Y + FVector(0, 0, -Extent.Z - 10.0f);
+		const FVector BackWall(Centre.X, Back.Y + Inward.Y * 15.0f, 0.0f);
+		if (AKamraBleedingWall* Blood = GetWorld()->SpawnActor<AKamraBleedingWall>(BackWall, (-Inward).Rotation()))
+		{
+			Blood->Width = Extent.X * 1.6f;
+			Blood->Height = 280.0f;
+			Blood->Runs = 16;
+			Blood->Seed = Room;
+			Blood->SpeedScale = 12.0f;
+		}
+		UGameplayStatics::PlaySound2D(this, FKamraNightmare::Sound(TEXT("SFX_Whispers_Loop")), 0.8f);
+	}
+	if (Phase == 2 && Elapsed > 2.2f)
+	{
+		Phase = 3;
+		// A side wall draws breath.
+		const FVector Side(Centre.X - Extent.X - 20.0f, Centre.Y, 0.0f);
+		if (AKamraBreathingWall* Breath = GetWorld()->SpawnActor<AKamraBreathingWall>(Side, FRotator::ZeroRotator))
+		{
+			Breath->Width = Extent.Y * 1.6f;
+			Breath->Height = 260.0f;
+		}
+		UGameplayStatics::PlaySound2D(this, FKamraNightmare::Sound(TEXT("SFX_Scare_Sting_01")), 0.5f);
+		FKamraFractureFX::Pulse(this, 1.0f);
+	}
+	if (Phase == 3 && Elapsed > 3.4f)
+	{
+		Phase = 4;
+		if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 1.4f); }
+	}
+	if (Phase == 4 && Elapsed > 5.0f)
+	{
+		Phase = 5;
+		SetActorTickEnabled(false);
+		if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+		{
+			Run->EnterRoomAdventure(Room);
+		}
+	}
 }
 
 AKamraStairDoor::AKamraStairDoor()

@@ -43,6 +43,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Photo Tour")
 	TArray<FKamraPhotoView> Views;
 
+	UPROPERTY(Transient)
+	TObjectPtr<class USpotLightComponent> TourTorch;
+
 	/** Seconds to hold each view before capturing (lets Lumen and exposure settle). */
 	UPROPERTY(EditAnywhere, Category = "Photo Tour")
 	float SettleSeconds = 2.5f;

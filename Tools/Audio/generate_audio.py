@@ -2323,6 +2323,146 @@ def ui_back(rng):
 # Finishing, checks, output
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Batch 7: the guest-room nightmares (seals, portraits, bleeding walls)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Camera_Flash", use="Room 323: an old flashgun firing - capacitor whine rising, a pop, the bulb ticking as it cools.")
+def camera_flash(rng):
+    n = secs(1.6)
+    out = np.zeros(n)
+    m = secs(0.55)
+    whine = np.sin(2 * np.pi * np.cumsum(glide(m, [(0, 2200), (1, 7400)])) / SR) * glide(m, [(0, 0), (.2, .3), (1, 1)])
+    place(out, 0.18 * whine, 0.0)
+    pop = nrm(mix(lp(burst(rng, 0.03, 0.012), 5000), 0.6 * nrm(strike(burst(rng, 0.004, 0.001), [(420, 0.08, 1), (1310, 0.05, .5)], 0.2))))
+    place(out, pop, 0.55, 1.0)
+    for k in range(5):
+        place(out, nrm(hp(burst(rng, 0.002, 0.0006), 4000)), 0.75 + k * rng.uniform(0.08, 0.16), 0.12 / (k + 1))
+    return reverb(out, room_ir(rng, 0.8, hf=0.5), wet=0.2)
+
+
+@sound("SFX_Blood_Drip_Loop", loop=True,
+       use="A bleeding wall: thick slow drops into a pool, a wet trickle. Spatialised point source, 8 s exact loop.")
+def blood_drip(rng):
+    L = secs(8)
+
+    def events(buf):
+        for _ in range(2):
+            period = rng.uniform(1.4, 3.2)
+            t = rng.uniform(0, period)
+            while t < 8:
+                d = lp(_drip(rng), 900)  # heavier than water: darker, lower
+                place(buf, nrm(d), t, rng.uniform(.5, 1.0))
+                t += period * rng.uniform(0.85, 1.15)
+
+    ev = _events_loop(L, secs(0.5), events)[0]
+    ev = wrap_tail(reverb(ev, room_ir(rng, 0.9, hf=0.5), wet=0.3), L)
+    trickle = fft_band(white(rng, L), 300, 1800) * (0.5 + 0.5 * control(rng, L, 3))
+    t = tvec(L)
+    trickle *= 0.6 + 0.4 * np.sin(2 * np.pi * t / 8.0) ** 2  # periodic: keeps the loop exact
+    return ev + 0.06 * rmsn(trickle) * np.max(np.abs(ev))
+
+
+@sound("SFX_Whispers_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Many people whispering just out of hearing, no words. Room-adventure bed. 12 s loop.")
+def whispers_loop(rng):
+    L, F, W = secs(12), secs(1.0), secs(0.6)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for _ in range(14):
+        t = rng.uniform(-0.5, 12)
+        while t < n / SR:
+            d = rng.uniform(0.25, 0.9)
+            m = secs(d)
+            syl = fft_gauss(white(rng, m), [(rng.uniform(1800, 2600), 1), (rng.uniform(3800, 5200), .6), (rng.uniform(700, 1100), .3)], 0.35)
+            env = glide(m, [(0, 0), (.15, 1), (.5, .5), (.7, .9), (1, 0)]) * (0.6 + 0.4 * control(rng, m, 14))
+            if t >= 0:
+                place(out, rmsn(syl) * env, t, rng.uniform(0.15, 0.5), pan=rng.uniform(-0.9, 0.9))
+            t += d + rng.uniform(0.05, 1.4)
+    out = reverb(out, room_ir(rng, 1.1, hf=0.35), wet=0.4)
+    return loopify(out[:, W:], L, F)
+
+
+@sound("SFX_Wall_Breath_Loop", loop=True, target_db=AMBIENCE_DB,
+       use="Room 327: the wall breathing - one huge slow lung, wet and close. Spatialised, 8 s exact loop.")
+def wall_breath(rng):
+    L = secs(8)
+    out = np.zeros(L + secs(2))
+    place(out, _breath(rng, 3.2, 0.45, inhale=True), 0.2, 1.0)
+    place(out, _breath(rng, 3.6, 0.38), 4.0, 0.9)
+    t = tvec(L + secs(2))
+    out += 0.15 * lp(brown(rng, len(out)), 120) * np.max(np.abs(out))
+    return wrap_tail(reverb(out, room_ir(rng, 0.5, hf=0.3), wet=0.2), L)
+
+
+@sound("SFX_Candle_Light", use="A match struck and a candle wick catching.")
+def candle_light(rng):
+    n = secs(1.4)
+    out = np.zeros(n)
+    place(out, nrm(bp(burst(rng, 0.12, 0.05), 1500, 7000)), 0.0, 0.8)  # strike
+    flare = bp(white(rng, secs(0.6)), 300, 3000) * glide(secs(0.6), [(0, 0), (.1, 1), (1, 0)])
+    place(out, rmsn(flare), 0.1, 0.35)
+    place(out, rmsn(lp(white(rng, secs(0.5)), 600)) * glide(secs(0.5), [(0, 0), (.3, .5), (1, 0)]), 0.6, 0.2)
+    return reverb(out, room_ir(rng, 0.6, hf=0.5), wet=0.15)
+
+
+@sound("SFX_Candle_Snuff", use="Every candle in the room going out at once: a breath, a hiss, smoke.")
+def candle_snuff(rng):
+    n = secs(2.2)
+    out = np.zeros(n)
+    place(out, _breath(rng, 1.1, 0.7), 0.0, 1.0)
+    for k in range(4):
+        place(out, rmsn(bp(white(rng, secs(0.25)), 2000, 8000)) * decay_env(secs(0.25), 0.15), 0.5 + 0.07 * k, 0.4)
+    return reverb(out, room_ir(rng, 1.3, hf=0.4), wet=0.35)
+
+
+@sound("SFX_Seal_Break", stereo=True,
+       use="A seal on the way out breaks: a deep wooden crack, a bolt drawing back somewhere far off, a sigh through the walls.")
+def seal_break(rng):
+    n = secs(4.0)
+    out = np.zeros((2, n))
+    crack = nrm(strike(lp(burst(rng, 0.01, 0.004), 4000), [(f, rng.uniform(0.2, 0.9), 1 / (i + 1)) for i, f in enumerate(np.geomspace(70, 900, 9))], 1.5))
+    place(out, crack, 0.0, 1.0, pan=-0.1)
+    bolt = nrm(strike(hp(burst(rng, 0.008, 0.003), 800), [(1850, .15, 1), (3100, .1, .6), (5200, .08, .3)], 0.4))
+    place(out, bolt, 0.9, 0.35, pan=0.5)
+    place(out, bolt, 1.05, 0.25, pan=0.5)
+    sigh = _breath(rng, 2.2, 0.35)
+    place(out, sigh, 1.3, 0.6, pan=-0.4)
+    return reverb(out, room_ir(rng, 2.2, hf=0.35), wet=0.45)
+
+
+@sound("SFX_Party_Murmur_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Room 314: a party in the next room - crowd murmur, glasses, a laugh that goes on a little too long. 20 s loop.")
+def party_murmur(rng):
+    L, F, W = secs(20), secs(2.0), secs(1.0)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        murmur = fft_gauss(pink(rng, n), [(300, 1), (900, .8), (2200, .35)], 0.6) * (0.7 + 0.3 * control(rng, n, 2))
+        out[ch] = rmsn(lp(murmur, 2500))
+    for _ in range(18):  # glasses
+        g = nrm(strike(hp(burst(rng, 0.002, 0.0006), 2000), [(f, rng.uniform(.3, .8), 1) for f in rng.uniform(2500, 5200, 3)], 1.0))
+        place(out, g, rng.uniform(0, 20), rng.uniform(.05, .15), pan=rng.uniform(-.8, .8))
+    for _ in range(3):  # laughs that do not stop when they should
+        t0, d = rng.uniform(1, 17), rng.uniform(1.5, 3.0)
+        m = secs(d)
+        pulses = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * rng.uniform(4, 6) * tvec(m)))
+        laugh = fft_gauss(white(rng, m), [(rng.uniform(600, 900), 1), (1800, .5)], 0.3) * lp(pulses, 30) * glide(m, [(0, 0), (.1, 1), (.8, .8), (1, 0)])
+        place(out, rmsn(laugh), t0, 0.25, pan=rng.uniform(-.6, .6))
+    out = reverb(lp(out, 3000), room_ir(rng, 1.4, hf=0.3), wet=0.4)  # through a wall
+    return loopify(out[:, W:], L, F)
+
+
+@sound("SFX_Portrait_Turn", use="A painted face moving: dry canvas creak and a soft wet click, like an eye opening.")
+def portrait_turn(rng):
+    n = secs(1.0)
+    out = np.zeros(n)
+    place(out, 0.6 * nrm(creak(rng, 0.5, 30, [(700, 8, 1.0), (1500, 10, 0.5)])), 0.0)
+    click = nrm(lp(strike(burst(rng, 0.003, 0.001), [(900, .03, 1), (2100, .02, .4)], 0.1), 3500))
+    place(out, click, 0.55, 0.7)
+    return reverb(out, room_ir(rng, 0.6, hf=0.4), wet=0.2)
+
+
 def finish(x, spec):
     """DC/rumble removal, tail trim and fades (one-shots), peak normalisation,
     TPDF dither to int16. Returns (int16 array shaped (ch, n), clipped count)."""

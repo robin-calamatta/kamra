@@ -22,6 +22,11 @@
 #include "AI/KamraCreatures.h"
 #include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
+#include "UI/KamraHUD.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraPuzzles.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "Gameplay/KamraAdventure.h"
 #include "Game/KamraHub.h"
 #include "Game/KamraRun.h"
 
@@ -202,6 +207,99 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 			for (TActorIterator<AKamraExpeditionExit> It(World); It; ++It) { Use(*It); }
 			return true;
 		default: OutName.Empty(); return true; // the level changes under us
+		}
+	}
+
+	if (Mode == TEXT("adventure"))
+	{
+		// A guest room's nightmare, every seal broken the way a player would (L_Expedition -KamraRoom=N).
+		AKamraAdventureState* State = AKamraAdventureState::Get(this);
+		AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr;
+		auto CloseMenus = [HUD]() { if (HUD) { for (int32 Guard = 0; Guard < 8 && HUD->Menu.IsOpen(); ++Guard) { HUD->CloseMenu(); } } };
+		CloseMenus();
+		switch (Index)
+		{
+		case 0: OutName = FString::Printf(TEXT("Adventure: room %d, 3 seals"), State ? State->Room : 0);
+			return Player && State && State->Seals.Num() == 3;
+		case 1: OutName = TEXT("Adventure: creatures kept asleep");
+			for (TActorIterator<AKamraStiltwalker> It(World); It; ++It) { It->Deactivate(); }
+			for (TActorIterator<AKamraHollowGuest> It(World); It; ++It) { It->bActive = false; }
+			for (TActorIterator<AKamraChoir> It(World); It; ++It) { It->bActive = false; }
+			for (TActorIterator<AKamraDrowned> It(World); It; ++It) { It->bActive = false; }
+			return true;
+		case 2: OutName = TEXT("Adventure: open the lock");
+			if (!State->Has(EKamraSealKind::Code)) { return true; }
+			for (TActorIterator<AKamraPuzzle> It(World); It; ++It)
+			{
+				if (!It->bRecordDiscovery)
+				{
+					It->TryAnswer(State->Code == TArray<int32>{ 0, 0, 0 } ? TArray<int32>{ 1, 1, 1 } : TArray<int32>{ 0, 0, 0 }); // a wrong try first
+					It->TryAnswer(State->Code);
+				}
+			}
+			return State->IsBroken(EKamraSealKind::Code);
+		case 3: OutName = TEXT("Adventure: the portrait not watching");
+			if (!State->Has(EKamraSealKind::Portrait)) { return true; }
+			for (TActorIterator<AKamraWatchingPortrait> It(World); It; ++It)
+			{
+				if (It->bClosedEyes) { Teleport(It->GetActorLocation() + It->GetActorForwardVector() * 120.0f - FVector(0, 0, 160)); Use(*It); }
+			}
+			return State->IsBroken(EKamraSealKind::Portrait);
+		case 4: OutName = TEXT("Adventure: give back what was taken");
+			if (!State->Has(EKamraSealKind::Offering)) { return true; }
+			{
+				TArray<AKamraSealPiece*> Tokens; AKamraSealPiece* Altar = nullptr;
+				for (TActorIterator<AKamraSealPiece> It(World); It; ++It)
+				{
+					if (It->Role == EKamraSealPieceRole::Token) { Tokens.Add(*It); }
+					if (It->Role == EKamraSealPieceRole::Altar) { Altar = *It; }
+				}
+				for (AKamraSealPiece* Token : Tokens) { Use(Token); }
+				const bool bCarried = Inventory && Inventory->HasItemWithTag(KamraTags::Item_Relic);
+				Use(Altar);
+				return Tokens.Num() == 3 && bCarried && State->IsBroken(EKamraSealKind::Offering) && !Inventory->HasItemWithTag(KamraTags::Item_Relic);
+			}
+		case 5: OutName = TEXT("Adventure: light the candles in order");
+			if (!State->Has(EKamraSealKind::Candles)) { return true; }
+			{
+				TMap<int32, AKamraSealPiece*> ByIndex;
+				for (TActorIterator<AKamraSealPiece> It(World); It; ++It)
+				{
+					if (It->Role == EKamraSealPieceRole::Candle) { ByIndex.Add(It->CandleIndex, *It); }
+				}
+				// One wrong candle first: they all go out.
+				if (State->CandleOrder.Num() == 4 && ByIndex.Contains(State->CandleOrder[1])) { Use(ByIndex[State->CandleOrder[1]]); }
+				const bool bReset = State->CandleProgress == 0;
+				for (const int32 Candle : State->CandleOrder) { if (ByIndex.Contains(Candle)) { Use(ByIndex[Candle]); } }
+				return ByIndex.Num() == 4 && bReset && State->IsBroken(EKamraSealKind::Candles);
+			}
+		case 6: OutName = TEXT("Adventure: all seals broken, key given");
+			return State->BrokenCount() == 3 && Inventory && Inventory->HasItemWithTag(KamraTags::Item_Key_Expedition);
+		case 7: OutName = TEXT("Adventure: the way out unlocks");
+			{
+				bool bUnlocked = false;
+				for (TActorIterator<AKamraDoor> It(World); It; ++It)
+				{
+					if (It->IsLocked() && It->RequiredKeyTag == KamraTags::Item_Key_Expedition) { Use(*It); bUnlocked |= !It->IsLocked(); }
+				}
+				return bUnlocked;
+			}
+		case 8: OutName = TEXT("Adventure: pages are hidden in furniture");
+			{
+				int32 Hidden = 0, Total = 0;
+				for (TActorIterator<AKamraDocumentPickup> It(World); It; ++It) { ++Total; Hidden += It->GetHidingPlace().IsEmpty() ? 0 : 1; }
+				UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: %d of %d pages hidden in furniture"), Hidden, Total);
+				return Total > 0 && Hidden == Total;
+			}
+		case 9: OutName = TEXT("Adventure: nightmare dressing present");
+			{
+				int32 Portraits = 0, Mirrors = 0;
+				for (TActorIterator<AKamraWatchingPortrait> It(World); It; ++It) { ++Portraits; }
+				for (TActorIterator<AKamraMirror> It(World); It; ++It) { ++Mirrors; }
+				UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: %d portraits, %d mirrors"), Portraits, Mirrors);
+				return Portraits >= 2;
+			}
+		default: OutName.Empty(); return true;
 		}
 	}
 

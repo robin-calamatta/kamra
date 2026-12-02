@@ -712,14 +712,7 @@ namespace KamraDevMap
 			B.Prop(TEXT("Exterior_Drift"), K.SnowDrift, FVector(-520, -900, 0), 30.0f, true);
 			B.Prop(TEXT("Exterior_Drift"), K.SnowDrift, FVector(480, -1050, 0), -60.0f, true);
 		}
-		// Invisible edges of the porch (the storm is the wall).
-		for (const FVector& Edge : { FVector(-800, -950, 200), FVector(800, -950, 200) })
-		{
-			AStaticMeshActor* Blocker = B.Box(TEXT("Exterior_Blocker"), Edge, FVector(20, 900, 400), nullptr);
-			Blocker->SetActorHiddenInGame(true);
-		}
-		AStaticMeshActor* BackBlocker = B.Box(TEXT("Exterior_Blocker"), FVector(0, -1400, 200), FVector(1600, 20, 400), nullptr);
-		BackBlocker->SetActorHiddenInGame(true);
+		// The porch opens onto the grounds now (built with the wings): the hedges are the edge of the world.
 
 		B.Sconce(TEXT("Exterior_Sconce_W"), FVector(-160, -522, 200), -90.0f, 22.0f, Tungsten);
 		B.Sconce(TEXT("Exterior_Sconce_E"), FVector(160, -522, 200), -90.0f, 22.0f, Tungsten);

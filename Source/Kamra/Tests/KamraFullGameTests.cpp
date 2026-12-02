@@ -10,6 +10,7 @@
 #include "Game/KamraExpedition.h"
 #include "Game/KamraRun.h"
 #include "Game/KamraStory.h"
+#include "Game/KamraAdventures.h"
 #include "Gameplay/KamraPuzzles.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/StaticMesh.h"
@@ -352,3 +353,49 @@ bool FKamraRoomAdventures::RunTest(const FString& Parameters)
 }
 
 #endif // WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraAdventureSeals, "Kamra.Story.EveryRoomHasThreeSealsAndAStory", FullFlags)
+bool FKamraAdventureSeals::RunTest(const FString& Parameters)
+{
+	TestEqual(TEXT("Twelve nightmares"), FKamraAdventures::All().Num(), 12);
+	TSet<FString> Combos;
+	for (const FKamraStory::FRoomAdventure& A : FKamraStory::RoomAdventures())
+	{
+		const FKamraAdventureDef* D = FKamraAdventures::Find(A.Room);
+		if (!TestNotNull(FString::Printf(TEXT("Room %d has a nightmare"), A.Room), D)) { continue; }
+		TestEqual(FString::Printf(TEXT("%d: three seals"), A.Room), D->Seals.Num(), 3);
+		TestFalse(TEXT("Intro"), D->Intro.IsEmpty());
+		TestFalse(TEXT("Escape"), D->Escape.IsEmpty());
+		TestFalse(TEXT("Owner"), D->Owner.IsEmpty());
+		TestTrue(TEXT("Themes"), D->Themes.Num() >= 3);
+		TestFalse(TEXT("Look"), D->FloorMat.IsNone() || D->WallMat.IsNone());
+		if (D->Seals.Contains(EKamraSealKind::Code))
+		{
+			TestTrue(FString::Printf(TEXT("%d: the clue shows the numbers"), A.Room), D->CodeClue.ToString().Contains(TEXT("{0}")));
+			TestFalse(TEXT("Lock name"), D->CodeLock.IsEmpty());
+		}
+		if (D->Seals.Contains(EKamraSealKind::Portrait)) { TestFalse(TEXT("Portrait"), D->PortraitName.IsEmpty()); }
+		if (D->Seals.Contains(EKamraSealKind::Offering))
+		{
+			TestFalse(TEXT("Token"), D->TokenName.IsEmpty());
+			TestFalse(TEXT("Altar"), D->AltarName.IsEmpty() || D->AltarIntro.IsEmpty() || D->AltarMesh.IsNone());
+		}
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			const FKamraDocument* Doc = FKamraStory::FindDocument(D->Fragment(Index));
+			TestTrue(FString::Printf(TEXT("%d: fragment %d is a document"), A.Room, Index + 1), Doc && Doc->Chapter == 200 + A.Room && !Doc->Body.IsEmpty());
+		}
+		FString Combo;
+		for (const EKamraSealKind K : D->Seals) { Combo += FString::FromInt((int32)K); }
+		Combos.Add(Combo);
+		// The generated rooms are big enough for three seals.
+		FKamraExpeditionSpec Spec = UKamraRunSubsystem::MakeSpec(A.Room * 101 + 7, 1);
+		Spec.Room = A.Room;
+		Spec.Creature = static_cast<EKamraCreatureKind>(A.Creature);
+		const FKamraExpeditionLayout Layout = AKamraExpedition::Generate(Spec);
+		TestTrue(FString::Printf(TEXT("%d: at least nine rooms"), A.Room), Layout.Cells.Num() >= 9);
+	}
+	TestEqual(TEXT("All four combinations of seals are used"), Combos.Num(), 4);
+	TestEqual(TEXT("Eight candle marks"), FKamraAdventures::CandleMarks().Num(), 8);
+	return true;
+}

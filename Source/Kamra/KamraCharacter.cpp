@@ -1,6 +1,9 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "KamraCharacter.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "Gameplay/KamraNightmareFX.h"
 #include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -76,6 +79,38 @@ AKamraCharacter::AKamraCharacter()
 	}
 
 	// Torch: off at the start; the dark is the point.
+	HeldMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Held Item"));
+	HeldMesh->SetupAttachment(FirstPersonCameraComponent);
+	HeldMesh->SetRelativeLocation(FVector(42.0f, 17.0f, -17.0f));
+	HeldMesh->SetOnlyOwnerSee(true);
+	HeldMesh->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	HeldMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeldMesh->SetCastShadow(false);
+	HeldMesh->SetVisibility(false);
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		UStaticMeshComponent* Arm = CreateDefaultSubobject<UStaticMeshComponent>(Side == 0 ? TEXT("Arm Torch") : TEXT("Arm Hand"));
+		Arm->SetupAttachment(FirstPersonCameraComponent);
+		Arm->SetOnlyOwnerSee(true);
+		Arm->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+		Arm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Arm->SetCastShadow(false);
+		(Side == 0 ? ArmTorch : ArmHand) = Arm;
+	}
+	// The arm meshes point along +X (out from the shoulder), hand forward; left arm low and left, right arm low and right.
+	// (Kit meshes face +Y in Unreal: yaw -90 points them where the camera looks.)
+	ArmTorch->SetRelativeLocationAndRotation(FVector(-10.0f, -19.0f, -31.0f), FRotator(0.0f, -84.0f, -6.0f));
+	ArmHand->SetRelativeLocationAndRotation(FVector(-12.0f, 21.0f, -33.0f), FRotator(0.0f, -97.0f, 8.0f));
+
+	ReflectionBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Reflection Body"));
+	ReflectionBody->SetupAttachment(GetCapsuleComponent());
+	ReflectionBody->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f), FRotator(0.0f, -90.0f, 0.0f)); // the kit faces -Y
+	ReflectionBody->SetOwnerNoSee(true);
+	ReflectionBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ReflectionBody->SetCastShadow(false);
+	ReflectionBody->bAffectDistanceFieldLighting = false;
+
 	Flashlight = CreateDefaultSubobject<USpotLightComponent>(TEXT("Flashlight"));
 	Flashlight->SetupAttachment(FirstPersonCameraComponent);
 	Flashlight->SetRelativeLocation(FVector(10.0f, 12.0f, -14.0f));
@@ -124,6 +159,8 @@ void AKamraCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		EnhancedInputComponent->BindAction(RuntimeCrouchAction, ETriggerEvent::Started, this, &AKamraCharacter::DoCrouchToggle);
 		EnhancedInputComponent->BindAction(RuntimeThrowAction, ETriggerEvent::Started, this, &AKamraCharacter::DoThrow);
 		EnhancedInputComponent->BindAction(RuntimeFlashlightAction, ETriggerEvent::Started, this, &AKamraCharacter::DoFlashlight);
+		EnhancedInputComponent->BindAction(RuntimeNextItemAction, ETriggerEvent::Started, this, &AKamraCharacter::DoNextItem);
+		EnhancedInputComponent->BindAction(RuntimePrevItemAction, ETriggerEvent::Started, this, &AKamraCharacter::DoPrevItem);
 		AddInteractionMappingContext();
 	}
 	else
@@ -282,6 +319,19 @@ void AKamraCharacter::EnsureInteractionInput()
 		Context->MapKey(RuntimeFlashlightAction, EKeys::F);
 		Context->MapKey(RuntimeFlashlightAction, EKeys::Gamepad_DPad_Down);
 	}
+	// Choosing what is in your hand: mouse wheel, [ and ], arrow keys in the list, d-pad left / right.
+	if (!RuntimeNextItemAction)
+	{
+		RuntimeNextItemAction = MakeBool(TEXT("IA_NextItem_Runtime"));
+		RuntimePrevItemAction = MakeBool(TEXT("IA_PrevItem_Runtime"));
+		UInputMappingContext* Context = RuntimeMappingContext;
+		Context->MapKey(RuntimeNextItemAction, EKeys::MouseScrollDown);
+		Context->MapKey(RuntimeNextItemAction, EKeys::RightBracket);
+		Context->MapKey(RuntimeNextItemAction, EKeys::Gamepad_DPad_Right);
+		Context->MapKey(RuntimePrevItemAction, EKeys::MouseScrollUp);
+		Context->MapKey(RuntimePrevItemAction, EKeys::LeftBracket);
+		Context->MapKey(RuntimePrevItemAction, EKeys::Gamepad_DPad_Left);
+	}
 }
 
 void AKamraCharacter::SetWading(bool bInWater)
@@ -395,6 +445,32 @@ bool AKamraCharacter::ThrowBottle()
 void AKamraCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// Crouching: bring the view down (smoothly) with the capsule.
+	if (FirstPersonMesh)
+	{
+		if (!bArmsBaseKnown)
+		{
+			ArmsBase = FirstPersonMesh->GetRelativeLocation();
+			bArmsBaseKnown = true;
+		}
+		const float Target = bIsCrouched ? -(96.0f - 55.0f) - 12.0f : 0.0f;
+		CrouchDrop = FMath::FInterpTo(CrouchDrop, Target, DeltaSeconds, 9.0f);
+		// The body mesh keeps its world height when the capsule shrinks, so the arms (and the camera) have to come down by hand.
+		FirstPersonMesh->SetRelativeLocation(ArmsBase + FVector(0.0f, 0.0f, CrouchDrop));
+	}
+	HeldRefresh -= DeltaSeconds;
+	if (HeldRefresh <= 0.0f)
+	{
+		HeldRefresh = 0.2f;
+		UpdateHeldItem();
+	}
+	if (HeldMesh && HeldMesh->IsVisible())
+	{
+		// A little sway as you walk.
+		const float Speed = GetVelocity().Size2D();
+		const float T = GetWorld()->GetTimeSeconds();
+		HeldMesh->SetRelativeLocation(FVector(42.0f, 17.0f + FMath::Sin(T * 5.0f) * 0.004f * Speed, -17.0f + FMath::Abs(FMath::Cos(T * 5.0f)) * 0.005f * Speed));
+	}
 
 	const bool bMoving = GetVelocity().Size2D() > 50.0f;
 	bSprinting = bSprintHeld && bMoving && !bIsCrouched && !IsHiding() && Stamina > 0.0f;
@@ -436,4 +512,113 @@ void AKamraCharacter::AddInteractionMappingContext()
 			Subsystem->AddMappingContext(RuntimeMappingContext, InteractionMappingPriority);
 		}
 	}
+}
+
+// ------------------------------------------------------------------ What is in your hand
+
+namespace KamraHeldLocal
+{
+	/** The mesh for an item: by its tag (evidence, keys, tools, toys, relics). */
+	UStaticMesh* MeshFor(const FKamraInventoryItem& Item)
+	{
+		struct FPair { const TCHAR* Tag; const TCHAR* Mesh; };
+		static const FPair Pairs[] = {
+			{ TEXT("Item.Key.Expedition"), TEXT("SM_KeyRingLarge") }, { TEXT("Item.Key"), TEXT("SM_RoomKey") },
+			{ TEXT("Item.Tool.Bottle"), TEXT("SM_GlassBottle") }, { TEXT("Item.Toy.SpinningTop"), TEXT("SM_Toy_SpinningTop") },
+			{ TEXT("Item.Toy.Block"), TEXT("SM_Toy_Block") }, { TEXT("Item.Toy.MusicBox"), TEXT("SM_Toy_MusicBox") },
+			{ TEXT("Item.Evidence.LedgerPage"), TEXT("SM_Evidence_LedgerPage") }, { TEXT("Item.Evidence.Cassette"), TEXT("SM_Evidence_Cassette") },
+			{ TEXT("Item.Evidence.StaffBadge"), TEXT("SM_Evidence_Badge") }, { TEXT("Item.Evidence.Polaroid"), TEXT("SM_Evidence_Polaroid") },
+			{ TEXT("Item.Evidence.RoomServiceTicket"), TEXT("SM_Evidence_RoomServiceTicket") }, { TEXT("Item.Evidence.ChildDrawing"), TEXT("SM_Evidence_ChildDrawing") },
+			{ TEXT("Item.Evidence.Photograph1974"), TEXT("SM_Evidence_Polaroid") }, { TEXT("Item.Evidence"), TEXT("SM_Evidence_KeyTag") },
+			{ TEXT("Item.Relic"), TEXT("SM_Evidence_KeyTag") },
+		};
+		const FString Tag = Item.ItemTag.ToString();
+		for (const FPair& Pair : Pairs)
+		{
+			if (Tag.StartsWith(Pair.Tag))
+			{
+				return FKamraNightmare::KitMesh(Pair.Mesh);
+			}
+		}
+		return FKamraNightmare::KitMesh(TEXT("SM_Evidence_KeyTag"));
+	}
+}
+
+int32 AKamraCharacter::GetHeldIndex() const
+{
+	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
+	return Count > 0 ? FMath::Clamp(HeldIndex, 0, Count - 1) : INDEX_NONE;
+}
+
+void AKamraCharacter::SelectItem(int32 Index)
+{
+	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	const AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr;
+	if (Count == 0 || (HUD && HUD->Menu.IsOpen()))
+	{
+		return;
+	}
+	HeldIndex = (Index % Count + Count) % Count;
+	HeldTag = FGameplayTag();
+	UpdateHeldItem();
+	if (USoundBase* Tick = FKamraNightmare::Sound(TEXT("SFX_UI_Hover")))
+	{
+		UGameplayStatics::PlaySound2D(this, Tick, 0.5f);
+	}
+}
+
+void AKamraCharacter::DoNextItem() { SelectItem(HeldIndex + 1); }
+void AKamraCharacter::DoPrevItem() { SelectItem(HeldIndex - 1); }
+
+void AKamraCharacter::UpdateHeldItem()
+{
+	if (ReflectionBody && !ReflectionBody->GetStaticMesh())
+	{
+		ReflectionBody->SetStaticMesh(FKamraNightmare::KitMesh(TEXT("SM_Familiar")));
+	}
+	if (ArmTorch && !ArmTorch->GetStaticMesh())
+	{
+		UStaticMesh* Torch = FKamraNightmare::KitMesh(TEXT("SM_FP_Arm_Torch"));
+		UStaticMesh* Hand = FKamraNightmare::KitMesh(TEXT("SM_FP_Arm_Hand"));
+		if (Torch && Hand && FirstPersonMesh)
+		{
+			// Your own arms replace the template's: keep its skeleton ticking (the camera rides its head) but never draw it.
+			ArmTorch->SetStaticMesh(Torch);
+			ArmHand->SetStaticMesh(Hand);
+			FirstPersonMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			FirstPersonMesh->SetVisibility(false, false);
+			if (Flashlight)
+			{
+				Flashlight->SetRelativeLocation(FVector(46.0f, -16.0f, -28.0f)); // from the torch in your left hand
+			}
+		}
+	}
+	if (!HeldMesh || !InventoryComponent)
+	{
+		return;
+	}
+	const int32 Index = GetHeldIndex();
+	if (Index == INDEX_NONE)
+	{
+		HeldMesh->SetVisibility(false);
+		HeldTag = FGameplayTag();
+		return;
+	}
+	const FKamraInventoryItem& Item = InventoryComponent->GetItems()[Index];
+	if (Item.ItemTag == HeldTag && HeldMesh->IsVisible())
+	{
+		return;
+	}
+	HeldTag = Item.ItemTag;
+	UStaticMesh* HeldAsset = KamraHeldLocal::MeshFor(Item);
+	HeldMesh->SetStaticMesh(HeldAsset);
+	if (HeldAsset)
+	{
+		// Whatever it is, it fits in your hand: about 14 cm across.
+		const float Largest = FMath::Max(1.0f, HeldAsset->GetBounds().BoxExtent.GetMax() * 2.0f);
+		HeldMesh->SetRelativeScale3D(FVector(FMath::Clamp(14.0f / Largest, 0.05f, 3.0f)));
+		HeldMesh->SetRelativeRotation(FRotator(-15.0f, 200.0f, 10.0f));
+	}
+	HeldMesh->SetVisibility(HeldAsset != nullptr);
 }

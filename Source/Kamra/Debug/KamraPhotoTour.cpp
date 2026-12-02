@@ -3,6 +3,7 @@
 #include "Debug/KamraPhotoTour.h"
 
 #include "Camera/CameraActor.h"
+#include "Components/SpotLightComponent.h"
 #include "Gameplay/KamraHidingSpot.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -16,6 +17,8 @@
 #include "EngineUtils.h"
 #include "AI/KamraStiltwalker.h"
 #include "Game/KamraExpedition.h"
+#include "Gameplay/KamraAdventure.h"
+#include "Gameplay/KamraNightmareFX.h"
 
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
@@ -75,6 +78,16 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("GuestRoom_Bathroom"),  FVector(430, 2980, 165), FVector(690, 3090, 110) },
 		{ TEXT("Stairs_GrandHall"),    FVector(1350, 120, 165), FVector(1350, 480, 110) },
 		{ TEXT("Corridor_Lamps"),      FVector(200, 2650, 165), FVector(3800, 2650, 140) },
+		{ TEXT("Grounds_Drive"),       FVector(-400, -1500, 180), FVector(-400, -5000, 120) },
+		{ TEXT("Grounds_Facade"),      FVector(-1800, -3200, 200), FVector(300, -500, 500) },
+		{ TEXT("Grounds_Fountain"),    FVector(-1500, -2000, 220), FVector(-2300, -2700, 80) },
+		{ TEXT("Grounds_Graveyard"),   FVector(-3000, 2100, 180), FVector(-3000, 3200, 60) },
+		{ TEXT("Grounds_Gazebo"),      FVector(5800, 1700, 180), FVector(6600, 2600, 200) },
+		{ TEXT("Grounds_Pond"),        FVector(-2400, -3700, 190), FVector(-3200, -4500, 0) },
+		{ TEXT("Grounds_Hedge_Gates"), FVector(-400, -4600, 200), FVector(-400, -5600, 250) },
+		{ TEXT("Grounds_Labyrinth"),   FVector(2200, 3700, 180), FVector(2200, 4700, 150) },
+		{ TEXT("Grounds_ServiceYard"), FVector(6000, -3500, 200), FVector(6800, -2600, 120) },
+		{ TEXT("Grounds_East"),        FVector(8400, -4800, 250), FVector(6000, 0, 300) },
 	};
 }
 
@@ -101,6 +114,22 @@ void AKamraPhotoTour::BeginPlay()
 				const FVector C = AKamraExpedition::CellCentre(Expedition->Layout.Cells[Index]);
 				Views.Add({ FString::Printf(TEXT("Expedition_Room%02d_%d"), Index, (int32)Expedition->Layout.Themes[Index]), C + FVector(-260, -260, 175), C + FVector(200, 200, 70) });
 			}
+			// The nightmare's things, close up.
+			auto Front = [this](AActor* A, const TCHAR* Name, float Dist, float Up)
+			{
+				if (A)
+				{
+					const FVector P = A->GetActorLocation();
+					const FVector F = A->GetActorForwardVector();
+					Views.Add({ Name, P + F * Dist + FVector(0, 0, Up) + A->GetActorRightVector() * 30.0f, P + FVector(0, 0, Up * 0.3f) });
+				}
+			};
+			for (TActorIterator<AKamraWatchingPortrait> It(GetWorld()); It; ++It) { Front(*It, It->bClosedEyes ? TEXT("Nightmare_Portrait_Shut") : TEXT("Nightmare_Portrait"), 140.0f, 0.0f); if (It->bClosedEyes) { break; } }
+			for (TActorIterator<AKamraMirror> It(GetWorld()); It; ++It) { Front(*It, TEXT("Nightmare_Mirror"), 160.0f, 10.0f); break; }
+			for (TActorIterator<AKamraBleedingWall> It(GetWorld()); It; ++It) { Front(*It, TEXT("Nightmare_BleedingWall"), 260.0f, 160.0f); break; }
+			for (TActorIterator<AKamraSealPiece> It(GetWorld()); It; ++It) { if (It->Role == EKamraSealPieceRole::Candle) { Views.Add({ TEXT("Nightmare_Candle"), It->GetActorLocation() + FVector(-140, -140, 110), It->GetActorLocation() }); break; } }
+			for (TActorIterator<AKamraWatcher> It(GetWorld()); It; ++It) { Views.Add({ TEXT("Nightmare_Watcher"), It->GetActorLocation() + It->GetActorForwardVector() * 260.0f + FVector(0, 0, 160), It->GetActorLocation() + FVector(0, 0, 120) }); break; }
+			for (TActorIterator<AKamraBloodWriting> It(GetWorld()); It; ++It) { if (!It->bAppearsUnseen) { Front(*It, TEXT("Nightmare_Clue"), 220.0f, 0.0f); break; } }
 		}
 		else if (!bTitleMode)
 		{
@@ -211,6 +240,18 @@ void AKamraPhotoTour::ShowView(int32 Index)
 			}
 		}
 		Camera->SetActorLocationAndRotation(View.Location, UKismetMathLibrary::FindLookAtRotation(View.Location, View.LookAt));
+		// Close-ups of the nightmare's things are taken by torchlight, as you would see them.
+		if (!TourTorch)
+		{
+			TourTorch = NewObject<USpotLightComponent>(Camera);
+			TourTorch->SetupAttachment(Camera->GetRootComponent());
+			TourTorch->SetIntensityUnits(ELightUnits::Candelas);
+			TourTorch->SetOuterConeAngle(28.0f);
+			TourTorch->SetAttenuationRadius(1600.0f);
+			TourTorch->SetLightColor(FLinearColor(1.0f, 0.9f, 0.75f));
+			TourTorch->RegisterComponent();
+		}
+		TourTorch->SetIntensity(View.Name.StartsWith(TEXT("Nightmare_")) ? 70.0f : 0.0f);
 	}
 }
 

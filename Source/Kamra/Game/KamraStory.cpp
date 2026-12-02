@@ -4,6 +4,8 @@
 
 #include "Game/KamraStory.h"
 
+#include "Game/KamraAdventures.h"
+
 #include "Game/KamraRun.h"
 #include "Save/KamraProfile.h"
 
@@ -227,6 +229,13 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	Own(326, TEXT("Adv326"), LOCTEXT("DA326T", "Note taped to the mirror"), LOCTEXT("DA326", "'Do not let him shave in front of this mirror. He stops, and waits, and the reflection finishes for him.' - nursing note, Ward C."));
 	Own(327, TEXT("Adv327"), LOCTEXT("DA327T", "Key tag: STORAGE"), LOCTEXT("DA327", "A brass key tag from a holiday house, not from the hotel: STORAGE - WINTER. On the back, scratched by a child: 'DANNY HAS THE KEY.'"));
 	Own(328, TEXT("Adv328"), LOCTEXT("DA328T", "A bill, slipped under the door"), LOCTEXT("DA328", "BELLWETHER HOTEL. Guest: Mercer, D. Nights: every one since 1999. Paid: no. 'The management regrets that it cannot let the patient leave without settling.'"));
+
+	// ---------------------------------------------------------------- The rooms' stories: one fragment per seal broken (Chapter = 200 + room)
+	for (const FKamraAdventures::FFragment& F : FKamraAdventures::Fragments())
+	{
+		FKamraDocument D; D.Id = F.Id; D.Title = F.Title; D.Body = F.Body; D.Chapter = 200 + F.Room;
+		List.Add(D);
+	}
 
 	// ---------------------------------------------------------------- In the story rooms
 	Room(TEXT("TV319"), 0, LOCTEXT("DTvT", "Note tucked behind the television"),

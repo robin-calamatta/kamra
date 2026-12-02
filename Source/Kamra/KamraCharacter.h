@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "GameplayTagContainer.h"
 #include "KamraCharacter.generated.h"
 
 class UInputComponent;
@@ -121,6 +122,40 @@ protected:
 	void DoCrouchToggle();
 	void DoThrow();
 	void DoFlashlight();
+	void DoNextItem();
+	void DoPrevItem();
+	/** Shows what you are holding (the selected inventory item) in your hand; keeps the selection valid. */
+	void UpdateHeldItem();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeNextItemAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimePrevItemAction;
+
+	/** The item in your hand, drawn in the first-person view. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> HeldMesh;
+
+	/** Your body as mirrors see it (never drawn in your own view, casts no shadow). */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ReflectionBody;
+
+	/** Your own arms, in your own clothes: a wool overcoat, leather gloves, the torch in your left hand. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ArmTorch;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ArmHand;
+
+	/** Crouching lowers your view (the camera rides the arms, which the capsule does not move). */
+	float CrouchDrop = 0.0f;
+	FVector ArmsBase = FVector::ZeroVector;
+	bool bArmsBaseKnown = false;
+
+	int32 HeldIndex = 0;
+	FGameplayTag HeldTag;
+	float HeldRefresh = 0.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RuntimeSprintAction;
@@ -244,6 +279,10 @@ public:
 
 	/** Returns the inventory component **/
 	UKamraInventoryComponent* GetInventoryComponent() const { return InventoryComponent; }
+
+	/** Index of the item in your hand (into the inventory's items), or INDEX_NONE when your hands are empty. */
+	int32 GetHeldIndex() const;
+	void SelectItem(int32 Index);
 
 };
 
