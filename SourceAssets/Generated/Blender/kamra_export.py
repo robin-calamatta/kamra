@@ -291,7 +291,8 @@ SHEETS = [('preview_greybox_kit', ['Greybox'], None), ('preview_furniture', ['Fu
           ('preview_ending_dawn', ['Ending'], (0.35, -1.0, 0.45)),
           ('preview_interiors', ['Interiors'], (0.4, -1.0, 0.6)), ('preview_interiors_large', ['InteriorsLarge'], (0.6, -1.0, 0.5)),
           ('preview_conservatory', ['Conservatory'], (0.35, -1.0, 0.35)),
-          ('preview_conservatory_large', ['ConservatoryLarge'], (-0.5, -1.0, 0.35))]
+          ('preview_conservatory_large', ['ConservatoryLarge'], (-0.5, -1.0, 0.35)),
+          ('preview_creatures2', ['Creatures2'], (0.3, -1.0, 0.25)), ('preview_flooded', ['Creatures2Kit'], (0.35, -1.0, 0.6))]
 
 
 def render_previews(cams, only=None, vignettes=True):
@@ -397,6 +398,11 @@ No third-party models, textures, scans, AI generators or asset libraries were us
   `SM_GlassRoof_Truss` is a lattice rib whose outer flange is a 16 m segmental arch (r 10 m, rise 4 m), pivot at its outer
   springing: place one at bay-local (0, −0.5, 9.0) on every bay joint; it meets the eaves curve tangentially. The opposite row of
   bays is rotated 180° about Z with its back line 17 m away. Original Victorian-style glasshouse; not modelled on a real building.
+- **Creatures 2 and flooded floors:** `SM_Choir`, `SM_Drowned` and `SM_Familiar` are static, faceless placeholders with a
+  bottom-centre pivot between the feet, front -Y. `SM_Drowned_Hand` and the `SM_FloatingDebris_*` set pivot on the waterline
+  (z = 0): set the actor z to the water surface and anything below z = 0 is underwater. `SM_WaterSurface_4m` is a 4 × 4 m,
+  8 × 8-quad plane (corner pivot, top at z = 0) that tiles with the 4 m kit. `SM_Bathroom_Tiles_Wall` matches the 0.2 m kit walls
+  (back on y = 0); its tiles stand 6 mm proud of the room face.
 - **Expedition kit:** bottom-left-back footprints in whole or half metres where possible, so pieces snap to the 4 m rooms;
   free-standing round things (mannequin, floor lamp) use bottom centre, and the mirror uses back centre.
 
@@ -424,7 +430,7 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 `Docs/assets/previews/` — contact sheets (`preview_greybox_kit`, `preview_furniture`, `preview_props`, `preview_lighting`,
 `preview_extras_props`, `preview_extras_kit`, `preview_stiltwalker`, `preview_characters`, `preview_evidence`, `preview_hub`,
 `preview_expedition`, `preview_ending_dawn`, `preview_interiors`, `preview_interiors_large`, `preview_conservatory`,
-`preview_conservatory_large`) and
+`preview_conservatory_large`, `preview_creatures2`, `preview_flooded`) and
 three assembled vignettes (`preview_vignette_corridor`, `preview_vignette_lobby`, `preview_vignette_nursery`) built from
 linked duplicates of the kit in `KAMRA_Assets.blend` (collections `VIG_*`, not exported).
 
