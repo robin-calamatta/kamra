@@ -13,6 +13,7 @@
 #include "Gameplay/KamraEventActors.h"
 #include "Interaction/KamraDoor.h"
 #include "World/KamraRuntimeBuilder.h"
+#include "Gameplay/KamraSnowfall.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -85,7 +86,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	FKamraHotelWingResult Result;
 	const FKamraRuntimeKit& K = *B.Kit;
 
-	enum ERoom : int32 { GrandHall, Ballroom, Bar, Games, Dining, Kitchen, Service, Laundry, Boiler, WestGallery, Library, Study, GuestCorridor, Suite316, Linen321, RoomCount };
+	enum ERoom : int32 { GrandHall, Ballroom, Bar, Games, Dining, Kitchen, Service, Laundry, Boiler, WestGallery, Library, Study, GuestCorridor, Suite316, Linen321, GlassWalk, WinterGarden, RoomCount };
 
 	const FRoomDef Rooms[RoomCount] = {
 		{ TEXT("GrandHall"),     FVector2D(600, -500),    FVector2D(1500, 500),   500.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
@@ -103,6 +104,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ TEXT("GuestCorridor"), FVector2D(-150, 2500),   FVector2D(4000, 2800),  300.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
 		{ TEXT("Suite316"),      FVector2D(1100, 2800),   FVector2D(1900, 3600),  280.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
 		{ TEXT("Linen321"),      FVector2D(3100, 2800),   FVector2D(3500, 3400),  280.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Paint_Cream"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("GlassWalk"),     FVector2D(950, -2000),   FVector2D(1150, -500),  320.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
+		{ TEXT("WinterGarden"),  FVector2D(100, -3600),   FVector2D(2300, -2000), 900.0f, TEXT("MI_Plaster_Cream"),   TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
 	};
 
 	TArray<FLink> Connections = {
@@ -122,6 +125,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ GuestCorridor, -1, ESide::S, 0.0f, 280.0f, 280.0f, false, false },    // the 3rd-floor corridor's end
 		{ GuestCorridor, Suite316, ESide::N, 1500.0f, 110.0f, 226.0f, true, false },
 		{ GuestCorridor, Linen321, ESide::N, 3300.0f, 110.0f, 226.0f, true, false },
+		{ GrandHall, GlassWalk, ESide::S, 1050.0f, 110.0f, 226.0f, true, false },
+		{ GlassWalk, WinterGarden, ESide::S, 1050.0f, 160.0f, 280.0f, false, false },
 	};
 	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
 	const float NorthDoors[] = { 500.0f, 900.0f, 2100.0f, 2500.0f, 2900.0f, 3700.0f };
@@ -436,6 +441,136 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	PropOr(TEXT("SM_LinenCart"), FVector(3300, 3250, 0), 10.0f, true, FVector(120, 60, 100), TEXT("MI_Linen_Ivory"));
 	B.Ambient(K.Sound(TEXT("SFX_Amb_Linen_Loop")), FVector(3300, 3100, 100), 150.0f, 300.0f, 0.7f, true);
 
+	// ---------------------------------------------------------------- The Winter Garden (frozen conservatory) and its glass walk
+	{
+		UMaterialInterface* Iron = K.Mat(TEXT("MI_Iron")) ? K.Mat(TEXT("MI_Iron")) : K.Mat(TEXT("MI_Plastic_Black"));
+		UMaterialInterface* Stone = K.Mat(TEXT("MI_Marble_Cream"));
+		// Iron mullions over the glass: verticals every 2 m, bands at 3 and 6 m.
+		auto Mullions = [&](const FRoomDef& R)
+		{
+			for (float X = R.Min.X; X <= R.Max.X; X += 200.0f)
+			{
+				for (const float Y : { R.Min.Y + 21.0f, R.Max.Y - 21.0f })
+				{
+					B.Box(FVector(X, Y, R.Height * 0.5f), FVector(8, 4, R.Height), Iron);
+				}
+			}
+			for (float Y = R.Min.Y; Y <= R.Max.Y; Y += 200.0f)
+			{
+				for (const float X : { R.Min.X + 21.0f, R.Max.X - 21.0f })
+				{
+					B.Box(FVector(X, Y, R.Height * 0.5f), FVector(4, 8, R.Height), Iron);
+				}
+			}
+			for (float Z = 300.0f; Z < R.Height; Z += 300.0f)
+			{
+				B.Box(FVector((R.Min.X + R.Max.X) * 0.5f, R.Min.Y + 21.0f, Z), FVector(R.Max.X - R.Min.X, 4, 6), Iron);
+				B.Box(FVector((R.Min.X + R.Max.X) * 0.5f, R.Max.Y - 21.0f, Z), FVector(R.Max.X - R.Min.X, 4, 6), Iron);
+				B.Box(FVector(R.Min.X + 21.0f, (R.Min.Y + R.Max.Y) * 0.5f, Z), FVector(4, R.Max.Y - R.Min.Y, 6), Iron);
+				B.Box(FVector(R.Max.X - 21.0f, (R.Min.Y + R.Max.Y) * 0.5f, Z), FVector(4, R.Max.Y - R.Min.Y, 6), Iron);
+			}
+			// Roof ribs
+			for (float X = R.Min.X + 200.0f; X < R.Max.X; X += 400.0f)
+			{
+				if (UStaticMesh* Truss = K.Mesh(TEXT("SM_GlassRoof_Truss")))
+				{
+					B.Prop(Truss, FVector(X, (R.Min.Y + R.Max.Y) * 0.5f, R.Height - 60.0f), 0.0f, true);
+				}
+				else
+				{
+					B.Box(FVector(X, (R.Min.Y + R.Max.Y) * 0.5f, R.Height - 8.0f), FVector(10, R.Max.Y - R.Min.Y, 14), Iron);
+				}
+			}
+		};
+		Mullions(Rooms[GlassWalk]);
+		Mullions(Rooms[WinterGarden]);
+
+		const FVector Centre(1200, -2800, 0);
+		// The frozen fountain
+		if (!B.Prop(K.Mesh(TEXT("SM_Fountain_Frozen")), Centre, 0.0f, true))
+		{
+			B.Box(Centre + FVector(0, 0, 30), FVector(320, 320, 60), Stone);
+			B.Box(Centre + FVector(0, 0, 62), FVector(290, 290, 6), K.Mat(TEXT("MI_Ice")));
+			B.Box(Centre + FVector(0, 0, 140), FVector(40, 40, 160), Stone);
+			B.Box(Centre + FVector(0, 0, 220), FVector(140, 140, 20), Stone);
+		}
+		// Dead palms in stone planters, in a ring
+		const FVector2D Palms[] = { FVector2D(450, -2350), FVector2D(1950, -2350), FVector2D(450, -3250), FVector2D(1950, -3250), FVector2D(300, -2800), FVector2D(2100, -2800), FVector2D(800, -3450), FVector2D(1600, -3450), FVector2D(800, -2150), FVector2D(1600, -2150) };
+		int32 PalmIndex = 0;
+		for (const FVector2D& P : Palms)
+		{
+			const FVector At(P.X, P.Y, 0.0f);
+			if (!B.Prop(K.Mesh(TEXT("SM_Planter_Stone")), At, 0.0f, true))
+			{
+				B.Box(At + FVector(0, 0, 45), FVector(110, 110, 90), Stone);
+			}
+			UStaticMesh* Palm = K.Mesh(PalmIndex % 2 ? TEXT("SM_DeadPalm_B") : TEXT("SM_DeadPalm_A"));
+			const float Lean = (PalmIndex % 3 - 1) * 4.0f;
+			if (AStaticMeshActor* Tree = B.Prop(Palm, At + FVector(0, 0, 80), PalmIndex * 37.0f, true))
+			{
+				Tree->SetActorRotation(Tree->GetActorRotation() + FRotator(Lean, 0, Lean * 0.5f));
+			}
+			else
+			{
+				// Greybox palm: a tall grey trunk with fronds hanging off the top
+				B.Box(At + FVector(0, 0, 80 + 250), FVector(30, 30, 500), K.Mat(TEXT("MI_PalmTrunk_Dead")), FRotator(Lean, PalmIndex * 37.0f, 0));
+				for (int32 Frond = 0; Frond < 5; ++Frond)
+				{
+					const FRotator Dir(-55.0f, PalmIndex * 37.0f + Frond * 72.0f, 0);
+					B.Box(At + FVector(0, 0, 560) + Dir.Vector() * 90.0f, FVector(200, 30, 4), K.Mat(TEXT("MI_Frond_Dead")), Dir);
+				}
+			}
+			++PalmIndex;
+		}
+		// Benches facing the fountain
+		for (int32 Bench = 0; Bench < 4; ++Bench)
+		{
+			const float Yaw = Bench * 90.0f + 45.0f;
+			const FVector At = Centre + FRotator(0, Yaw, 0).Vector() * 380.0f;
+			if (!B.Prop(K.Mesh(TEXT("SM_Bench_Iron")), At, Yaw + 180.0f, true))
+			{
+				B.Box(At + FVector(0, 0, 25), FVector(60, 160, 50), Iron, FRotator(0, Yaw, 0));
+			}
+		}
+		// Still figures among the palms (stone, or the guests' own shapes in pale stone)
+		for (const FVector& At : { FVector(650, -2600, 0), FVector(1800, -3050, 0), FVector(1150, -3450, 0) })
+		{
+			UStaticMesh* Figure = K.Mesh(TEXT("SM_GardenFigure")) ? K.Mesh(TEXT("SM_GardenFigure")) : K.Mesh(TEXT("SM_HollowGuest_A"));
+			if (AStaticMeshActor* Statue = B.Prop(Figure, At, FMath::Atan2(Centre.Y - At.Y, Centre.X - At.X) * 180.0f / PI, true))
+			{
+				Statue->GetStaticMeshComponent()->SetMaterial(0, Stone);
+				Statue->GetStaticMeshComponent()->SetMaterial(1, Stone);
+			}
+		}
+		// Snow that came in through broken panes
+		for (const FVector& At : { FVector(250, -3450, 0), FVector(2150, -2150, 0), FVector(2150, -3450, 0) })
+		{
+			B.Prop(K.Mesh(TEXT("SM_SnowDrift_A")), At, 30.0f, true);
+		}
+		if (UStaticMesh* Icicles = K.Mesh(TEXT("SM_Icicles_Row")))
+		{
+			for (float Y = -1900.0f; Y < -600.0f; Y += 220.0f)
+			{
+				B.Prop(Icicles, FVector(1050, Y, 300.0f), 90.0f, true);
+			}
+		}
+		if (AKamraSnowfall* Snow = B.World->SpawnActor<AKamraSnowfall>(FVector(1200, -2800, 450), FRotator::ZeroRotator))
+		{
+			Snow->Extent = FVector(1000, 750, 430);
+			Snow->FlakeCount = 700;
+			Snow->Wind = FVector(30, -20, 0);
+			Snow->FallSpeed = FVector2D(40.0f, 90.0f);
+			Snow->FlakeMaterial = K.Mat(TEXT("MI_SnowFlake")) ? K.Mat(TEXT("MI_SnowFlake")) : K.Mat(TEXT("MI_Linen_Ivory"));
+		}
+		// Moonlight, cold and high; nothing warm out here.
+		const FLinearColor Moon(0.5f, 0.62f, 1.0f);
+		Lamp(FVector(700, -2500, 820), 40.0f, Moon, 2600.0f, false);
+		Lamp(FVector(1700, -3100, 820), 30.0f, Moon, 2600.0f, false);
+		Lamp(FVector(1050, -1250, 300), 6.0f, Moon, 900.0f, true);
+		B.Ambient(K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")), FVector(1200, -2800, 300), 1000.0f, 600.0f, 0.8f, false);
+		Result.KnockLocations.Add(FVector(1200, -3500, 150));
+	}
+
 	// ---------------------------------------------------------------- Creature routes
 	const int32 HallDoor = Graph.Add(FVector(600, 0, 0), TEXT("GrandHall"));
 	const int32 Hall = Graph.Add(FVector(1050, 0, 0), TEXT("GrandHall"));
@@ -468,13 +603,20 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	const int32 Corr5 = Graph.Add(FVector(3850, 2650, 0), TEXT("GuestCorridor"));
 	const int32 Suite = Graph.Add(FVector(1500, 3100, 0), TEXT("Suite316"));
 	const int32 Linen = Graph.Add(FVector(3300, 2950, 0), TEXT("Linen321"));
+	const int32 WalkN = Graph.Add(FVector(1050, -650, 0), TEXT("GlassWalk"));
+	const int32 WalkS = Graph.Add(FVector(1050, -1900, 0), TEXT("GlassWalk"));
+	const int32 GardenN = Graph.Add(FVector(1050, -2250, 0), TEXT("WinterGarden"));
+	const int32 GardenW = Graph.Add(FVector(600, -3000, 0), TEXT("WinterGarden"));
+	const int32 GardenE = Graph.Add(FVector(1800, -2600, 0), TEXT("WinterGarden"));
+	const int32 GardenS = Graph.Add(FVector(1200, -3400, 0), TEXT("WinterGarden"));
 	for (const FIntPoint& L : {
 		FIntPoint(HallDoor, Hall), FIntPoint(Hall, BallW), FIntPoint(BallW, BallC), FIntPoint(BallW, BallN), FIntPoint(BallW, BallS), FIntPoint(BallC, BallN),
 		FIntPoint(BallC, BallS), FIntPoint(BallC, BallE), FIntPoint(BallC, BallSE), FIntPoint(BallN, BarN), FIntPoint(Hall, GamesN), FIntPoint(BallS, DiningN),
 		FIntPoint(DiningN, DiningE), FIntPoint(DiningE, KitchenC), FIntPoint(BallSE, KitchenC), FIntPoint(BallE, ServiceC), FIntPoint(ServiceC, ServiceS),
 		FIntPoint(ServiceS, LaundryC), FIntPoint(ServiceC, BoilerC), FIntPoint(WestDoor, Gallery), FIntPoint(Gallery, LibE), FIntPoint(LibE, LibC), FIntPoint(LibE, LibN),
 		FIntPoint(LibC, LibN), FIntPoint(Gallery, StudyC), FIntPoint(Corr0, Corr1), FIntPoint(Corr1, Corr2), FIntPoint(Corr2, Corr3), FIntPoint(Corr3, Corr4),
-		FIntPoint(Corr4, Corr5), FIntPoint(Corr2, Suite), FIntPoint(Corr4, Linen) })
+		FIntPoint(Corr4, Corr5), FIntPoint(Corr2, Suite), FIntPoint(Corr4, Linen), FIntPoint(Hall, WalkN), FIntPoint(WalkN, WalkS), FIntPoint(WalkS, GardenN),
+		FIntPoint(GardenN, GardenW), FIntPoint(GardenN, GardenE), FIntPoint(GardenW, GardenS), FIntPoint(GardenE, GardenS) })
 	{
 		Graph.Link(L.X, L.Y);
 	}
