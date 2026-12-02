@@ -1,10 +1,10 @@
 # KAMRA — Generated models manifest
 
-Generated 2026-12-01 by `SourceAssets/Generated/Blender/kamra_export.py` (do not hand-edit the tables; re-run the script).
+Generated 2026-12-02 by `SourceAssets/Generated/Blender/kamra_export.py` (do not hand-edit the tables; re-run the script).
 **Provenance:** every model and texture below is original work, modelled procedurally in Blender 5.3 (bpy/bmesh) for KAMRA.
 No third-party models, textures, scans, AI generators or asset libraries were used. No logos or text from real brands.
 
-157 meshes, 132998 triangles in total.
+162 meshes, 147658 triangles in total.
 
 ## Conventions
 
@@ -227,6 +227,11 @@ No third-party models, textures, scans, AI generators or asset libraries were us
 | `SM_FloatingDebris_B` | `SourceAssets/Generated/Models/Creatures2/SM_FloatingDebris_B.fbx` | 0.88 × 1.00 × 0.32 | 172 | 1 UCX box | waterline (z = 0), suitcase centre | Floating debris: open leather suitcase awash, papers drifting out. Lid hangs open 55 degrees; papers are UV-fitted 0-1 for decals. | original, made in Blender for KAMRA |
 | `SM_FloatingDebris_C` | `SourceAssets/Generated/Models/Creatures2/SM_FloatingDebris_C.fbx` | 1.37 × 1.10 × 0.08 | 280 | none (decorative) | waterline (z = 0), cluster centre | Floating debris: drifting papers, a swollen book, a cushion and a shoe. About 1.4 m across, mostly flat; no collision. | original, made in Blender for KAMRA |
 | `SM_Bathroom_Tiles_Wall` | `SourceAssets/Generated/Models/Creatures2/SM_Bathroom_Tiles_Wall.fbx` | 4.00 × 0.21 × 3.00 | 2942 | 1 UCX box | bottom-left-back corner (back against wall at y=0) | Flooded-bathroom wall, 4 x 3 m, 20 cm ceramic tiles with a teal dado band. Kit wall: back on y = 0, tile face at y = -0.206. A few tiles have fallen off below 2.4 m, showing the grout backing. New slot M_Tile_Ceramic (#C9CFC6, roughness 0.15). | original, made in Blender for KAMRA |
+| `SM_Bellman` | `SourceAssets/Generated/Models/Creatures3/SM_Bellman.fbx` | 0.58 × 0.45 × 2.50 | 2612 | 1 UCX box | bottom centre (between the feet), front -Y | The Bellman: an impossibly tall bell captain (stalker in the hotel). About 2.50 m. Burgundy bell captain jacket with brass buttons and blank name bar, peaked cap shading a featureless face. Arms reach below the knee; the neck bends forward and to the side. Holds a brass service bell. | original, made in Blender for KAMRA |
+| `SM_Waitress` | `SourceAssets/Generated/Models/Creatures3/SM_Waitress.fbx` | 0.52 × 0.41 × 1.67 | 4300 | 1 UCX box | bottom centre (between the feet), front -Y | The Waitress: a female apparition, usually seen from behind. 1970s dining room uniform: black dress to the calf, white apron tied at the back, long dark hair. Head tilted slightly. Featureless face (M_Skin_Shadow). Place her facing away from the player. | original, made in Blender for KAMRA |
+| `SM_Crawler` | `SourceAssets/Generated/Models/Creatures3/SM_Crawler.fbx` | 0.63 × 1.24 × 0.79 | 2164 | 1 UCX box | bottom centre, front -Y | A Crawler: pale, thin humanoid on all fours (the labyrinth and the basement). About 0.85 m high, 1.35 m long. Head hangs low and has no face. Old leather restraint straps with brass buckles round the chest and wrists. Unsettling, not gory. | original, made in Blender for KAMRA |
+| `SM_Groundskeeper` | `SourceAssets/Generated/Models/Creatures3/SM_Groundskeeper.fbx` | 0.95 × 0.52 × 2.51 | 2752 | 1 UCX box | bottom centre (between the feet), front -Y | The Groundskeeper: very large hooded figure in a long winter coat (the labyrinth). About 2.51 m. Long olive work coat to the shins, deep hood (no face), heavy boots, an iron lantern with a glowing core (M_Emissive_Bulb) in the left hand. | original, made in Blender for KAMRA |
+| `SM_Charlotte` | `SourceAssets/Generated/Models/Creatures3/SM_Charlotte.fbx` | 0.41 × 0.36 × 1.20 | 2832 | 1 UCX box | bottom centre (between the feet), front -Y | Charlotte: a six-year-old in a red hooded winter coat (the snow, the endings). About 1.20 m. Burgundy-red duffle coat with the hood up, cream fur trim and mittens. The face is a hollow of shadow. | original, made in Blender for KAMRA |
 
 ## Placeholder materials (sRGB base colour)
 

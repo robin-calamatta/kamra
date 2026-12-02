@@ -3482,6 +3482,159 @@ def build_creatures2():
     bathroom_tiles_wall()
 
 
+# ================================================================= CREATURES 3 (Robin's story: the Bellwether)
+# All original figures built from primitives; faceless (M_Skin_Shadow), unsettling by proportion, never gory.
+
+def cr3(name, b, use, pivot, boxes=(), hulls=(), notes=''):
+    cons(name, b, use, pivot, boxes, hulls, notes, floor=True, cat='Creatures3', grid='Creatures3')
+
+
+def bellman():
+    """The Bellman: an impossibly tall bell captain. Arms too long, neck bent wrong, cap low, a service bell in one hand."""
+    P = dict(leg=1.28, hipw=0.17, torso=0.78, sw=0.36, d=0.22, arm=1.18, neck=0.24, head_r=0.095, head_sz=1.3,
+             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.16, buttons=True, cap=True,
+             shirt=False, hand_sz=2.3)
+    b = MB()
+    for fn, M in hum_pose(P, head_M=Rx(34) @ Ry(17)):          # the neck bends forward and to one side
+        fn(b, M, P)
+    # the bell, held in the right hand at knee height
+    root = P['leg']
+    hx = P['sw'] / 2 + 0.02
+    hz = root + P['torso'] - 0.07 - 0.86 * P['arm'] - 0.045 * P['hand_sz'] * 1.7
+    b.cyl(0.07, hz - 0.03, hz - 0.012, BR, 16, Tr(hx, -0.08, 0))
+    b.sphere((hx, -0.08, hz - 0.012), 0.062, BR, 14, 7, sz=1.0)
+    b.sphere((hx, -0.08, hz + 0.055), 0.012, BR, 8, 5)
+    H = max(v.co.z for v in b.bm.verts)
+    cr3('SM_Bellman', b, 'The Bellman: an impossibly tall bell captain (stalker in the hotel)', 'bottom centre (between the feet), front -Y',
+        boxes=[((-0.3, -0.3, 0), (0.3, 0.2, H))],
+        notes='About %.2f m. Burgundy bell captain jacket with brass buttons and blank name bar, peaked cap shading a featureless face. '
+              'Arms reach below the knee; the neck bends forward and to the side. Holds a brass service bell.' % H)
+
+
+def waitress():
+    """The Waitress: always seen from behind - black uniform, white apron, long dark hair down her back."""
+    rnd = random.Random(1955)
+    P = dict(leg=0.86, hipw=0.15, torso=0.52, sw=0.34, d=0.2, arm=0.7, neck=0.09, head_r=0.088, head_sz=1.2,
+             jacket=FBK, trousers=FBK, sleeve=FBK, skin=SHAD, shoe=BLK, hem=0.52, buttons=False, cap=False,
+             shirt=False, hand_sz=1.3)
+    b = MB()
+    for fn, M in hum_pose(P, head_M=Rx(-4) @ Ry(-9)):
+        fn(b, M, P)
+    root = P['leg']
+    # white apron over the skirt, tied at the back
+    b.box((-0.15, -0.135, root - 0.48), (0.15, -0.115, root + 0.02), LIN, bevel=0.01)
+    b.box((-0.2, -0.13, root + 0.02), (0.2, 0.11, root + 0.05), LIN, bevel=0.01)
+    sweep(b, bez((0.0, 0.12, root + 0.035), (0.05, 0.16, root - 0.02), (0.07, 0.15, root - 0.22), 6), flat_bar(0.05, 0.008), LIN)
+    sweep(b, bez((0.0, 0.12, root + 0.035), (-0.05, 0.16, root - 0.02), (-0.08, 0.15, root - 0.2), 6), flat_bar(0.05, 0.008), LIN)
+    # long hair, falling down the back
+    hc = Vector((0, 0, root + P['torso'] + P['neck'] + P['head_r'] * 1.15))
+    for k in range(30):
+        u = rnd.uniform(-1, 1)
+        p0 = hc + Vector((u * 0.08, 0.02 + rnd.uniform(0, 0.05), 0.1 - 0.04 * abs(u)))
+        p1 = hc + Vector((u * 0.1, 0.1, -0.05))
+        p2 = Vector((u * 0.12 + rnd.uniform(-0.02, 0.02), 0.13 + rnd.uniform(0, 0.03), hc.z - rnd.uniform(0.45, 0.62)))
+        w = rnd.uniform(0.012, 0.02)
+        sweep(b, bez(tuple(p0), tuple(p1), tuple(p2), 8),
+              lambda i, n, w=w: [(-w * (1 - 0.5 * i / (n - 1)), 0), (0, 0.004), (w * (1 - 0.5 * i / (n - 1)), 0), (0, -0.004)], FBK)
+    H = max(v.co.z for v in b.bm.verts)
+    cr3('SM_Waitress', b, 'The Waitress: a female apparition, usually seen from behind', 'bottom centre (between the feet), front -Y',
+        boxes=[((-0.25, -0.2, 0), (0.25, 0.22, H))],
+        notes='1970s dining room uniform: black dress to the calf, white apron tied at the back, long dark hair. Head tilted slightly. '
+              'Featureless face (M_Skin_Shadow). Place her facing away from the player.')
+
+
+def crawler():
+    """A Crawler: a pale, thin figure on all fours, still wearing old leather restraints."""
+    b = MB()
+    spine = bez((0, 0.32, 0.6), (0, 0.0, 0.66), (0, -0.34, 0.56), 10)
+    sweep(b, spine, lambda i, n: [(rx * 1.05, ry) for rx, ry in circ(0.1 + 0.03 * math.sin(math.pi * i / (n - 1)), 12)], CHS)
+    hc = Vector((0, -0.48, 0.46))
+    b.sphere((0, 0, 0), 0.1, CHS, 14, 8, Tr(*hc) @ Rx(40), sz=1.25)                    # head hanging low, no face
+    ttube(b, (0, -0.34, 0.56), tuple(hc + Vector((0, 0.03, 0.06))), 0.045, 0.04, CHS, 10)
+    for sx in (-1, 1):
+        sh, el, wr = (sx * 0.15, -0.3, 0.6), (sx * 0.28, -0.36, 0.32), (sx * 0.2, -0.52, 0.03)
+        b.sphere(sh, 0.05, CHS, 10, 6)
+        ttube(b, sh, el, 0.045, 0.035, CHS, 10)
+        b.sphere(el, 0.036, CHS, 8, 5)
+        ttube(b, el, wr, 0.035, 0.028, CHS, 10)
+        b.sphere((0, 0, 0), 0.04, CHS, 10, 6, Tr(sx * 0.2, -0.58, 0.02) @ Matrix.Diagonal(Vector((0.8, 1.6, 0.45, 1.0))))   # long flat hands
+        torus(b, Tr(*wr) @ Tr(0, 0.04, 0.05), 0.04, 0.012, LEA, 12, 4)                    # wrist cuff
+        hp, kn, an = (sx * 0.12, 0.32, 0.58), (sx * 0.26, 0.08, 0.2), (sx * 0.18, 0.46, 0.06)
+        ttube(b, hp, kn, 0.06, 0.045, CHS, 10)
+        b.sphere(kn, 0.046, CHS, 8, 5)
+        ttube(b, kn, an, 0.045, 0.03, CHS, 10)
+        b.box((sx * 0.18 - 0.03, 0.42, 0), (sx * 0.18 + 0.03, 0.6, 0.05), CHS, bevel=0.02, segs=2)
+    for y, r in ((-0.15, 0.135), (0.12, 0.14)):                                             # restraint straps round the body
+        torus(b, Tr(0, y, 0.64) @ Rx(90), r, 0.014, LEA, 16, 4)
+        b.box((-0.025, y - 0.01, 0.765), (0.025, y + 0.01, 0.79), BR)                         # buckle
+    cr3('SM_Crawler', b, 'A Crawler: pale, thin humanoid on all fours (the labyrinth and the basement)', 'bottom centre, front -Y',
+        boxes=[((-0.35, -0.7, 0), (0.35, 0.65, 0.85))],
+        notes='About 0.85 m high, 1.35 m long. Head hangs low and has no face. Old leather restraint straps with brass buckles '
+              'round the chest and wrists. Unsettling, not gory.')
+
+
+def groundskeeper():
+    """The Groundskeeper: very large, in a long hooded winter coat, carrying a lantern."""
+    P = dict(leg=1.12, hipw=0.34, torso=0.9, sw=0.74, d=0.44, arm=1.02, neck=0.08, head_r=0.13, head_sz=1.2,
+             jacket=OLV, trousers=FBK, sleeve=OLV, skin=SHAD, shoe=BLK, hem=0.95, buttons=False, cap=False,
+             shirt=False, hand_sz=2.0)
+    b = MB()
+    for fn, M in hum_pose(P, head_M=Rx(16)):
+        fn(b, M, P)
+    root = P['leg']
+    top = root + P['torso']
+    # the hood: a deep cowl over the head
+    hood = Vector((0, 0.03, top + P['neck'] + 0.17))
+    b.sphere((0, 0, 0), 0.215, OLV, 16, 9, Tr(*hood) @ Rx(16) @ Matrix.Diagonal(Vector((0.92, 1.08, 1.12, 1.0))), sz=1.0)
+    torus(b, Tr(hood.x, hood.y - 0.2, hood.z - 0.02) @ Rx(80), 0.15, 0.035, OLV, 16, 5)          # the cowl's rim round the dark face
+    b.sphere((0, 0, 0), 0.14, SHAD, 12, 7, Tr(hood.x, hood.y - 0.16, hood.z - 0.03) @ Matrix.Diagonal(Vector((1.0, 0.5, 1.1, 1.0))), sz=1.0)
+    b.hull([(x * 0.38, y * 0.26, top + 0.02) for x, y in circ(1.0, 12)] + [(x * 0.22, y * 0.2 + 0.03, top + 0.2) for x, y in circ(1.0, 12)], OLV)   # shoulders of the hood
+    # the lantern in the left hand
+    lx = -(P['sw'] / 2 + 0.02)
+    lz = root + P['torso'] - 0.07 - 0.86 * P['arm'] - 0.2
+    b.box((lx - 0.08, -0.16, lz - 0.2), (lx + 0.08, -0.0, lz - 0.18), IRON)
+    b.box((lx - 0.08, -0.16, lz + 0.06), (lx + 0.08, -0.0, lz + 0.08), IRON)
+    for dx in (-0.075, 0.075):
+        for dy in (-0.155, -0.005):
+            b.box((lx + dx - 0.006, dy - 0.006, lz - 0.18), (lx + dx + 0.006, dy + 0.006, lz + 0.06), IRON)
+    b.cyl(0.05, lz - 0.17, lz + 0.03, 'M_Emissive_Bulb', 10, Tr(lx, -0.08, 0))
+    torus(b, Tr(lx, -0.08, lz + 0.13) @ Rx(90), 0.05, 0.006, IRON, 12, 4)
+    H = max(v.co.z for v in b.bm.verts)
+    cr3('SM_Groundskeeper', b, 'The Groundskeeper: very large hooded figure in a long winter coat (the labyrinth)', 'bottom centre (between the feet), front -Y',
+        boxes=[((-0.55, -0.45, 0), (0.55, 0.35, H))],
+        notes='About %.2f m. Long olive work coat to the shins, deep hood (no face), heavy boots, an iron lantern '
+              'with a glowing core (M_Emissive_Bulb) in the left hand.' % H)
+
+
+def charlotte():
+    """Charlotte: a child of six in a red hooded winter coat, the hood up; her face is never seen."""
+    P = dict(leg=0.46, hipw=0.12, torso=0.36, sw=0.25, d=0.17, arm=0.4, neck=0.04, head_r=0.085, head_sz=1.15,
+             jacket=FBU, trousers=FBK, sleeve=FBU, skin=SHAD, shoe=BLK, hem=0.28, buttons=True, cap=False,
+             shirt=False, hand_sz=1.2)
+    b = MB()
+    for fn, M in hum_pose(P, head_M=Rx(-6)):
+        fn(b, M, P)
+    top = P['leg'] + P['torso']
+    hcz = top + P['neck'] + P['head_r'] * 1.15
+    b.sphere((0, 0.015, hcz + 0.01), 0.125, FBU, 16, 9, Matrix.Diagonal(Vector((0.95, 1.05, 1.1, 1.0))), sz=1.0)   # the hood
+    torus(b, Tr(0, -0.06, hcz) @ Rx(90), 0.095, 0.018, LIN, 16, 5)                                             # fur trim round the face
+    b.sphere((0, -0.075, hcz - 0.01), 0.07, SHAD, 12, 7, sz=1.0)                                             # the face, in shadow
+    for sx in (-1, 1):                                                                                       # mittens
+        b.sphere((sx * (P['sw'] / 2 + 0.02), -0.03, P['leg'] + P['torso'] - 0.07 - 0.86 * P['arm'] - 0.04), 0.035, LIN, 8, 5)
+    H = max(v.co.z for v in b.bm.verts)
+    cr3('SM_Charlotte', b, 'Charlotte: a six-year-old in a red hooded winter coat (the snow, the endings)', 'bottom centre (between the feet), front -Y',
+        boxes=[((-0.18, -0.15, 0), (0.18, 0.15, H))],
+        notes='About %.2f m. Burgundy-red duffle coat with the hood up, cream fur trim and mittens. The face is a hollow of shadow.' % H)
+
+
+def build_creatures3():
+    bellman()
+    waitress()
+    crawler()
+    groundskeeper()
+    charlotte()
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -3505,7 +3658,8 @@ GRID.update({'ExtrasSmall': (-25, 50, 0.7, 0.25, 2.2), 'Extras': (-50, 50, 4.5, 
              'Hub': (-140, 50, 3.0, 0.6, 7), 'Expedition': (-170, 50, 3.2, 0.6, 12), 'Ending': (-200, 50, 10, 1.0, 20),
              'Interiors': (-240, 50, 3.6, 0.6, 16), 'InteriorsLarge': (-290, 50, 9.0, 1.0, 20),
              'Conservatory': (-330, 50, 6.0, 1.0, 24), 'ConservatoryLarge': (-370, 50, 20.0, 2.0, 40),
-             'Creatures2': (-420, 50, 3.0, 0.8, 12), 'Creatures2Kit': (-450, 50, 5.0, 1.0, 14)})
+             'Creatures2': (-420, 50, 3.0, 0.8, 12), 'Creatures2Kit': (-450, 50, 5.0, 1.0, 14),
+             'Creatures3': (-480, 50, 3.0, 0.8, 12)})
 ATTACH = {}   # name -> (parent name, matrix relative to parent): display placement for attached parts
 
 def layout():
@@ -3551,6 +3705,7 @@ def build_all():
     build_batch3()
     build_conservatory()
     build_creatures2()
+    build_creatures3()
     layout()
     return ASSETS
 

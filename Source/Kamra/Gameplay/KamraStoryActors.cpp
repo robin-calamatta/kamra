@@ -39,7 +39,7 @@ namespace KamraStoryLocal
 
 	UStaticMesh* StoryMesh(const TCHAR* Name)
 	{
-		for (const TCHAR* Folder : { TEXT("Characters"), TEXT("Evidence"), TEXT("Hub"), TEXT("Props"), TEXT("Expedition") })
+		for (const TCHAR* Folder : { TEXT("Creatures3"), TEXT("Characters"), TEXT("Evidence"), TEXT("Hub"), TEXT("Props"), TEXT("Expedition"), TEXT("Creatures2") })
 		{
 			if (UStaticMesh* Mesh = StoryLoad<UStaticMesh>(FString::Printf(TEXT("/Game/Kamra/Meshes/%s/%s"), Folder, Name)))
 			{
@@ -479,7 +479,12 @@ AKamraCharlotte::AKamraCharlotte()
 void AKamraCharlotte::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UStaticMesh* Model = StoryMesh(TEXT("SM_HollowGuest_B")))
+	if (UStaticMesh* Own = StoryMesh(TEXT("SM_Charlotte")))
+	{
+		Figure->SetStaticMesh(Own); // the red hooded coat; the face is never seen
+		Figure->SetRelativeScale3D(FVector::OneVector);
+	}
+	else if (UStaticMesh* Model = StoryMesh(TEXT("SM_HollowGuest_B")))
 	{
 		Figure->SetStaticMesh(Model);
 		Figure->SetRelativeScale3D(FVector(0.56f)); // a child of six
@@ -630,7 +635,12 @@ AKamraBellman::AKamraBellman()
 void AKamraBellman::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UStaticMesh* Model = StoryMesh(TEXT("SM_Attendant")))
+	if (UStaticMesh* Own = StoryMesh(TEXT("SM_Bellman")))
+	{
+		Figure->SetStaticMesh(Own); // 2.5 m, arms too long, neck bent wrong, a bell in his hand
+		Figure->SetRelativeScale3D(FVector::OneVector);
+	}
+	else if (UStaticMesh* Model = StoryMesh(TEXT("SM_Attendant")))
 	{
 		Figure->SetStaticMesh(Model);
 		Figure->SetRelativeScale3D(FVector(0.82f, 0.82f, 1.32f)); // too tall, too narrow: proportions that are wrong
