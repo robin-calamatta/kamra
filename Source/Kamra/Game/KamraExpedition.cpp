@@ -450,7 +450,7 @@ void AKamraExpedition::Build()
 		case EKamraRoomTheme::GuestRoom:
 			B.BedHide(C + FVector(-160, Face, 0), -90.0f, R.FRand() < 0.5f);
 			B.WardrobeHide(C + FVector(-Face, -220, 0), 0.0f);
-			B.Prop(Kit.Mesh(TEXT("SM_Nightstand")), C + FVector(20, Face, 0), -90.0f);
+			B.Prop(Kit.Mesh(TEXT("SM_Nightstand")), C + FVector(-295, Face, 0), -90.0f); // beside the bed, away from the mid-wall doorway
 			break;
 		case EKamraRoomTheme::Bathroom:
 			PropOr(TEXT("SM_Bathtub"), C + FVector(Face, 180, 0), 180.0f, false, FVector(80, 170, 60), TEXT("MI_Plastic_Ivory"));
@@ -737,6 +737,12 @@ void AKamraExpedition::Build()
 				}
 			}
 		}
+	}
+
+	if (FParse::Param(FCommandLine::Get(), TEXT("KamraLayoutCheck")))
+	{
+		UE_LOG(LogKamra, Display, TEXT("Layout check: expedition seed %d, chapter %d, creature %d."), Spec.Seed, Spec.Chapter, static_cast<int32>(Spec.Creature));
+		KamraValidateLayout(World);
 	}
 
 	// ---- The story's papers: this chapter's documents (or, in a random room, one of the stray ones), in far rooms

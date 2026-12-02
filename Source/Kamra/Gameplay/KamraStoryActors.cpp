@@ -9,6 +9,8 @@
 #include "Engine/StaticMesh.h"
 #include "Game/KamraStory.h"
 #include "Game/KamraRun.h"
+#include "EngineUtils.h"
+#include "Debug/KamraPhotoTour.h"
 #include "Interaction/KamraDoor.h"
 #include "GameFramework/PlayerController.h"
 #include "KamraCameraManager.h"
@@ -663,6 +665,10 @@ void AKamraBellman::Vanish()
 
 bool AKamraBellman::TryAppear(APawn* Pawn)
 {
+	for (TActorIterator<AKamraPhotoTour> It(GetWorld()); It; ++It)
+	{
+		return false; // not while the QA camera is touring the building
+	}
 	// At the far end of where you are looking: a corridor end, the other side of a hall.
 	const FVector Eye = Pawn->GetActorLocation() + FVector(0, 0, 60.0f);
 	const float BaseYaw = Pawn->GetControlRotation().Yaw;

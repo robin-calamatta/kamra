@@ -74,3 +74,6 @@ struct KAMRA_API FKamraRuntimeBuilder
 	static constexpr float DoorGapWidth = 110.0f;
 	static constexpr float DoorGapHeight = 226.0f;
 };
+
+/** Layout QA: logs "Layout: ..." for props blocking a door or buried in a wall. Returns the number of problems. */
+KAMRA_API int32 KamraValidateLayout(UWorld* World);

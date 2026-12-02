@@ -1,6 +1,8 @@
 // KAMRA — spawns level geometry at runtime (procedural expeditions). Mirrors the editor level builder's helpers.
 
 #include "World/KamraRuntimeBuilder.h"
+#include "Kamra.h"
+#include "EngineUtils.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/AudioComponent.h"
@@ -323,4 +325,83 @@ AKamraHidingSpot* FKamraRuntimeBuilder::BedHide(const FVector& WallPoint, float 
 		Spot->ExitSound = Spot->EnterSound;
 	}
 	return Spot;
+}
+
+/**
+ * Layout QA: props that block a door, or that are pushed deep into a wall. Logs one warning per problem
+ * ("Layout: ..."); the pipeline prints them. Flat dressing (rugs, papers, trim, frames) is ignored.
+ */
+int32 KamraValidateLayout(UWorld* World)
+{
+	static const TCHAR* Ignore[] = { TEXT("Door"), TEXT("Frame"), TEXT("Plaque"), TEXT("Wall"), TEXT("Trim"), TEXT("Baseboard"),
+		TEXT("Crown"), TEXT("Floor"), TEXT("Ceiling"), TEXT("Rug"), TEXT("Sconce"), TEXT("Mirror"), TEXT("Clock"), TEXT("Chandelier"),
+		TEXT("Curtain"), TEXT("Tiles"), TEXT("Icicles"), TEXT("Pipe"), TEXT("Balustrade"), TEXT("Snow"), TEXT("Elevator"), TEXT("Canopy") };
+	TArray<FBox> Walls;
+	TArray<TPair<FString, FBox>> Props;
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const UStaticMesh* Mesh = It->GetStaticMeshComponent() ? It->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
+		if (!Mesh)
+		{
+			continue;
+		}
+		const FBox Box = It->GetComponentsBoundingBox();
+		const FVector Size = Box.GetSize();
+		const FString Path = Mesh->GetPathName();
+		if (Path.StartsWith(TEXT("/Engine/BasicShapes/Cube")))
+		{
+			if (Size.Z > 180.0f && FMath::Min(Size.X, Size.Y) < 45.0f)
+			{
+				Walls.Add(Box);
+			}
+			continue;
+		}
+		bool bSkip = Size.Z < 25.0f || !Path.StartsWith(TEXT("/Game/Kamra/Meshes/"));
+		for (const TCHAR* Word : Ignore)
+		{
+			bSkip = bSkip || Mesh->GetName().Contains(Word);
+		}
+		if (!bSkip)
+		{
+			Props.Add({ FString::Printf(TEXT("%s at (%.0f, %.0f)"), *Mesh->GetName(), Box.GetCenter().X, Box.GetCenter().Y), Box });
+		}
+	}
+	int32 Issues = 0;
+	for (TActorIterator<AKamraDoor> It(World); It; ++It)
+	{
+		const FBox DoorBox = It->GetComponentsBoundingBox();
+		const FVector E = DoorBox.GetExtent();
+		FVector C = DoorBox.GetCenter();
+		FVector Clear(E.X < E.Y ? 110.0f : FMath::Max(E.X - 20.0f, 25.0f), E.X < E.Y ? FMath::Max(E.Y - 20.0f, 25.0f) : 110.0f, 80.0f);
+		C.Z = 100.0f;
+		const FBox Zone(C - Clear, C + Clear);
+		for (const TPair<FString, FBox>& Prop : Props)
+		{
+			if (Prop.Value.Intersect(Zone))
+			{
+				UE_LOG(LogKamra, Warning, TEXT("Layout: %s blocks the door at (%.0f, %.0f)."), *Prop.Key, C.X, C.Y);
+				++Issues;
+			}
+		}
+	}
+	for (const TPair<FString, FBox>& Prop : Props)
+	{
+		for (const FBox& Wall : Walls)
+		{
+			if (!Prop.Value.Intersect(Wall))
+			{
+				continue;
+			}
+			const FBox Overlap = Prop.Value.Overlap(Wall);
+			const FVector O = Overlap.GetSize();
+			if (FMath::Min(O.X, O.Y) > 18.0f && O.Z > 40.0f)
+			{
+				UE_LOG(LogKamra, Warning, TEXT("Layout: %s is %.0f cm inside a wall."), *Prop.Key, FMath::Min(O.X, O.Y));
+				++Issues;
+				break;
+			}
+		}
+	}
+	UE_LOG(LogKamra, Display, TEXT("Layout check: %d props, %d walls, %d issues."), Props.Num(), Walls.Num(), Issues);
+	return Issues;
 }

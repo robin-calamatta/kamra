@@ -249,7 +249,6 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	{
 		B.Prop(K.Mesh(TEXT("SM_Column_Round")), FVector(C.X, C.Y, 0), 90.0f, true, FVector(1.0f, 1.0f, 500.0f / 300.0f));
 	}
-	PropOr(TEXT("SM_GrandStair_Flight"), FVector(1480, -250, 0), 180.0f, false, FVector(300, 300, 20), TEXT("MI_Wood_WalnutDark"));
 	PropOr(TEXT("SM_Rug_Oval"), FVector(1050, 0, 1), 0.0f, true, FVector(400, 260, 1), TEXT("MI_Carpet_Plain"));
 	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(1180, -480, 0), 90.0f);
 	Result.EvidenceBoardSpot = FVector(800, 480, 120);
@@ -442,6 +441,11 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
 	}
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
+	// The two sliding leaves (the surround alone left the wallpaper showing through: it read as a wall).
+	for (const float Y : { 2620.0f, 2680.0f })
+	{
+		PropOr(TEXT("SM_ElevatorDoor_Panel"), FVector(3977, Y, 0), 180.0f, false, FVector(4, 60, 210), TEXT("MI_Brass"));
+	}
 	if (AKamraLift* Upper = B.World->SpawnActor<AKamraLift>(FVector(3935, 2650, 120), FRotator::ZeroRotator)) // from Night 3 it stops at Ward C
 	{
 		Upper->ReturnSpot = FVector(1350, 360, 100); // out at the grand hall
@@ -450,6 +454,10 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	}
 	// The ground-floor lift, in the grand hall's north wall.
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(1350, 480, 0), -90.0f, false, FVector(200, 20, 250), TEXT("MI_Brass"));
+	for (const float X : { 1320.0f, 1380.0f })
+	{
+		PropOr(TEXT("SM_ElevatorDoor_Panel"), FVector(X, 477, 0), -90.0f, false, FVector(60, 4, 210), TEXT("MI_Brass"));
+	}
 	if (AKamraLift* Lower = B.World->SpawnActor<AKamraLift>(FVector(1350, 440, 120), FRotator(0, 90, 0)))
 	{
 		Lower->ReturnSpot = FVector(3850, 2650, 100); // out on the third floor
