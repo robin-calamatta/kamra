@@ -1,0 +1,635 @@
+// KAMRA — the rest of Hotel Kamra around the lobby: public rooms, service wing and the long guest corridor.
+
+#include "World/KamraHotelWings.h"
+
+#include "AI/KamraWaypointGraph.h"
+#include "Components/LightComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/PointLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "Gameplay/KamraEventActors.h"
+#include "Interaction/KamraDoor.h"
+#include "World/KamraRuntimeBuilder.h"
+#include "Gameplay/KamraSnowfall.h"
+
+#define LOCTEXT_NAMESPACE "Kamra"
+
+namespace KamraWings
+{
+	enum class ESide : uint8 { N, S, E, W };
+
+	struct FRoomDef
+	{
+		const TCHAR* Name;
+		FVector2D Min;
+		FVector2D Max;
+		float Height;
+		const TCHAR* Floor;
+		const TCHAR* Walls;
+		const TCHAR* Ceiling;
+	};
+
+	/** An opening between room A and room B (B = -1: a space built by the slice, e.g. the lobby). */
+	struct FLink
+	{
+		int32 A;
+		int32 B;
+		ESide SideOfA;
+		float At;
+		float Width;
+		float Height;
+		bool bDoor;
+		bool bLocked;
+	};
+
+	const FLinearColor Tungsten(1.0f, 0.70f, 0.42f);
+	const FLinearColor Cold(0.55f, 0.68f, 1.0f);
+	const FLinearColor Ember(1.0f, 0.45f, 0.2f);
+
+	ESide Opposite(ESide Side)
+	{
+		switch (Side)
+		{
+		case ESide::N: return ESide::S;
+		case ESide::S: return ESide::N;
+		case ESide::E: return ESide::W;
+		default: return ESide::E;
+		}
+	}
+
+	/** Boundary coordinate of a room side (Y for N/S, X for E/W). */
+	float Boundary(const FRoomDef& Room, ESide Side)
+	{
+		switch (Side)
+		{
+		case ESide::N: return Room.Max.Y;
+		case ESide::S: return Room.Min.Y;
+		case ESide::E: return Room.Max.X;
+		default: return Room.Min.X;
+		}
+	}
+
+	FVector DoorwayPoint(const FRoomDef& Room, ESide Side, float At)
+	{
+		const float B = Boundary(Room, Side);
+		return (Side == ESide::N || Side == ESide::S) ? FVector(At, B, 0.0f) : FVector(B, At, 0.0f);
+	}
+}
+
+using namespace KamraWings;
+
+FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypointGraph& Graph, const FKamraHotelWingLinks& Links)
+{
+	FKamraHotelWingResult Result;
+	const FKamraRuntimeKit& K = *B.Kit;
+
+	enum ERoom : int32 { GrandHall, Ballroom, Bar, Games, Dining, Kitchen, Service, Laundry, Boiler, WestGallery, Library, Study, GuestCorridor, Suite316, Linen321, GlassWalk, WinterGarden, RoomCount };
+
+	const FRoomDef Rooms[RoomCount] = {
+		{ TEXT("GrandHall"),     FVector2D(600, -500),    FVector2D(1500, 500),   500.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("Ballroom"),      FVector2D(1500, -1000),  FVector2D(3500, 1000),  700.0f, TEXT("MI_Wood_Walnut"),     TEXT("MI_Paint_Cream"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("AlpineBar"),     FVector2D(1500, 1000),   FVector2D(2500, 1800),  400.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Velvet_Burgundy"), TEXT("MI_Wood_WalnutDark") },
+		{ TEXT("GamesRoom"),     FVector2D(600, 500),     FVector2D(1500, 1300),  400.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("DiningRoom"),    FVector2D(1500, -1800),  FVector2D(2900, -1000), 450.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("Kitchen"),       FVector2D(2900, -1800),  FVector2D(3900, -1000), 400.0f, TEXT("MI_Plastic_Ivory"),   TEXT("MI_Paint_Cream"),     TEXT("MI_Paint_Cream") },
+		{ TEXT("Service"),       FVector2D(3500, -1000),  FVector2D(4300, 1000),  300.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Paint_Ochre"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("Laundry"),       FVector2D(4300, -1000),  FVector2D(5300, 0),     300.0f, TEXT("MI_Plastic_Ivory"),   TEXT("MI_Paint_Cream"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("BoilerRoom"),    FVector2D(4300, 0),      FVector2D(5300, 1000),  350.0f, TEXT("MI_Rubber_Black"),    TEXT("MI_Paint_Ochre"),     TEXT("MI_Wood_WalnutDark") },
+		{ TEXT("WestGallery"),   FVector2D(-1500, -700),  FVector2D(-600, -100),  400.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("Library"),       FVector2D(-2900, -1300), FVector2D(-1500, 300),  550.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wood_Walnut"),     TEXT("MI_Wood_WalnutDark") },
+		{ TEXT("Study"),         FVector2D(-1500, -100),  FVector2D(-600, 500),   350.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wood_Walnut"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("GuestCorridor"), FVector2D(-150, 2500),   FVector2D(4000, 2800),  300.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("Suite316"),      FVector2D(1100, 2800),   FVector2D(1900, 3600),  280.0f, TEXT("MI_Carpet_Plain"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
+		{ TEXT("Linen321"),      FVector2D(3100, 2800),   FVector2D(3500, 3400),  280.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Paint_Cream"),     TEXT("MI_Plaster_Cream") },
+		{ TEXT("GlassWalk"),     FVector2D(950, -2000),   FVector2D(1150, -500),  320.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
+		{ TEXT("WinterGarden"),  FVector2D(100, -3600),   FVector2D(2300, -2000), 900.0f, TEXT("MI_Plaster_Cream"),   TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
+	};
+
+	TArray<FLink> Connections = {
+		{ GrandHall, -1, ESide::W, 0.0f, 300.0f, 300.0f, false, false },        // lobby (east arch)
+		{ GrandHall, Ballroom, ESide::E, 0.0f, 400.0f, 350.0f, false, false },
+		{ GrandHall, Games, ESide::N, 1050.0f, 110.0f, 226.0f, true, false },
+		{ Ballroom, Bar, ESide::N, 2000.0f, 200.0f, 260.0f, false, false },
+		{ Ballroom, Dining, ESide::S, 2000.0f, 160.0f, 260.0f, false, false },
+		{ Ballroom, Kitchen, ESide::S, 3200.0f, 110.0f, 226.0f, true, false },
+		{ Ballroom, Service, ESide::E, 600.0f, 110.0f, 226.0f, true, false },
+		{ Dining, Kitchen, ESide::E, -1400.0f, 110.0f, 226.0f, true, false },
+		{ Service, Laundry, ESide::E, -500.0f, 110.0f, 226.0f, true, false },
+		{ Service, Boiler, ESide::E, 500.0f, 110.0f, 226.0f, true, false },
+		{ WestGallery, -1, ESide::E, -380.0f, 110.0f, 226.0f, true, false },    // lobby (west door)
+		{ WestGallery, Library, ESide::W, -400.0f, 200.0f, 260.0f, false, false },
+		{ WestGallery, Study, ESide::N, -1050.0f, 110.0f, 226.0f, true, false },
+		{ GuestCorridor, -1, ESide::S, 0.0f, 280.0f, 280.0f, false, false },    // the 3rd-floor corridor's end
+		{ GuestCorridor, Suite316, ESide::N, 1500.0f, 110.0f, 226.0f, true, false },
+		{ GuestCorridor, Linen321, ESide::N, 3300.0f, 110.0f, 226.0f, true, false },
+		{ GrandHall, GlassWalk, ESide::S, 1050.0f, 110.0f, 226.0f, true, false },
+		{ GlassWalk, WinterGarden, ESide::S, 1050.0f, 160.0f, 280.0f, false, false },
+	};
+	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
+	const float NorthDoors[] = { 500.0f, 900.0f, 2100.0f, 2500.0f, 2900.0f, 3700.0f };
+	const float SouthDoors[] = { 700.0f, 1100.0f, 1500.0f, 1900.0f, 2300.0f, 2700.0f, 3100.0f, 3500.0f };
+	for (const float X : NorthDoors) { Connections.Add({ GuestCorridor, -2, ESide::N, X, 110.0f, 226.0f, true, true }); }
+	for (const float X : SouthDoors) { Connections.Add({ GuestCorridor, -2, ESide::S, X, 110.0f, 226.0f, true, true }); }
+
+	// ---------------------------------------------------------------- Shell: floors, ceilings, walls with openings
+	for (int32 Index = 0; Index < RoomCount; ++Index)
+	{
+		const FRoomDef& R = Rooms[Index];
+		UMaterialInterface* Walls = K.Mat(R.Walls);
+		B.FloorAndCeiling(R.Min, R.Max, R.Height, K.Mat(R.Floor), K.Mat(R.Ceiling));
+
+		TMap<ESide, TArray<FKamraRuntimeBuilder::FGap>> Gaps;
+		for (const FLink& L : Connections)
+		{
+			if (L.A == Index)
+			{
+				Gaps.FindOrAdd(L.SideOfA).Add({ L.At, L.Width, L.Height });
+			}
+			else if (L.B == Index)
+			{
+				Gaps.FindOrAdd(Opposite(L.SideOfA)).Add({ L.At, L.Width, L.Height });
+			}
+		}
+		const float Half = FKamraRuntimeBuilder::WallThickness * 0.5f;
+		B.Wall(false, R.Min.Y + Half, R.Min.X, R.Max.X, R.Height, Gaps.FindRef(ESide::S), Walls);
+		B.Wall(false, R.Max.Y - Half, R.Min.X, R.Max.X, R.Height, Gaps.FindRef(ESide::N), Walls);
+		B.Wall(true, R.Min.X + Half, R.Min.Y, R.Max.Y, R.Height, Gaps.FindRef(ESide::W), Walls);
+		B.Wall(true, R.Max.X - Half, R.Min.Y, R.Max.Y, R.Height, Gaps.FindRef(ESide::E), Walls);
+	}
+
+	// ---------------------------------------------------------------- Doors
+	int32 RoomNumber = 313;
+	for (const FLink& L : Connections)
+	{
+		if (!L.bDoor)
+		{
+			continue;
+		}
+		const FRoomDef& R = Rooms[L.A];
+		const bool bAlongY = L.SideOfA == ESide::E || L.SideOfA == ESide::W;
+		AKamraDoor* Door = B.Door(bAlongY, Boundary(R, L.SideOfA), L.At);
+		if (!Door)
+		{
+			continue;
+		}
+		if (L.bLocked)
+		{
+			Door->bLocked = true;
+			static const TCHAR* Messages[] = {
+				TEXT("Locked. A card on the handle: DO NOT DISTURB."),
+				TEXT("Locked. Someone on the other side holds their breath."),
+				TEXT("Locked. The key would be at the front desk."),
+				TEXT("Locked. Warm air comes from under the door."),
+			};
+			Door->LockedMessage = FText::FromString(Messages[RoomNumber % 4]);
+			Result.GuestDoors.Add(RoomNumber, Door);
+			// Brass plaque beside the door, on the corridor side.
+			if (UStaticMesh* Plaque = K.Mesh(TEXT("SM_RoomNumberPlaque_Blank")))
+			{
+				const bool bNorth = L.SideOfA == ESide::N;
+				const float WallFace = Boundary(R, L.SideOfA) + (bNorth ? -20.0f : 20.0f);
+				B.Prop(Plaque, FVector(L.At + 85.0f, WallFace, 150.0f), bNorth ? -90.0f : 90.0f);
+			}
+			++RoomNumber;
+		}
+		else if (L.B == Suite316)
+		{
+			Result.GuestDoors.Add(316, Door);
+		}
+	}
+
+	// ---------------------------------------------------------------- Dressing helpers
+	auto PropOr = [&](const TCHAR* MeshName, const FVector& Anchor, float Facing, bool bCentred, const FVector& FallbackSize, const TCHAR* FallbackMat)
+	{
+		if (UStaticMesh* Mesh = K.Mesh(MeshName))
+		{
+			return B.Prop(Mesh, Anchor, Facing, bCentred);
+		}
+		// Fallback: a box sitting on Anchor (centred) or against the wall behind Anchor.
+		const FVector Out = FRotator(0, Facing, 0).Vector();
+		const FVector Centre = Anchor + (bCentred ? FVector::ZeroVector : Out * FallbackSize.X * 0.5f) + FVector(0, 0, FallbackSize.Z * 0.5f);
+		return B.Box(Centre, FallbackSize, K.Mat(FallbackMat), FRotator(0, Facing, 0));
+	};
+	auto Lamp = [&](const FVector& At, float Candelas, const FLinearColor& Color, float Radius, bool bFlicker)
+	{
+		APointLight* Light = B.Light(At, Candelas, Color, Radius);
+		if (Light && bFlicker)
+		{
+			Result.FlickerLights.Add(Light);
+		}
+		return Light;
+	};
+	auto Sconce = [&](const FVector& WallPoint, float Facing, float Candelas)
+	{
+		B.Prop(K.Mesh(TEXT("SM_WallSconce")), WallPoint, Facing);
+		const FVector Out = FRotator(0, Facing, 0).Vector();
+		Lamp(WallPoint + Out * 32.0f + FVector(0, 0, 8.0f), Candelas, Tungsten, 420.0f, true);
+	};
+	auto Chandelier = [&](const FVector2D& At, float CeilingZ, bool bLarge, float Candelas)
+	{
+		UStaticMesh* Mesh = K.Mesh(bLarge ? TEXT("SM_Chandelier_Large") : TEXT("SM_Chandelier"));
+		if (!Mesh)
+		{
+			Mesh = K.Mesh(TEXT("SM_Chandelier"));
+		}
+		const float Drop = Mesh ? Mesh->GetBoundingBox().GetSize().Z : 100.0f;
+		B.Prop(Mesh, FVector(At.X, At.Y, CeilingZ - Drop), 90.0f, true);
+		Lamp(FVector(At.X, At.Y, CeilingZ - Drop * 0.6f), Candelas, Tungsten, bLarge ? 1700.0f : 1100.0f, false);
+	};
+
+	// ---------------------------------------------------------------- Grand Hall
+	Chandelier(FVector2D(1050, 0), 500.0f, true, 90.0f);
+	for (const FVector2D& C : { FVector2D(800, -300), FVector2D(800, 300) }) // the east pair would stand in the staircase
+	{
+		B.Prop(K.Mesh(TEXT("SM_Column_Round")), FVector(C.X, C.Y, 0), 90.0f, true, FVector(1.0f, 1.0f, 500.0f / 300.0f));
+	}
+	PropOr(TEXT("SM_GrandStair_Flight"), FVector(1480, -250, 0), 180.0f, false, FVector(300, 300, 20), TEXT("MI_Wood_WalnutDark"));
+	PropOr(TEXT("SM_Rug_Oval"), FVector(1050, 0, 1), 0.0f, true, FVector(400, 260, 1), TEXT("MI_Carpet_Plain"));
+	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(1180, -480, 0), 90.0f);
+	Result.EvidenceBoardSpot = FVector(800, 480, 120);
+	Lamp(FVector(700, 0, 260), 20.0f, Tungsten, 500.0f, true);
+
+	// ---------------------------------------------------------------- Ballroom
+	Chandelier(FVector2D(2100, 0), 700.0f, true, 70.0f);
+	Chandelier(FVector2D(2900, 0), 700.0f, true, 45.0f);
+	PropOr(TEXT("SM_BallroomStage"), FVector(3490, 0, 0), 180.0f, false, FVector(300, 600, 60), TEXT("MI_Wood_WalnutDark"));
+	PropOr(TEXT("SM_PianoUpright"), FVector(3200, -980, 0), 90.0f, false, FVector(60, 150, 130), TEXT("MI_Wood_WalnutDark"));
+	for (const float X : { 1900.0f, 2300.0f, 2700.0f })
+	{
+		for (const float Y : { -600.0f, -200.0f, 200.0f, 600.0f })
+		{
+			if (UStaticMesh* Table = K.Mesh(TEXT("SM_BallroomTable_Round")))
+			{
+				B.Prop(Table, FVector(X, Y, 0), 0.0f, true);
+			}
+			else
+			{
+				B.Box(FVector(X, Y, 37), FVector(140, 140, 74), K.Mat(TEXT("MI_Linen_Ivory")));
+			}
+			for (int32 Seat = 0; Seat < 4; ++Seat)
+			{
+				const float Yaw = Seat * 90.0f;
+				const FVector Dir = FRotator(0, Yaw, 0).Vector();
+				PropOr(TEXT("SM_BallroomChair"), FVector(X, Y, 0) + Dir * 105.0f, Yaw + 180.0f, true, FVector(45, 45, 90), TEXT("MI_Velvet_Burgundy"));
+			}
+		}
+	}
+	for (const float X : { 1800.0f, 2400.0f, 3000.0f })
+	{
+		PropOr(TEXT("SM_Curtain_Tall"), FVector(X, 990, 0), -90.0f, false, FVector(20, 200, 300), TEXT("MI_Velvet_Burgundy"));
+		PropOr(TEXT("SM_Curtain_Tall"), FVector(X, -990, 0), 90.0f, false, FVector(20, 200, 300), TEXT("MI_Velvet_Burgundy"));
+	}
+	Lamp(FVector(3300, 0, 300), 18.0f, Tungsten, 700.0f, true); // stage light
+	B.Ambient(K.Sound(TEXT("SFX_Amb_Ballroom_Loop")) ? K.Sound(TEXT("SFX_Amb_Ballroom_Loop")) : K.Sound(TEXT("SFX_RoomTone_Lobby_Loop")), FVector(2500, 0, 300), 900.0f, 400.0f, 0.8f, false);
+	Result.KnockLocations.Add(FVector(3400, 0, 150));
+
+	// ---------------------------------------------------------------- Alpine Bar
+	PropOr(TEXT("SM_BarBackShelf"), FVector(2000, 1780, 0), -90.0f, false, FVector(40, 400, 220), TEXT("MI_Wood_WalnutDark"));
+	PropOr(TEXT("SM_BarCounter_4m"), FVector(2000, 1640, 0), -90.0f, false, FVector(60, 400, 110), TEXT("MI_Wood_Walnut"));
+	for (float X = 1700.0f; X <= 2300.0f; X += 150.0f)
+	{
+		PropOr(TEXT("SM_BarStool"), FVector(X, 1530, 0), 90.0f, true, FVector(40, 40, 75), TEXT("MI_Velvet_Burgundy"));
+	}
+	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(1520, 1150, 0), 0.0f);
+	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(1520, 1350, 0), 0.0f);
+	Lamp(FVector(2000, 1550, 300), 28.0f, Tungsten, 700.0f, true);
+	Lamp(FVector(1650, 1250, 220), 12.0f, Tungsten, 450.0f, false);
+
+	// ---------------------------------------------------------------- Games Room
+	PropOr(TEXT("SM_BilliardTable"), FVector(1050, 900, 0), 0.0f, true, FVector(260, 150, 80), TEXT("MI_Fabric_ForestGreen"));
+	PropOr(TEXT("SM_CardTable"), FVector(780, 1150, 0), 0.0f, true, FVector(90, 90, 74), TEXT("MI_Fabric_ForestGreen"));
+	PropOr(TEXT("SM_ReadingChair_Wingback"), FVector(1480, 1150, 0), 180.0f, false, FVector(80, 80, 110), TEXT("MI_Fabric_Mustard"));
+	Lamp(FVector(1050, 900, 250), 30.0f, Tungsten, 500.0f, false);
+
+	// ---------------------------------------------------------------- Dining Room
+	Chandelier(FVector2D(2200, -1400), 450.0f, false, 40.0f);
+	for (const float X : { 1900.0f, 2500.0f })
+	{
+		PropOr(TEXT("SM_DiningTable_Long"), FVector(X, -1400, 0), 0.0f, true, FVector(400, 110, 76), TEXT("MI_Linen_Ivory"));
+		for (int32 Seat = 0; Seat < 4; ++Seat)
+		{
+			const float SX = X - 150.0f + Seat * 100.0f;
+			PropOr(TEXT("SM_DiningChair"), FVector(SX, -1490, 0), 90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
+			PropOr(TEXT("SM_DiningChair"), FVector(SX, -1310, 0), -90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
+		}
+	}
+
+	// ---------------------------------------------------------------- Kitchen
+	PropOr(TEXT("SM_KitchenRange"), FVector(3200, -1790, 0), 90.0f, false, FVector(80, 200, 95), TEXT("MI_Plastic_Black"));
+	PropOr(TEXT("SM_KitchenRange"), FVector(3600, -1790, 0), 90.0f, false, FVector(80, 200, 95), TEXT("MI_Plastic_Black"));
+	PropOr(TEXT("SM_KitchenIsland"), FVector(3400, -1400, 0), 0.0f, true, FVector(250, 110, 92), TEXT("MI_Plastic_Ivory"));
+	PropOr(TEXT("SM_KitchenCounter_2m"), FVector(3890, -1450, 0), 180.0f, false, FVector(65, 200, 92), TEXT("MI_Plastic_Ivory"));
+	PropOr(TEXT("SM_WalkInFridgeDoor"), FVector(3890, -1150, 0), 180.0f, false, FVector(20, 110, 220), TEXT("MI_Plastic_Ivory"));
+	PropOr(TEXT("SM_Sink_Steel"), FVector(2910, -1650, 0), 0.0f, false, FVector(65, 120, 92), TEXT("MI_Plastic_Ivory"));
+	if (UStaticMesh* Rack = K.Mesh(TEXT("SM_PotRack")))
+	{
+		B.Prop(Rack, FVector(3400, -1400, 220), 0.0f, true);
+	}
+	Lamp(FVector(3400, -1400, 330), 26.0f, Cold, 700.0f, true);
+	Result.KnockLocations.Add(FVector(3850, -1150, 150));
+
+	// ---------------------------------------------------------------- Service, Laundry, Boiler
+	for (const float Y : { -250.0f, 0.0f, 250.0f })
+	{
+		PropOr(TEXT("SM_Locker_Staff"), FVector(4290, Y, 0), 180.0f, false, FVector(50, 60, 190), TEXT("MI_Paint_Teal"));
+	}
+	PropOr(TEXT("SM_LinenCart"), FVector(3800, -700, 0), 30.0f, true, FVector(120, 60, 100), TEXT("MI_Linen_Ivory"));
+	Lamp(FVector(3900, 0, 260), 10.0f, Tungsten, 700.0f, true);
+	for (const float X : { 4550.0f, 4850.0f, 5150.0f })
+	{
+		PropOr(TEXT("SM_WashingMachine_Industrial"), FVector(X, -990, 0), 90.0f, false, FVector(100, 110, 130), TEXT("MI_Plastic_Ivory"));
+	}
+	PropOr(TEXT("SM_Ironing_Press"), FVector(4800, -300, 0), 0.0f, true, FVector(150, 70, 100), TEXT("MI_Plastic_Ivory"));
+	PropOr(TEXT("SM_LinenShelf"), FVector(5290, -500, 0), 180.0f, false, FVector(50, 150, 220), TEXT("MI_Wood_Walnut"));
+	Lamp(FVector(4800, -500, 260), 16.0f, Cold, 650.0f, true);
+	PropOr(TEXT("SM_Boiler"), FVector(4850, 550, 0), 0.0f, true, FVector(260, 180, 260), TEXT("MI_Plastic_Black"));
+	for (const float X : { 4300.0f, 4700.0f })
+	{
+		PropOr(TEXT("SM_PipeRun_4m"), FVector(X + 200.0f, 990, 260), -90.0f, false, FVector(20, 400, 20), TEXT("MI_Brass"));
+	}
+	Lamp(FVector(4850, 300, 80), 22.0f, Ember, 800.0f, false); // the firebox glow
+	B.Ambient(K.Sound(TEXT("SFX_Amb_Boiler_Loop")) ? K.Sound(TEXT("SFX_Amb_Boiler_Loop")) : K.Sound(TEXT("SFX_RoomTone_Corridor_Loop")), FVector(4850, 500, 150), 400.0f, 600.0f, 0.9f, true);
+	Result.KnockLocations.Add(FVector(5200, 900, 150));
+
+	// ---------------------------------------------------------------- West Gallery, Library, Study
+	Sconce(FVector(-1050, -690, 180), 90.0f, 14.0f);
+	B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(-1300, -110, 150), -90.0f);
+	B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(-800, -690, 150), 90.0f);
+
+	// Library: shelves all round (skipping the arch), a stone fireplace, wingbacks.
+	for (float Y = -1200.0f; Y <= 200.0f; Y += 105.0f)
+	{
+		if (FMath::Abs(Y - (-500.0f)) > 160.0f) // fireplace span on the west wall
+		{
+			PropOr(TEXT("SM_Bookshelf_Tall"), FVector(-2890, Y, 0), 0.0f, false, FVector(35, 100, 240), TEXT("MI_Wood_WalnutDark"));
+		}
+		if (FMath::Abs(Y - (-400.0f)) > 160.0f) // arch on the east wall
+		{
+			PropOr(TEXT("SM_Bookshelf_Tall"), FVector(-1510, Y, 0), 180.0f, false, FVector(35, 100, 240), TEXT("MI_Wood_WalnutDark"));
+		}
+	}
+	for (float X = -2750.0f; X <= -1650.0f; X += 105.0f)
+	{
+		PropOr(TEXT("SM_Bookshelf_Tall"), FVector(X, -1290, 0), 90.0f, false, FVector(35, 100, 240), TEXT("MI_Wood_WalnutDark"));
+		PropOr(TEXT("SM_Bookshelf_Tall"), FVector(X, 290, 0), -90.0f, false, FVector(35, 100, 240), TEXT("MI_Wood_WalnutDark"));
+	}
+	PropOr(TEXT("SM_Fireplace_Stone"), FVector(-2890, -500, 0), 0.0f, false, FVector(60, 240, 160), TEXT("MI_Marble_Cream"));
+	PropOr(TEXT("SM_ReadingChair_Wingback"), FVector(-2450, -650, 0), 180.0f, true, FVector(80, 80, 110), TEXT("MI_Velvet_Burgundy"));
+	PropOr(TEXT("SM_ReadingChair_Wingback"), FVector(-2450, -350, 0), 180.0f, true, FVector(80, 80, 110), TEXT("MI_Velvet_Burgundy"));
+	PropOr(TEXT("SM_SideTable_Round"), FVector(-2450, -500, 0), 0.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
+	PropOr(TEXT("SM_Rug_Oval"), FVector(-2500, -500, 1), 0.0f, true, FVector(380, 260, 1), TEXT("MI_Carpet_Plain"));
+	PropOr(TEXT("SM_Bookshelf_Ladder"), FVector(-2000, 270, 0), -90.0f, false, FVector(10, 50, 260), TEXT("MI_Wood_Walnut"));
+	Lamp(FVector(-2800, -500, 60), 30.0f, Ember, 700.0f, false); // the fire
+	PropOr(TEXT("SM_Lamp_Floor"), FVector(-1700, -1100, 0), 0.0f, true, FVector(30, 30, 160), TEXT("MI_Brass"));
+	Lamp(FVector(-1700, -1100, 160), 14.0f, Tungsten, 500.0f, true);
+	PropOr(TEXT("SM_Lamp_Floor"), FVector(-1700, 150, 0), 0.0f, true, FVector(30, 30, 160), TEXT("MI_Brass"));
+	Lamp(FVector(-1700, 150, 160), 12.0f, Tungsten, 500.0f, true);
+	Lamp(FVector(-2200, -500, 450), 8.0f, Tungsten, 900.0f, false); // the gallery rail light, barely there
+	Result.KnockLocations.Add(FVector(-2800, 200, 150));
+
+	// Manager's study
+	PropOr(TEXT("SM_ManagerDesk"), FVector(-1050, 490, 0), -90.0f, false, FVector(90, 180, 76), TEXT("MI_Wood_WalnutDark"));
+	PropOr(TEXT("SM_Chair_Desk"), FVector(-1050, 330, 0), -90.0f, true, FVector(50, 50, 100), TEXT("MI_Velvet_Burgundy"));
+	if (UStaticMesh* Typewriter = K.Mesh(TEXT("SM_Typewriter")))
+	{
+		const UStaticMesh* Desk = K.Mesh(TEXT("SM_ManagerDesk"));
+		const float DeskTop = Desk ? Desk->GetBoundingBox().Max.Z : 76.0f;
+		B.Prop(Typewriter, FVector(-1050, 440, DeskTop), -90.0f, true);
+	}
+	PropOr(TEXT("SM_FilingCabinet"), FVector(-620, 100, 0), 180.0f, false, FVector(60, 50, 130), TEXT("MI_Plastic_Black"));
+	PropOr(TEXT("SM_FilingCabinet"), FVector(-620, 200, 0), 180.0f, false, FVector(60, 50, 130), TEXT("MI_Plastic_Black"));
+	PropOr(TEXT("SM_Safe_Wall"), FVector(-1490, 250, 60), 0.0f, false, FVector(40, 60, 60), TEXT("MI_Plastic_Black"));
+	Lamp(FVector(-1050, 400, 180), 14.0f, Tungsten, 450.0f, false);
+
+	// ---------------------------------------------------------------- The long guest corridor
+	B.Box(FVector(1925, 2650, 0.5f), FVector(4100, 200, 1), K.Mat(TEXT("MI_Carpet_Plain")));
+	B.Box(FVector(1925, 2547, 0.6f), FVector(4100, 6, 1.2f), K.Mat(TEXT("MI_Brass")));
+	B.Box(FVector(1925, 2753, 0.6f), FVector(4100, 6, 1.2f), K.Mat(TEXT("MI_Brass")));
+	for (int32 Index = 0; Index < 10; ++Index)
+	{
+		const float X = 300.0f + Index * 400.0f;
+		const bool bNorth = Index % 2 == 0;
+		const bool bDead = Index == 3 || Index == 7 || Index == 8;
+		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
+	}
+	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
+	if (AKamraInteractProp* Lift = B.World->SpawnActor<AKamraInteractProp>(FVector(3960, 2650, 120), FRotator::ZeroRotator))
+	{
+		Lift->Volume->SetBoxExtent(FVector(15, 70, 110));
+		Lift->Prompt = LOCTEXT("CallLift", "Call the lift");
+		Lift->UseSound = K.Sound(TEXT("SFX_Elevator_Ding"));
+		Lift->EventName = TEXT("LiftCalled");
+		Lift->Lines = { LOCTEXT("Lift1", "Far above, something mechanical starts, then stops."), LOCTEXT("Lift2", "OUT OF SERVICE, says a card in the brass frame. The ink is wet.") };
+	}
+	Result.KnockLocations.Add(FVector(3900, 2650, 150));
+
+	// Suite 316: an open guest room with its bath (hide under the bed or in the wardrobe)
+	B.BedHide(FVector(1500, 3590, 0), -90.0f, false);
+	B.WardrobeHide(FVector(1110, 3250, 0), 0.0f);
+	PropOr(TEXT("SM_Bathtub"), FVector(1890, 3000, 0), 180.0f, false, FVector(80, 170, 60), TEXT("MI_Plastic_Ivory"));
+	PropOr(TEXT("SM_Sink_Pedestal"), FVector(1890, 3350, 0), 180.0f, false, FVector(50, 60, 90), TEXT("MI_Plastic_Ivory"));
+	B.Prop(K.Mesh(TEXT("SM_Nightstand")), FVector(1300, 3590, 0), -90.0f);
+	Lamp(FVector(1500, 3200, 240), 14.0f, Tungsten, 450.0f, true);
+	B.Ambient(K.Sound(TEXT("SFX_Amb_Bathrooms_Loop")), FVector(1800, 3000, 100), 150.0f, 400.0f, 0.7f, true);
+
+	// Linen room 321: shelves and carts, no working light
+	PropOr(TEXT("SM_LinenShelf"), FVector(3110, 3100, 0), 0.0f, false, FVector(50, 150, 220), TEXT("MI_Wood_Walnut"));
+	PropOr(TEXT("SM_LinenShelf"), FVector(3490, 3100, 0), 180.0f, false, FVector(50, 150, 220), TEXT("MI_Wood_Walnut"));
+	PropOr(TEXT("SM_LinenCart"), FVector(3300, 3250, 0), 10.0f, true, FVector(120, 60, 100), TEXT("MI_Linen_Ivory"));
+	B.Ambient(K.Sound(TEXT("SFX_Amb_Linen_Loop")), FVector(3300, 3100, 100), 150.0f, 300.0f, 0.7f, true);
+
+	// ---------------------------------------------------------------- The Winter Garden (frozen conservatory) and its glass walk
+	{
+		UMaterialInterface* Iron = K.Mat(TEXT("MI_Iron")) ? K.Mat(TEXT("MI_Iron")) : K.Mat(TEXT("MI_Plastic_Black"));
+		UMaterialInterface* Stone = K.Mat(TEXT("MI_Marble_Cream"));
+		// Iron mullions over the glass: verticals every 2 m, bands at 3 and 6 m.
+		auto Mullions = [&](const FRoomDef& R)
+		{
+			for (float X = R.Min.X; X <= R.Max.X; X += 200.0f)
+			{
+				for (const float Y : { R.Min.Y + 21.0f, R.Max.Y - 21.0f })
+				{
+					B.Box(FVector(X, Y, R.Height * 0.5f), FVector(8, 4, R.Height), Iron);
+				}
+			}
+			for (float Y = R.Min.Y; Y <= R.Max.Y; Y += 200.0f)
+			{
+				for (const float X : { R.Min.X + 21.0f, R.Max.X - 21.0f })
+				{
+					B.Box(FVector(X, Y, R.Height * 0.5f), FVector(4, 8, R.Height), Iron);
+				}
+			}
+			for (float Z = 300.0f; Z < R.Height; Z += 300.0f)
+			{
+				B.Box(FVector((R.Min.X + R.Max.X) * 0.5f, R.Min.Y + 21.0f, Z), FVector(R.Max.X - R.Min.X, 4, 6), Iron);
+				B.Box(FVector((R.Min.X + R.Max.X) * 0.5f, R.Max.Y - 21.0f, Z), FVector(R.Max.X - R.Min.X, 4, 6), Iron);
+				B.Box(FVector(R.Min.X + 21.0f, (R.Min.Y + R.Max.Y) * 0.5f, Z), FVector(4, R.Max.Y - R.Min.Y, 6), Iron);
+				B.Box(FVector(R.Max.X - 21.0f, (R.Min.Y + R.Max.Y) * 0.5f, Z), FVector(4, R.Max.Y - R.Min.Y, 6), Iron);
+			}
+			// Roof ribs
+			for (float X = R.Min.X + 200.0f; X < R.Max.X; X += 400.0f)
+			{
+				if (UStaticMesh* Truss = K.Mesh(TEXT("SM_GlassRoof_Truss")))
+				{
+					B.Prop(Truss, FVector(X, (R.Min.Y + R.Max.Y) * 0.5f, R.Height - 60.0f), 0.0f, true);
+				}
+				else
+				{
+					B.Box(FVector(X, (R.Min.Y + R.Max.Y) * 0.5f, R.Height - 8.0f), FVector(10, R.Max.Y - R.Min.Y, 14), Iron);
+				}
+			}
+		};
+		Mullions(Rooms[GlassWalk]);
+		Mullions(Rooms[WinterGarden]);
+
+		const FVector Centre(1200, -2800, 0);
+		// The frozen fountain
+		if (!B.Prop(K.Mesh(TEXT("SM_Fountain_Frozen")), Centre, 0.0f, true))
+		{
+			B.Box(Centre + FVector(0, 0, 30), FVector(320, 320, 60), Stone);
+			B.Box(Centre + FVector(0, 0, 62), FVector(290, 290, 6), K.Mat(TEXT("MI_Ice")));
+			B.Box(Centre + FVector(0, 0, 140), FVector(40, 40, 160), Stone);
+			B.Box(Centre + FVector(0, 0, 220), FVector(140, 140, 20), Stone);
+		}
+		// Dead palms in stone planters, in a ring
+		const FVector2D Palms[] = { FVector2D(450, -2350), FVector2D(1950, -2350), FVector2D(450, -3250), FVector2D(1950, -3250), FVector2D(300, -2800), FVector2D(2100, -2800), FVector2D(800, -3450), FVector2D(1600, -3450), FVector2D(800, -2150), FVector2D(1600, -2150) };
+		int32 PalmIndex = 0;
+		for (const FVector2D& P : Palms)
+		{
+			const FVector At(P.X, P.Y, 0.0f);
+			if (!B.Prop(K.Mesh(TEXT("SM_Planter_Stone")), At, 0.0f, true))
+			{
+				B.Box(At + FVector(0, 0, 45), FVector(110, 110, 90), Stone);
+			}
+			UStaticMesh* Palm = K.Mesh(PalmIndex % 2 ? TEXT("SM_DeadPalm_B") : TEXT("SM_DeadPalm_A"));
+			const float Lean = (PalmIndex % 3 - 1) * 4.0f;
+			if (AStaticMeshActor* Tree = B.Prop(Palm, At + FVector(0, 0, 80), PalmIndex * 37.0f, true))
+			{
+				Tree->SetActorRotation(Tree->GetActorRotation() + FRotator(Lean, 0, Lean * 0.5f));
+			}
+			else
+			{
+				// Greybox palm: a tall grey trunk with fronds hanging off the top
+				B.Box(At + FVector(0, 0, 80 + 250), FVector(30, 30, 500), K.Mat(TEXT("MI_PalmTrunk_Dead")), FRotator(Lean, PalmIndex * 37.0f, 0));
+				for (int32 Frond = 0; Frond < 5; ++Frond)
+				{
+					const FRotator Dir(-55.0f, PalmIndex * 37.0f + Frond * 72.0f, 0);
+					B.Box(At + FVector(0, 0, 560) + Dir.Vector() * 90.0f, FVector(200, 30, 4), K.Mat(TEXT("MI_Frond_Dead")), Dir);
+				}
+			}
+			++PalmIndex;
+		}
+		// Benches facing the fountain
+		for (int32 Bench = 0; Bench < 4; ++Bench)
+		{
+			const float Yaw = Bench * 90.0f + 45.0f;
+			const FVector At = Centre + FRotator(0, Yaw, 0).Vector() * 380.0f;
+			if (!B.Prop(K.Mesh(TEXT("SM_Bench_Iron")), At, Yaw + 180.0f, true))
+			{
+				B.Box(At + FVector(0, 0, 25), FVector(60, 160, 50), Iron, FRotator(0, Yaw, 0));
+			}
+		}
+		// Still figures among the palms (stone, or the guests' own shapes in pale stone)
+		for (const FVector& At : { FVector(650, -2600, 0), FVector(1800, -3050, 0), FVector(1150, -3450, 0) })
+		{
+			UStaticMesh* Figure = K.Mesh(TEXT("SM_GardenFigure")) ? K.Mesh(TEXT("SM_GardenFigure")) : K.Mesh(TEXT("SM_HollowGuest_A"));
+			if (AStaticMeshActor* Statue = B.Prop(Figure, At, FMath::Atan2(Centre.Y - At.Y, Centre.X - At.X) * 180.0f / PI, true))
+			{
+				Statue->GetStaticMeshComponent()->SetMaterial(0, Stone);
+				Statue->GetStaticMeshComponent()->SetMaterial(1, Stone);
+			}
+		}
+		// Snow that came in through broken panes
+		for (const FVector& At : { FVector(250, -3450, 0), FVector(2150, -2150, 0), FVector(2150, -3450, 0) })
+		{
+			B.Prop(K.Mesh(TEXT("SM_SnowDrift_A")), At, 30.0f, true);
+		}
+		if (UStaticMesh* Icicles = K.Mesh(TEXT("SM_Icicles_Row")))
+		{
+			for (float Y = -1900.0f; Y < -600.0f; Y += 220.0f)
+			{
+				B.Prop(Icicles, FVector(1050, Y, 300.0f), 90.0f, true);
+			}
+		}
+		if (AKamraSnowfall* Snow = B.World->SpawnActor<AKamraSnowfall>(FVector(1200, -2800, 450), FRotator::ZeroRotator))
+		{
+			Snow->Extent = FVector(1000, 750, 430);
+			Snow->FlakeCount = 700;
+			Snow->Wind = FVector(30, -20, 0);
+			Snow->FallSpeed = FVector2D(40.0f, 90.0f);
+			Snow->FlakeMaterial = K.Mat(TEXT("MI_SnowFlake")) ? K.Mat(TEXT("MI_SnowFlake")) : K.Mat(TEXT("MI_Linen_Ivory"));
+		}
+		// Moonlight, cold and high; nothing warm out here.
+		const FLinearColor Moon(0.5f, 0.62f, 1.0f);
+		Lamp(FVector(700, -2500, 820), 40.0f, Moon, 2600.0f, false);
+		Lamp(FVector(1700, -3100, 820), 30.0f, Moon, 2600.0f, false);
+		Lamp(FVector(1050, -1250, 300), 6.0f, Moon, 900.0f, true);
+		B.Ambient(K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")), FVector(1200, -2800, 300), 1000.0f, 600.0f, 0.8f, false);
+		Result.KnockLocations.Add(FVector(1200, -3500, 150));
+	}
+
+	// ---------------------------------------------------------------- Creature routes
+	const int32 HallDoor = Graph.Add(FVector(600, 0, 0), TEXT("GrandHall"));
+	const int32 Hall = Graph.Add(FVector(1050, 0, 0), TEXT("GrandHall"));
+	const int32 BallW = Graph.Add(FVector(1800, 0, 0), TEXT("Ballroom"));
+	const int32 BallC = Graph.Add(FVector(2500, 0, 0), TEXT("Ballroom"));
+	const int32 BallN = Graph.Add(FVector(2000, 850, 0), TEXT("Ballroom"));
+	const int32 BallS = Graph.Add(FVector(2000, -850, 0), TEXT("Ballroom"));
+	const int32 BallSE = Graph.Add(FVector(3200, -850, 0), TEXT("Ballroom"));
+	const int32 BallE = Graph.Add(FVector(3150, 600, 0), TEXT("Ballroom"));
+	const int32 BarN = Graph.Add(FVector(2000, 1350, 0), TEXT("AlpineBar"));
+	const int32 GamesN = Graph.Add(FVector(1050, 700, 0), TEXT("GamesRoom"));
+	const int32 DiningN = Graph.Add(FVector(2200, -1200, 0), TEXT("DiningRoom"));
+	const int32 DiningE = Graph.Add(FVector(2800, -1400, 0), TEXT("DiningRoom"));
+	const int32 KitchenC = Graph.Add(FVector(3150, -1250, 0), TEXT("Kitchen"));
+	const int32 ServiceC = Graph.Add(FVector(3900, 600, 0), TEXT("Service"));
+	const int32 ServiceS = Graph.Add(FVector(3900, -500, 0), TEXT("Service"));
+	const int32 LaundryC = Graph.Add(FVector(4600, -500, 0), TEXT("Laundry"));
+	const int32 BoilerC = Graph.Add(FVector(4550, 400, 0), TEXT("BoilerRoom"));
+	const int32 WestDoor = Graph.Add(FVector(-600, -380, 0), TEXT("WestGallery"));
+	const int32 Gallery = Graph.Add(FVector(-1050, -400, 0), TEXT("WestGallery"));
+	const int32 LibE = Graph.Add(FVector(-1800, -400, 0), TEXT("Library"));
+	const int32 LibC = Graph.Add(FVector(-2200, -800, 0), TEXT("Library"));
+	const int32 LibN = Graph.Add(FVector(-2200, 0, 0), TEXT("Library"));
+	const int32 StudyC = Graph.Add(FVector(-1050, 150, 0), TEXT("Study"));
+	const int32 Corr0 = Graph.Add(FVector(0, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Corr1 = Graph.Add(FVector(1000, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Corr2 = Graph.Add(FVector(1500, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Corr3 = Graph.Add(FVector(2500, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Corr4 = Graph.Add(FVector(3300, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Corr5 = Graph.Add(FVector(3850, 2650, 0), TEXT("GuestCorridor"));
+	const int32 Suite = Graph.Add(FVector(1500, 3100, 0), TEXT("Suite316"));
+	const int32 Linen = Graph.Add(FVector(3300, 2950, 0), TEXT("Linen321"));
+	const int32 WalkN = Graph.Add(FVector(1050, -650, 0), TEXT("GlassWalk"));
+	const int32 WalkS = Graph.Add(FVector(1050, -1900, 0), TEXT("GlassWalk"));
+	const int32 GardenN = Graph.Add(FVector(1050, -2250, 0), TEXT("WinterGarden"));
+	const int32 GardenW = Graph.Add(FVector(600, -3000, 0), TEXT("WinterGarden"));
+	const int32 GardenE = Graph.Add(FVector(1800, -2600, 0), TEXT("WinterGarden"));
+	const int32 GardenS = Graph.Add(FVector(1200, -3400, 0), TEXT("WinterGarden"));
+	for (const FIntPoint& L : {
+		FIntPoint(HallDoor, Hall), FIntPoint(Hall, BallW), FIntPoint(BallW, BallC), FIntPoint(BallW, BallN), FIntPoint(BallW, BallS), FIntPoint(BallC, BallN),
+		FIntPoint(BallC, BallS), FIntPoint(BallC, BallE), FIntPoint(BallC, BallSE), FIntPoint(BallN, BarN), FIntPoint(Hall, GamesN), FIntPoint(BallS, DiningN),
+		FIntPoint(DiningN, DiningE), FIntPoint(DiningE, KitchenC), FIntPoint(BallSE, KitchenC), FIntPoint(BallE, ServiceC), FIntPoint(ServiceC, ServiceS),
+		FIntPoint(ServiceS, LaundryC), FIntPoint(ServiceC, BoilerC), FIntPoint(WestDoor, Gallery), FIntPoint(Gallery, LibE), FIntPoint(LibE, LibC), FIntPoint(LibE, LibN),
+		FIntPoint(LibC, LibN), FIntPoint(Gallery, StudyC), FIntPoint(Corr0, Corr1), FIntPoint(Corr1, Corr2), FIntPoint(Corr2, Corr3), FIntPoint(Corr3, Corr4),
+		FIntPoint(Corr4, Corr5), FIntPoint(Corr2, Suite), FIntPoint(Corr4, Linen), FIntPoint(Hall, WalkN), FIntPoint(WalkN, WalkS), FIntPoint(WalkS, GardenN),
+		FIntPoint(GardenN, GardenW), FIntPoint(GardenN, GardenE), FIntPoint(GardenW, GardenS), FIntPoint(GardenE, GardenS) })
+	{
+		Graph.Link(L.X, L.Y);
+	}
+	if (Graph.IsValidIndex(Links.LobbyCentreNode))
+	{
+		Graph.Link(Links.LobbyCentreNode, HallDoor);
+		Graph.Link(Links.LobbyCentreNode, WestDoor);
+	}
+	if (Graph.IsValidIndex(Links.CorridorEndNode))
+	{
+		Graph.Link(Links.CorridorEndNode, Corr0);
+	}
+	return Result;
+}
+
+#undef LOCTEXT_NAMESPACE

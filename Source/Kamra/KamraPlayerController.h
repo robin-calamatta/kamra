@@ -8,6 +8,8 @@
 
 class UInputMappingContext;
 class UUserWidget;
+struct FInputKeyEventArgs;
+class UKamraMenuInputComponent;
 
 /**
  *  Simple first person Player Controller
@@ -25,6 +27,10 @@ public:
 	AKamraPlayerController();
 
 protected:
+
+	/** Menu navigation and pause (runtime Enhanced Input actions) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Input")
+	TObjectPtr<UKamraMenuInputComponent> MenuInput;
 
 	/** Input Mapping Contexts */
 	UPROPERTY(EditAnywhere, Category="Input|Input Mappings")
@@ -54,4 +60,25 @@ protected:
 
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
+
+	/** Tracks whether the last key came from a gamepad, so prompts show the right glyph */
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+public:
+
+	/** Console: save a checkpoint now (QA / debugging) */
+	UFUNCTION(Exec)
+	void KamraSave();
+
+	/** Console: load the last checkpoint (QA / debugging) */
+	UFUNCTION(Exec)
+	void KamraLoad();
+
+	/** Console: visual QA. Visits fixed viewpoints and saves screenshots to Saved/Screenshots/KamraTour. Pass 1 to quit afterwards. */
+	UFUNCTION(Exec)
+	void KamraPhotoTour(int32 QuitWhenDone = 0);
+
+	/** Console: QA autoplay of the slice in the real level. Mode: "" (full run) or "death". Quit: 1 to quit afterwards. */
+	UFUNCTION(Exec)
+	void KamraAutoplay(const FString& Mode, int32 QuitWhenDone = 0);
 };

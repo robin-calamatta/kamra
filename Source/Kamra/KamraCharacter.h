@@ -11,6 +11,12 @@ class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
 class UInputAction;
+class UInputMappingContext;
+class UKamraInteractionComponent;
+class UKamraInventoryComponent;
+class UKamraFootstepComponent;
+class USpotLightComponent;
+class USoundBase;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -31,7 +37,118 @@ class AKamraCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FirstPersonCameraComponent;
 
+	/** Finds and uses interactables in front of the camera */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UKamraInteractionComponent> InteractionComponent;
+
+	/** Carried items */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UKamraInventoryComponent> InventoryComponent;
+
+	/** Plays footsteps while walking */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UKamraFootstepComponent> FootstepComponent;
+
+	/** Hand torch: lights the way, but light carries. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USpotLightComponent> Flashlight;
+
+public:
+	// ---- Movement tuning (cm/s)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Movement")
+	float KamraWalkSpeed = 300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Movement")
+	float KamraSprintSpeed = 560.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Movement")
+	float KamraCrouchSpeed = 140.0f;
+
+	/** Seconds of sprinting from full breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Movement")
+	float StaminaSeconds = 4.5f;
+
+	/** Seconds to recover full breath. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Movement")
+	float StaminaRecoverySeconds = 7.0f;
+
+	/** Throw speed for bottles (cm/s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Tools")
+	float ThrowSpeed = 1300.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Tools")
+	TSoftObjectPtr<USoundBase> ThrowSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Kamra|Tools")
+	TSoftObjectPtr<USoundBase> FlashlightSound;
+
+	UFUNCTION(BlueprintPure, Category = "Kamra|Movement")
+	float GetStamina01() const { return Stamina; }
+
+	UFUNCTION(BlueprintPure, Category = "Kamra|Movement")
+	bool IsSprinting() const { return bSprinting; }
+
+	UFUNCTION(BlueprintPure, Category = "Kamra|Tools")
+	bool IsFlashlightOn() const;
+
+	/** Throws a bottle from the inventory, if carried. Returns true if thrown. */
+	UFUNCTION(BlueprintCallable, Category = "Kamra|Tools")
+	bool ThrowBottle();
+
+	UFUNCTION(BlueprintCallable, Category = "Kamra|Tools")
+	void ToggleFlashlight();
+
+	/** True while in a hiding spot. */
+	UFUNCTION(BlueprintPure, Category = "Kamra")
+	bool IsHiding() const;
+
+	/** Freeze/unfreeze all player control (death, cutaways). */
+	UFUNCTION(BlueprintCallable, Category = "Kamra")
+	void SetControlLocked(bool bLocked) { bControlLocked = bLocked; }
+
+	virtual void Tick(float DeltaSeconds) override;
+
 protected:
+	void DoSprintStart();
+	void DoSprintEnd();
+	void DoCrouchToggle();
+	void DoThrow();
+	void DoFlashlight();
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeSprintAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeCrouchAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeThrowAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeFlashlightAction;
+
+	float Stamina = 1.0f;
+	bool bSprintHeld = false;
+	bool bSprinting = false;
+	bool bControlLocked = false;
+
+protected:
+
+	/** Interact Input Action. If empty, a runtime action bound to E / gamepad face-left is created. */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	TObjectPtr<UInputAction> InteractAction;
+
+	/** Toggle Inventory Input Action. If empty, a runtime action bound to Tab / gamepad d-pad up is created. */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	TObjectPtr<UInputAction> InventoryAction;
+
+	/** Mapping context for the interaction actions. If empty, a runtime context is created with the defaults above. */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	TObjectPtr<UInputMappingContext> InteractionMappingContext;
+
+	/** Priority of InteractionMappingContext */
+	UPROPERTY(EditAnywhere, Category ="Input")
+	int32 InteractionMappingPriority = 1;
 
 	/** Jump Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")
@@ -76,11 +193,35 @@ protected:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpEnd();
 
+	/** Handles interact inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoInteract();
+
+	/** Handles inventory toggle inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoToggleInventory();
+
 protected:
 
 	/** Set up input action bindings */
 	virtual void SetupPlayerInputComponent(UInputComponent* InputComponent) override;
-	
+
+	/** Creates default interaction input objects if none were assigned */
+	void EnsureInteractionInput();
+
+	/** Adds the interaction mapping context for the local player */
+	void AddInteractionMappingContext();
+
+	/** Runtime-created input objects (used only when no assets are assigned) */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeInteractAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeInventoryAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> RuntimeMappingContext;
+
 
 public:
 
@@ -89,6 +230,12 @@ public:
 
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
+
+	/** Returns the interaction component **/
+	UKamraInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
+
+	/** Returns the inventory component **/
+	UKamraInventoryComponent* GetInventoryComponent() const { return InventoryComponent; }
 
 };
 

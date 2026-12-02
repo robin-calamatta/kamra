@@ -1,0 +1,438 @@
+// KAMRA — minimal canvas HUD: focus dot, interaction prompt, messages, inventory list.
+
+#include "UI/KamraHUD.h"
+
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Interaction/KamraInteractionComponent.h"
+#include "Inventory/KamraInventoryComponent.h"
+#include "Gameplay/KamraHidingSpot.h"
+#include "KamraCharacter.h"
+#include "KamraGameMode.h"
+#include "Kismet/GameplayStatics.h"
+#include "Save/KamraProfile.h"
+
+#define LOCTEXT_NAMESPACE "Kamra"
+
+AKamraHUD::AKamraHUD()
+{
+}
+
+UFont* AKamraHUD::GetHUDFont() const
+{
+	if (Font)
+	{
+		return Font;
+	}
+	return GEngine ? GEngine->GetMediumFont() : nullptr;
+}
+
+void AKamraHUD::ShowMessage(const FText& Message, float Duration)
+{
+	if (Message.IsEmpty())
+	{
+		return;
+	}
+
+	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	const double Length = Duration > 0.0f ? Duration : DefaultMessageDuration;
+
+	// Repeating the same line refreshes it instead of stacking duplicates.
+	Messages.RemoveAll([&Message](const FTimedMessage& M) { return M.Text.EqualTo(Message); });
+	Messages.Add({ Message, Now + Length, Length });
+
+	constexpr int32 MaxMessages = 4;
+	while (Messages.Num() > MaxMessages)
+	{
+		Messages.RemoveAt(0);
+	}
+}
+
+void AKamraHUD::ShowMessageFor(const AActor* Actor, const FText& Message, float Duration)
+{
+	const APawn* Pawn = Cast<APawn>(Actor);
+	const APlayerController* PC = Pawn ? Cast<APlayerController>(Pawn->GetController()) : Cast<APlayerController>(Actor);
+	if (PC && PC->IsLocalController())
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			HUD->ShowMessage(Message, Duration);
+		}
+	}
+}
+
+void AKamraHUD::DrawShadowedText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
+{
+	UFont* HUDFont = GetHUDFont();
+	if (!Canvas || !HUDFont)
+	{
+		return;
+	}
+	const float Alpha = Color.A;
+	DrawText(Text, FLinearColor(0.0f, 0.0f, 0.0f, 0.75f * Alpha), X + 1.5f, Y + 1.5f, HUDFont, Scale);
+	DrawText(Text, Color, X, Y, HUDFont, Scale);
+}
+
+void AKamraHUD::DrawHUD()
+{
+	Super::DrawHUD();
+
+	if (!Canvas)
+	{
+		return;
+	}
+
+	if (!bGameplayUIHidden && !Menu.IsOpen())
+	{
+		DrawHidingOverlay();
+		DrawFocusAndPrompt();
+		DrawStamina();
+	}
+	DrawMessages();
+	if (bInventoryOpen && !Menu.IsOpen())
+	{
+		DrawInventory();
+	}
+	DrawFadeAndCard();
+	if (Menu.IsOpen())
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+		DrawMenuPanel(Canvas->ClipX * 0.5f - 300.0f * UIScale, Canvas->ClipY * 0.28f, 600.0f * UIScale,
+			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
+	}
+}
+
+void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption)
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(WorldContext);
+	if (Profile && !Profile->GetSettings().bSoundCaptions)
+	{
+		return;
+	}
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0))
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			HUD->ShowMessage(FText::Format(LOCTEXT("CaptionFormat", "[{0}]"), Caption), 3.0f);
+		}
+	}
+}
+
+void AKamraHUD::FadeTo(float Alpha, float Seconds)
+{
+	FadeFrom = FadeAlpha;
+	FadeTarget = FMath::Clamp(Alpha, 0.0f, 1.0f);
+	FadeDuration = FMath::Max(0.0f, Seconds);
+	FadeStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	if (FadeDuration <= 0.0f)
+	{
+		FadeAlpha = FadeTarget;
+	}
+}
+
+void AKamraHUD::ShowCard(const FText& Title, const FText& Subtitle)
+{
+	CardTitle = Title;
+	CardSubtitle = Subtitle;
+	CardStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+}
+
+void AKamraHUD::DrawFadeAndCard()
+{
+	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	if (FadeDuration > 0.0f)
+	{
+		const float T = FMath::Clamp(static_cast<float>((Now - FadeStart) / FadeDuration), 0.0f, 1.0f);
+		FadeAlpha = FMath::Lerp(FadeFrom, FadeTarget, T);
+	}
+	if (FadeAlpha > 0.001f)
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, FadeAlpha), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+	}
+	if (CardTitle.IsEmpty() && CardSubtitle.IsEmpty())
+	{
+		return;
+	}
+	UFont* HUDFont = GetHUDFont();
+	UFont* Large = GEngine ? GEngine->GetLargeFont() : HUDFont;
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Alpha = FMath::Clamp(static_cast<float>((Now - CardStart) / 1.5), 0.0f, 1.0f);
+	float W = 0.0f, H = 0.0f;
+	const FString Title = CardTitle.ToString();
+	GetTextSize(Title, W, H, Large, 1.6f * UIScale);
+	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.42f, Large, 1.6f * UIScale);
+	const FString Sub = CardSubtitle.ToString();
+	float SW = 0.0f, SH = 0.0f;
+	GetTextSize(Sub, SW, SH, HUDFont, 1.0f * UIScale);
+	const float SubAlpha = FMath::Clamp(static_cast<float>((Now - CardStart - 1.0) / 1.5), 0.0f, 1.0f);
+	DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, Canvas->ClipY * 0.42f + H + 24.0f * UIScale, HUDFont, 1.0f * UIScale);
+}
+
+void AKamraHUD::DrawHidingOverlay()
+{
+	const AKamraHidingSpot* Spot = AKamraHidingSpot::FindSpotOf(GetOwningPawn());
+	if (!Spot)
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	if (Spot->SpotKind == TEXT("Wardrobe"))
+	{
+		// Looking out between louvres: dark slats with thin gaps.
+		const float Slat = H / 14.0f;
+		for (int32 Index = 0; Index < 14; ++Index)
+		{
+			DrawRect(FLinearColor(0.012f, 0.008f, 0.006f, 0.97f), 0.0f, Index * Slat, W, Slat * 0.72f);
+		}
+	}
+	else
+	{
+		// Under the bed: the frame and blanket close above, the floor ahead.
+		DrawRect(FLinearColor(0.01f, 0.008f, 0.006f, 0.98f), 0.0f, 0.0f, W, H * 0.58f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), 0.0f, H * 0.58f, W, H * 0.04f);
+	}
+	const FString Hint = bUsingGamepad ? TEXT("[X] Leave") : TEXT("[E] Leave");
+	DrawShadowedText(Hint, 40.0f, H - 60.0f, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.5f), H / 1080.0f);
+}
+
+void AKamraHUD::DrawStamina()
+{
+	const AKamraCharacter* Character = Cast<AKamraCharacter>(GetOwningPawn());
+	if (!Character || Character->GetStamina01() >= 0.999f)
+	{
+		return;
+	}
+	// A thin, quiet line under the focus dot while out of breath.
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Width = 120.0f * UIScale * Character->GetStamina01();
+	DrawRect(FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.25f), Canvas->ClipX * 0.5f - Width * 0.5f, Canvas->ClipY * 0.5f + 90.0f * UIScale, Width, 2.0f * UIScale);
+}
+
+void AKamraHUD::OpenPauseMenu()
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bHasGameMode = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)) != nullptr;
+	TWeakObjectPtr<AKamraHUD> WeakThis(this);
+
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("Paused", "PAUSED");
+
+	FKamraMenuItem Resume;
+	Resume.Label = LOCTEXT("Resume", "Resume");
+	Resume.OnConfirm = [WeakThis]()
+	{
+		if (WeakThis.IsValid()) { WeakThis->Menu.Close(); WeakThis->SyncOpenState(); }
+	};
+	Page.Items.Add(Resume);
+
+	FKamraMenuItem Settings;
+	Settings.Label = LOCTEXT("GuestServicesItem", "Guest Services");
+	Settings.OnConfirm = [WeakThis, Profile]()
+	{
+		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile)); }
+	};
+	Page.Items.Add(Settings);
+
+	FKamraMenuItem Restart;
+	Restart.Label = LOCTEXT("Restart", "Start the night again");
+	Restart.OnConfirm = [WeakThis]()
+	{
+		if (!WeakThis.IsValid()) { return; }
+		WeakThis->Menu.Close();
+		WeakThis->SyncOpenState();
+		if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(WeakThis.Get()))) { GM->RestartExpedition(); }
+	};
+	Restart.IsVisible = [bHasGameMode]() { return bHasGameMode; };
+	Page.Items.Add(Restart);
+
+	FKamraMenuItem Title;
+	Title.Label = LOCTEXT("ToTitle", "Return to the front desk");
+	Title.OnConfirm = [WeakThis]()
+	{
+		if (!WeakThis.IsValid()) { return; }
+		WeakThis->Menu.Close();
+		WeakThis->SyncOpenState();
+		if (AKamraGameMode* GM = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(WeakThis.Get()))) { GM->ReturnToTitle(); }
+	};
+	Title.IsVisible = [bHasGameMode]() { return bHasGameMode; };
+	Page.Items.Add(Title);
+
+	Menu.Close();
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::OpenMenu(const FKamraMenuPage& Page)
+{
+	Menu.Close();
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::CloseMenu()
+{
+	Menu.Close();
+	SyncOpenState();
+}
+
+void AKamraHUD::HandlePauseInput()
+{
+	if (Menu.IsOpen())
+	{
+		HandleMenuInput(EKamraMenuInput::Back);
+	}
+	else if (FadeAlpha < 0.5f)
+	{
+		OpenPauseMenu();
+	}
+}
+
+void AKamraHUD::OnMenuOpenChanged(bool bOpen)
+{
+	Super::OnMenuOpenChanged(bOpen);
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->SetPause(bOpen);
+	}
+}
+
+void AKamraHUD::DrawFocusAndPrompt()
+{
+	const APawn* Pawn = GetOwningPawn();
+	const UKamraInteractionComponent* Interaction = Pawn ? Pawn->FindComponentByClass<UKamraInteractionComponent>() : nullptr;
+	const bool bFocused = Interaction && Interaction->GetFocusedActor() != nullptr;
+
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float CX = Canvas->ClipX * 0.5f;
+	const float CY = Canvas->ClipY * 0.5f;
+
+	if (bShowFocusDot)
+	{
+		// A faint dot, brighter and larger when something can be used.
+		const float Size = (bFocused ? 5.0f : 3.0f) * UIScale;
+		const FLinearColor DotColor = bFocused ? AccentColor : FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.35f);
+		DrawRect(DotColor, CX - Size * 0.5f, CY - Size * 0.5f, Size, Size);
+	}
+
+	if (!bFocused)
+	{
+		return;
+	}
+
+	UFont* HUDFont = GetHUDFont();
+	if (!HUDFont)
+	{
+		return;
+	}
+
+	const FString Glyph = bUsingGamepad ? TEXT("[X]") : TEXT("[E]");
+	const FString Prompt = Interaction->GetFocusedPrompt().ToString();
+	const float Scale = 1.1f * UIScale;
+
+	float GlyphW = 0.0f, GlyphH = 0.0f, PromptW = 0.0f, PromptH = 0.0f;
+	GetTextSize(Glyph, GlyphW, GlyphH, HUDFont, Scale);
+	GetTextSize(Prompt, PromptW, PromptH, HUDFont, Scale);
+
+	const float Gap = 10.0f * UIScale;
+	const float TotalW = GlyphW + Gap + PromptW;
+	const float X = CX - TotalW * 0.5f;
+	const float Y = CY + 40.0f * UIScale;
+
+	DrawShadowedText(Glyph, X, Y, AccentColor, Scale);
+	DrawShadowedText(Prompt, X + GlyphW + Gap, Y, TextColor, Scale);
+}
+
+void AKamraHUD::DrawMessages()
+{
+	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	Messages.RemoveAll([Now](const FTimedMessage& M) { return M.ExpireTime <= Now; });
+
+	UFont* HUDFont = GetHUDFont();
+	if (!HUDFont || Messages.Num() == 0)
+	{
+		return;
+	}
+
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Scale = 1.0f * UIScale;
+	float Y = Canvas->ClipY * 0.78f;
+
+	for (const FTimedMessage& Message : Messages)
+	{
+		// Fade in quickly, hold, fade out over the last second.
+		const double Remaining = Message.ExpireTime - Now;
+		const double Elapsed = Message.Duration - Remaining;
+		const float Alpha = static_cast<float>(FMath::Clamp(FMath::Min(Elapsed / 0.2, Remaining / 1.0), 0.0, 1.0));
+
+		const FString Text = Message.Text.ToString();
+		float W = 0.0f, H = 0.0f;
+		GetTextSize(Text, W, H, HUDFont, Scale);
+
+		FLinearColor Color = TextColor;
+		Color.A = Alpha;
+		DrawShadowedText(Text, (Canvas->ClipX - W) * 0.5f, Y, Color, Scale);
+		Y += H + 6.0f * UIScale;
+	}
+}
+
+void AKamraHUD::DrawInventory()
+{
+	const APawn* Pawn = GetOwningPawn();
+	const UKamraInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UKamraInventoryComponent>() : nullptr;
+	UFont* HUDFont = GetHUDFont();
+	if (!HUDFont)
+	{
+		return;
+	}
+
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float X = 80.0f * UIScale;
+	float Y = 120.0f * UIScale;
+	const float LineGap = 8.0f * UIScale;
+
+	// Dim panel behind the list.
+	DrawRect(FLinearColor(0.05f, 0.03f, 0.03f, 0.6f), X - 24.0f * UIScale, Y - 24.0f * UIScale, 520.0f * UIScale, Canvas->ClipY - 2.0f * (Y - 24.0f * UIScale));
+
+	DrawShadowedText(LOCTEXT("InventoryTitle", "CARRIED").ToString(), X, Y, AccentColor, 1.3f * UIScale);
+	Y += 48.0f * UIScale;
+
+	if (!Inventory || Inventory->GetItems().Num() == 0)
+	{
+		DrawShadowedText(LOCTEXT("InventoryEmpty", "Nothing.").ToString(), X, Y, TextColor, 1.0f * UIScale);
+		return;
+	}
+
+	for (const FKamraInventoryItem& Item : Inventory->GetItems())
+	{
+		FString Line = Item.DisplayName.ToString();
+		if (Item.Quantity > 1)
+		{
+			Line += FString::Printf(TEXT("  x%d"), Item.Quantity);
+		}
+		if (Item.bIsEvidence)
+		{
+			Line += TEXT("   (evidence)");
+		}
+
+		float W = 0.0f, H = 0.0f;
+		GetTextSize(Line, W, H, HUDFont, UIScale);
+		DrawShadowedText(Line, X, Y, TextColor, UIScale);
+		Y += H + LineGap;
+
+		if (!Item.Description.IsEmpty())
+		{
+			const FString Desc = Item.Description.ToString();
+			GetTextSize(Desc, W, H, HUDFont, 0.8f * UIScale);
+			DrawShadowedText(Desc, X + 16.0f * UIScale, Y, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.7f), 0.8f * UIScale);
+			Y += H + LineGap * 2.0f;
+		}
+	}
+}
+
+#undef LOCTEXT_NAMESPACE

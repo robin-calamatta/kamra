@@ -14,6 +14,7 @@ public class Kamra : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
+			"GameplayTags",
 			"AIModule",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
@@ -21,7 +22,13 @@ public class Kamra : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "AssetRegistry" });
+
+		// Editor-only: asset import and material authoring used by the KAMRA commandlets.
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetTools", "MaterialEditor" });
+		}
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Kamra",

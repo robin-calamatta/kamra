@@ -1,0 +1,511 @@
+// KAMRA — the slice's horror director: authored beats, quiet-period pacing, dread, and the escape.
+
+#include "Gameplay/KamraHorrorDirector.h"
+
+#include "Components/AudioComponent.h"
+#include "Engine/World.h"
+#include "Gameplay/KamraEventActors.h"
+#include "Gameplay/KamraHidingSpot.h"
+#include "Engine/PointLight.h"
+#include "Components/LightComponent.h"
+#include "Interaction/KamraDoor.h"
+#include "Interaction/KamraPickup.h"
+#include "Inventory/KamraInventoryComponent.h"
+#include "Kamra.h"
+#include "KamraGameMode.h"
+#include "KamraGameplayTags.h"
+#include "Kismet/GameplayStatics.h"
+#include "Save/KamraProfile.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
+#include "UI/KamraHUD.h"
+
+#define LOCTEXT_NAMESPACE "Kamra"
+
+namespace KamraDiscovery
+{
+	const FName Room312Unlocked(TEXT("Room312Unlocked"));
+	const FName SecondExit(TEXT("SecondExit"));
+}
+
+AKamraHorrorDirector::AKamraHorrorDirector()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.25f;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+APawn* AKamraHorrorDirector::PlayerPawn() const
+{
+	return UGameplayStatics::GetPlayerPawn(this, 0);
+}
+
+void AKamraHorrorDirector::BeginPlay()
+{
+	Super::BeginPlay();
+	Random.GenerateNewSeed();
+
+	for (AKamraEventTrigger* Trigger : Triggers)
+	{
+		if (Trigger)
+		{
+			Trigger->OnEvent.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleEvent);
+		}
+	}
+	if (Bell)
+	{
+		Bell->OnEvent.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleEvent);
+	}
+	if (Room312Door)
+	{
+		Room312Door->OnUnlocked.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleRoom312Unlocked);
+	}
+	if (Nursery)
+	{
+		Nursery->OnStageChanged.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleNurseryStage);
+	}
+	if (PhotoPickup)
+	{
+		PhotoPickup->OnPickedUp.AddUniqueDynamic(this, &AKamraHorrorDirector::HandlePhotoTaken);
+	}
+	if (Creature)
+	{
+		Creature->OnCaughtPlayer.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleCaught);
+		Creature->OnStateChanged.AddUniqueDynamic(this, &AKamraHorrorDirector::HandleCreatureState);
+	}
+	if (DreadBed)
+	{
+		DreadAudio = UGameplayStatics::CreateSound2D(this, DreadBed, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		if (DreadAudio)
+		{
+			DreadAudio->SetVolumeMultiplier(0.001f);
+			DreadAudio->Play();
+		}
+	}
+	if (Heartbeat)
+	{
+		HeartAudio = UGameplayStatics::CreateSound2D(this, Heartbeat, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		if (HeartAudio)
+		{
+			HeartAudio->SetVolumeMultiplier(0.001f);
+			HeartAudio->Play();
+		}
+	}
+	if (HideBreath)
+	{
+		HideBreathAudio = UGameplayStatics::CreateSound2D(this, HideBreath, 1.0f, 1.0f, 0.0f, nullptr, false, false);
+		if (HideBreathAudio)
+		{
+			HideBreathAudio->SetVolumeMultiplier(0.001f);
+			HideBreathAudio->Play();
+		}
+	}
+	for (APointLight* Light : FlickerLights)
+	{
+		BaseIntensities.Add(Light ? Light->GetLightComponent()->Intensity : 0.0f);
+	}
+	NextQuietKnock = Random.FRandRange(QuietKnockInterval.X * 0.5f, QuietKnockInterval.Y * 0.5f);
+}
+
+void AKamraHorrorDirector::TickFlicker(float DeltaSeconds)
+{
+	FlickerSoundCooldown -= DeltaSeconds;
+	const bool bCreatureOut = Creature && Creature->GetState() != EKamraCreatureState::Dormant;
+	for (int32 Index = 0; Index < FlickerLights.Num(); ++Index)
+	{
+		APointLight* Light = FlickerLights[Index];
+		if (!Light || !BaseIntensities.IsValidIndex(Index) || BaseIntensities[Index] <= 0.0f)
+		{
+			continue;
+		}
+		const float Distance = bCreatureOut ? FVector::Dist(Light->GetActorLocation(), Creature->GetActorLocation()) : BIG_NUMBER;
+		const float Nearness = FMath::Clamp(1.0f - Distance / FlickerRadius, 0.0f, 1.0f);
+		// Near the creature the bulb browns out and stutters; otherwise a very rare single blink.
+		const bool bStutter = Nearness > 0.0f ? Random.FRand() < 0.35f + Nearness * 0.5f : Random.FRand() < 0.002f;
+		const float Scale = bStutter ? Random.FRandRange(0.0f, 0.5f) : 1.0f - Nearness * 0.4f;
+		Light->GetLightComponent()->SetIntensity(BaseIntensities[Index] * Scale);
+		if (bStutter && FlickerSound && FlickerSoundCooldown <= 0.0f)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, FlickerSound, Light->GetActorLocation(), 0.6f);
+			FlickerSoundCooldown = 2.5f;
+		}
+	}
+}
+
+void AKamraHorrorDirector::StartExpedition()
+{
+	bStarted = true;
+	APawn* Pawn = PlayerPawn();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	if (!Profile)
+	{
+		return;
+	}
+	Profile->BeginExpedition(Pawn ? Pawn->FindComponentByClass<UKamraInventoryComponent>() : nullptr);
+
+	// Fade in from black over a short card: the first arrival, or a quieter line after a death.
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
+		{
+			const int32 Deaths = Profile->GetProfile()->Deaths;
+			HUD->FadeTo(1.0f, 0.0f);
+			HUD->FadeTo(0.0f, 5.0f);
+			if (!ArrivalTitle.IsEmpty())
+			{
+				HUD->ShowCard(ArrivalTitle, ArrivalSubtitle);
+			}
+			else if (Profile->GetProfile()->bCompletedSlice)
+			{
+				HUD->ShowCard(LOCTEXT("HubTitle", "THE FRONT DESK"), LOCTEXT("HubSub", "The night clerk is waiting. There are other rooms."));
+			}
+			else
+			{
+				HUD->ShowCard(LOCTEXT("ArriveTitle", "HOTEL KAMRA"),
+					Deaths == 0 ? LOCTEXT("ArriveSub", "The pass road closed an hour ago. The lights are still on.")
+					            : LOCTEXT("ReturnSub", "The front desk has kept your room."));
+			}
+			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+			FTimerHandle CardTimer;
+			GetWorldTimerManager().SetTimer(CardTimer, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]()
+			{
+				if (WeakHUD.IsValid())
+				{
+					WeakHUD->ShowCard(FText::GetEmpty(), FText::GetEmpty());
+				}
+			}), 6.0f, false);
+		}
+	}
+
+	// After the first night the hotel is a hub: you arrive inside, the doors are shut, the creature sleeps.
+	bHubMode = Profile->GetProfile()->bCompletedSlice && Room312Door != nullptr;
+	if (bHubMode)
+	{
+		for (AKamraDoor* Door : EntranceDoors)
+		{
+			if (Door)
+			{
+				Door->SetOpen(false, nullptr, true);
+				Door->Lock();
+				Door->LockedMessage = LOCTEXT("HubLocked", "The doors won't open. Not until the bill is settled.");
+			}
+		}
+		if (Pawn)
+		{
+			Pawn->SetActorLocation(FVector(0, -150, 100), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		Profile->RecordDiscovery(KamraDiscovery::Room312Unlocked);
+		Profile->RecordDiscovery(KamraDiscovery::SecondExit);
+		if (PhotoPickup)
+		{
+			PhotoPickup->Destroy(); // it is on the board now
+			PhotoPickup = nullptr;
+		}
+	}
+
+	// Permanent discoveries carry over between expeditions.
+	if (Profile->HasDiscovery(KamraDiscovery::Room312Unlocked) && Room312Door)
+	{
+		Room312Door->bLocked = false;
+		if (Creature)
+		{
+			Creature->OpenZones.Add(1);
+		}
+		if (KeyPickup)
+		{
+			KeyPickup->Destroy();
+		}
+		if (!bHubMode)
+		{
+			GetWorldTimerManager().SetTimer(WakeTimer, this, &AKamraHorrorDirector::WakeCreature, CreatureWakeDelay * 1.6f, false);
+		}
+	}
+	if (Profile->HasDiscovery(KamraDiscovery::SecondExit) && Nursery)
+	{
+		for (AKamraToySocket* Socket : Nursery->Sockets)
+		{
+			if (Socket)
+			{
+				Socket->Fill();
+			}
+		}
+		for (AKamraPickup* Toy : ToyPickups)
+		{
+			if (Toy)
+			{
+				Toy->Destroy();
+			}
+		}
+		Nursery->SetStage(EKamraNurseryStage::SecondExit);
+	}
+}
+
+void AKamraHorrorDirector::HandleEvent(FName EventName, AActor* Source)
+{
+	UE_LOG(LogKamra, Display, TEXT("Director event: %s"), *EventName.ToString());
+	if (EventName == TEXT("EnteredLobby"))
+	{
+		for (AKamraDoor* Door : EntranceDoors)
+		{
+			if (Door)
+			{
+				Door->SetOpen(false, nullptr);
+				Door->Lock();
+				Door->LockedMessage = LOCTEXT("EntranceLocked", "The doors won't give. The storm leans on them from outside.");
+			}
+		}
+		AKamraHUD::ShowMessageFor(Source, LOCTEXT("DoorsClose", "The doors swing shut behind you. The wind stops, as if a lid came down."), 5.0f);
+	}
+	else if (EventName == TEXT("EnteredCorridor"))
+	{
+		if (KnockLocations.Num() > 0)
+		{
+			FTimerDelegate Knock = FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				PlayKnock(KnockLocations[0], LOCTEXT("KnockFar", "knocking, somewhere down the hall"));
+			});
+			GetWorldTimerManager().SetTimer(BeatTimer, Knock, 4.0f, false);
+		}
+	}
+	else if (EventName == TEXT("BellRung"))
+	{
+		if (!bBellAnswered)
+		{
+			bBellAnswered = true;
+			FTimerDelegate Answer = FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				PlayKnock(BellAnswerLocation, LOCTEXT("KnockAnswer", "three slow knocks, from Room 311"));
+			});
+			GetWorldTimerManager().SetTimer(BeatTimer, Answer, 2.5f, false);
+		}
+	}
+	else if (EventName == TEXT("SecureEvidence"))
+	{
+		APawn* Pawn = PlayerPawn();
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		if (Pawn && Profile && Profile->SecureEvidence(Pawn->FindComponentByClass<UKamraInventoryComponent>()) > 0)
+		{
+			AKamraHUD::ShowMessageFor(Pawn, LOCTEXT("Secured", "Evidence secured. Whatever happens now, you will remember this."), 4.0f);
+		}
+	}
+	else if (EventName == TEXT("ExitHotel"))
+	{
+		if (bFinale)
+		{
+			if (AKamraGameMode* GameMode = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)))
+			{
+				GameMode->HandleSliceComplete();
+			}
+		}
+	}
+}
+
+void AKamraHorrorDirector::HandleRoom312Unlocked(AKamraDoor* Door, AActor* Opener)
+{
+	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+	{
+		Profile->RecordDiscovery(KamraDiscovery::Room312Unlocked);
+		Profile->GetProfile()->LastRoomNumber = 312;
+		Profile->Save();
+	}
+	if (Creature)
+	{
+		Creature->OpenZones.Add(1); // the nursery is open now
+	}
+	AKamraHUD::ShowCaptionFor(this, LOCTEXT("Shift", "something heavy shifts, far away"));
+	GetWorldTimerManager().SetTimer(WakeTimer, this, &AKamraHorrorDirector::WakeCreature, CreatureWakeDelay, false);
+}
+
+void AKamraHorrorDirector::HandleNurseryStage(EKamraNurseryStage Stage)
+{
+	if (Stage == EKamraNurseryStage::SecondExit)
+	{
+		if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+		{
+			Profile->RecordDiscovery(KamraDiscovery::SecondExit);
+		}
+		if (Creature)
+		{
+			Creature->OpenZones.Add(2); // and so is what lies behind it
+		}
+		// It heard the wall open.
+		if (Creature && Creature->GetState() != EKamraCreatureState::Dormant && Nursery)
+		{
+			Creature->Investigate(Nursery->GetActorLocation());
+		}
+	}
+}
+
+void AKamraHorrorDirector::HandlePhotoTaken(AKamraPickup* Pickup, AActor* Collector)
+{
+	// A replay after securing it: keep a single copy.
+	if (UKamraInventoryComponent* Inventory = Collector ? Collector->FindComponentByClass<UKamraInventoryComponent>() : nullptr)
+	{
+		int32 Copies = 0;
+		for (const FKamraInventoryItem& Item : Inventory->GetItems())
+		{
+			Copies += Item.ItemTag == KamraTags::Item_Evidence_Photograph1974 ? 1 : 0;
+		}
+		if (Copies > 1)
+		{
+			Inventory->RemoveItemByTag(KamraTags::Item_Evidence_Photograph1974, 1);
+		}
+	}
+	StartFinale();
+}
+
+void AKamraHorrorDirector::WakeCreature()
+{
+	if (bCreatureWoken || !Creature)
+	{
+		return;
+	}
+	bCreatureWoken = true;
+	Creature->Activate(CreatureSpawn);
+	AKamraHUD::ShowCaptionFor(this, LOCTEXT("Clicking", "dry clicking, somewhere in the hotel"));
+}
+
+void AKamraHorrorDirector::StartFinale()
+{
+	if (bFinale)
+	{
+		return;
+	}
+	bFinale = true;
+	for (AKamraDoor* Door : EntranceDoors)
+	{
+		if (Door)
+		{
+			Door->bLocked = false;
+		}
+	}
+	AKamraHUD::ShowMessageFor(PlayerPawn(), LOCTEXT("Unlatch", "Far below, the front doors unlatch. Go. Now."), 6.0f);
+	if (ScareSting)
+	{
+		UGameplayStatics::PlaySound2D(this, ScareSting, 0.9f);
+	}
+	if (Creature)
+	{
+		if (!bCreatureWoken)
+		{
+			bCreatureWoken = true;
+			Creature->Activate(CreatureSpawn);
+		}
+		FTimerDelegate Hunt = FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			if (Creature)
+			{
+				Creature->Hunt();
+			}
+		});
+		GetWorldTimerManager().SetTimer(BeatTimer, Hunt, 3.0f, false);
+	}
+}
+
+void AKamraHorrorDirector::HandleCaught(AActor* Victim)
+{
+	if (AKamraGameMode* GameMode = Cast<AKamraGameMode>(UGameplayStatics::GetGameMode(this)))
+	{
+		GameMode->HandlePlayerCaught(Creature);
+	}
+}
+
+void AKamraHorrorDirector::HandleCreatureState(EKamraCreatureState OldState, EKamraCreatureState NewState)
+{
+	if (NewState == EKamraCreatureState::Chase)
+	{
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Screech", "a rising, rattling hiss: it has seen you"));
+	}
+	else if (OldState == EKamraCreatureState::Chase && NewState == EKamraCreatureState::Search)
+	{
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Searching", "the clicking slows. It is looking for you"));
+	}
+}
+
+void AKamraHorrorDirector::PlayKnock(const FVector& Location, const FText& Caption)
+{
+	if (KnockSounds.Num() == 0)
+	{
+		return;
+	}
+	int32 Index = Random.RandRange(0, KnockSounds.Num() - 1);
+	if (KnockSounds.Num() > 1 && Index == LastKnockIndex)
+	{
+		Index = (Index + 1) % KnockSounds.Num(); // never the same knock twice in a row
+	}
+	LastKnockIndex = Index;
+	if (KnockSounds[Index])
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, KnockSounds[Index], Location, 1.0f);
+	}
+	AKamraHUD::ShowCaptionFor(this, Caption);
+}
+
+void AKamraHorrorDirector::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!bStarted)
+	{
+		if (PlayerPawn())
+		{
+			StartExpedition();
+		}
+		return;
+	}
+
+	// Tension from the creature: distance and what it is doing.
+	float Target = 0.0f;
+	const APawn* Pawn = PlayerPawn();
+	if (Creature && Pawn && Creature->GetState() != EKamraCreatureState::Dormant)
+	{
+		const float Distance = FVector::Dist(Creature->GetActorLocation(), Pawn->GetActorLocation());
+		Target = FMath::Clamp(1.0f - Distance / 2600.0f, 0.0f, 1.0f) * 0.7f;
+		if (Creature->GetState() == EKamraCreatureState::Chase)
+		{
+			Target = 1.0f;
+		}
+		else if (Creature->GetState() == EKamraCreatureState::Search || Creature->GetState() == EKamraCreatureState::Investigate)
+		{
+			Target = FMath::Max(Target, 0.45f);
+		}
+	}
+	Intensity = FMath::FInterpTo(Intensity, Target, DeltaSeconds, Target > Intensity ? 2.0f : 0.35f);
+	if (DreadAudio)
+	{
+		DreadAudio->SetVolumeMultiplier(FMath::Max(0.001f, Intensity * 0.9f));
+	}
+	if (HeartAudio)
+	{
+		HeartAudio->SetVolumeMultiplier(FMath::Max(0.001f, (Intensity - 0.45f) * 1.6f));
+	}
+	if (HideBreathAudio)
+	{
+		const bool bHiding = Pawn && AKamraHidingSpot::FindSpotOf(Pawn) != nullptr;
+		HideBreathAudio->SetVolumeMultiplier(bHiding ? 0.5f + Intensity * 0.5f : 0.001f);
+	}
+
+	TickFlicker(DeltaSeconds);
+
+	// Long quiet stretches, broken now and then by something far away.
+	NextQuietKnock -= DeltaSeconds;
+	if (NextQuietKnock <= 0.0f)
+	{
+		NextQuietKnock = Random.FRandRange(QuietKnockInterval.X, QuietKnockInterval.Y);
+		if (Intensity < 0.3f && !bFinale && KnockLocations.Num() > 0 && Pawn)
+		{
+			// Pick the knock point furthest from the player.
+			FVector Far = KnockLocations[0];
+			for (const FVector& Point : KnockLocations)
+			{
+				if (FVector::DistSquared(Point, Pawn->GetActorLocation()) > FVector::DistSquared(Far, Pawn->GetActorLocation()))
+				{
+					Far = Point;
+				}
+			}
+			PlayKnock(Far, LOCTEXT("KnockQuiet", "a knock, far away"));
+		}
+	}
+}
+
+#undef LOCTEXT_NAMESPACE
