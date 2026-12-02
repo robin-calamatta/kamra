@@ -94,6 +94,29 @@ About 37 documents. **20 lie in the hotel and grounds**: the lobby desk, the gra
 - **The dinner** (Night 4, once): fourteen silent guests and Charlotte's empty chair. They turn while you look away: "You left her outside."
 - **The closing shot** (after Acceptance): Evelyn, tea, "I remember now", and the Bellman in the window's reflection.
 
+## Puzzles
+
+Each puzzle is different and all of them feed the story. Solving one is recorded, and its reward documents go into the notebook. The secret ending needs every document, including the puzzle rewards.
+
+| Puzzle | Size | Where | Clue | Solution | What it gives |
+|---|---|---|---|---|---|
+| The fuses | Big (collect) | Fuse box, service corridor | Three fuses lie in the kitchen, the laundry and the library | Bring all three, throw the breaker | **Power**: the lifts work (until then they are dead: "no power") |
+| The boiler | Big (logic) | Boiler room | Arthur's pressure card: FEED 3, MAIN 7, RETURN 2, then the lever | 3 / 7 / 2, pull FIRE (a wrong setting bangs and screams steam) | Heating on: the radiators knock all through the building; Arthur's real staff card (orderly, Ward C) |
+| The piano | Small (melody) | Ballroom piano | Sheet music in the musicians' gallery: "E - C - A - E - G. Harrow only ever plays the first three." | Play E C A E G | A red hair ribbon and Evelyn's note about Charlotte |
+| The house telephone | Exploration | Grand hall side table | Numbers from the documents: 319, 312, 014, 309; the dial card says 0-0-0 for the operator | Dial them; each one answers differently (all voiced) | The operator gives the safe's rule: "the night it happened, the day then the month" |
+| The manager's safe | Medium (code) | The study | The fire: December 14 (Plaque, Voss's journal, the register) + the operator's rule | 1 4 1 2 | Voss's private file 014 and the sealed file of Patient 015 (the secret ending's set-up) |
+| The stopped clock | Small (time) | Grand hall wall | The repair tag in the grand hall: "STOPPED 3:17. DO NOT RESET." | Set it to 3:17 | The last family photograph |
+
+Night 1 also has the nursery (return three toys, then knock on the hollow wall). Every story room is a locked-exit puzzle: find the key, survive, and get out.
+
+## Spaces added (making the hotel whole)
+
+- **Real lifts.** Step into the car, choose a floor on the panel, and press CLOSE DOORS. The brass doors block movement and sight, so nothing follows you in. The floors are G (the grand hall), 3 (the guest rooms) and R (the roof); from Night 3 there is also "4" (Ward C). The lifts need the power from the fuse box.
+- **The roof.** Snow, a parapet, chimneys, the water tank, the back of the hotel's great sign with half its bulbs dead, and Arthur's chair facing it.
+- **Fourteen guest rooms** behind the third-floor doors, all open. Only 317 and 319, the story rooms, need a key from the desk.
+- **The musicians' gallery,** at the top of the ballroom stairs. The waltz plays from here.
+- **Music.** A lounge piece in the grand hall and lobby, a gramophone waltz in the ballroom, and the bar radio. From Night 3 they are warped; from Night 4 they cut out and come back.
+
 ## Still to build
 
 - Proper models for the Crawlers, the Groundskeeper and the Waitress. The Drowned, the Shear and the Choir stand in for them.

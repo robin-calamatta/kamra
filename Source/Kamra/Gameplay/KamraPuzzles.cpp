@@ -73,7 +73,7 @@ bool AKamraPuzzle::IsSolved() const
 	return IsPuzzleSolved(this, PuzzleId);
 }
 
-void AKamraPuzzle::Sound(FName Name, float Volume) const
+void AKamraPuzzle::Sound(FName Name, float Vol) const
 {
 	if (Name.IsNone())
 	{
@@ -84,7 +84,7 @@ void AKamraPuzzle::Sound(FName Name, float Volume) const
 	{
 		if (USoundBase* S = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name.ToString())))
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, S, GetActorLocation(), Volume);
+			UGameplayStatics::PlaySoundAtLocation(this, S, GetActorLocation(), Vol);
 		}
 	}
 }

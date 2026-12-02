@@ -212,7 +212,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 				if (Kind == 3) { B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X0 + 25.0f, Back + In * 200.0f, 2), 90.0f, true); } // fallen off the wall
 				if (Kind != 1)
 				{
-					Lamp(FVector(L.At + 95.0f, BackFace + In * 20.0f, 90.0f), 4.0f, Tungsten, 380.0f, Kind == 2);   // the bedside lamp
+					B.Light(FVector(L.At + 95.0f, BackFace + In * 20.0f, 90.0f), 4.0f, FLinearColor(1.0f, 0.70f, 0.42f), 380.0f);   // the bedside lamp
 				}
 			}
 			Result.GuestDoors.Add(RoomNumber, Door);

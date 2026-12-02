@@ -79,7 +79,7 @@ private:
 	void OpenTelephone();
 	void OpenFuseBox();
 	void Solve();
-	void Sound(FName Name, float Volume = 0.8f) const;
+	void Sound(FName Name, float Vol = 0.8f) const;
 	void Refresh();
 };
 
