@@ -3,6 +3,8 @@
 #include "Gameplay/KamraHorrorDirector.h"
 
 #include "Game/KamraStory.h"
+#include "Misc/CommandLine.h"
+#include "KamraCharacter.h"
 
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
@@ -151,8 +153,19 @@ void AKamraHorrorDirector::StartExpedition()
 		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD()))
 		{
 			const int32 Deaths = Profile->GetProfile()->Deaths;
+			// The very first arrival opens with the drive up the pass, in the dark (Docs/STORY.md, "Opening").
+			const bool bOpening = ArrivalTitle.IsEmpty() && !Profile->GetProfile()->bCompletedSlice && Deaths == 0
+				&& !FString(FCommandLine::Get()).Contains(TEXT("KamraAutoplay")) && !FString(FCommandLine::Get()).Contains(TEXT("KamraPhotoTour"));
+			const float OpeningSeconds = bOpening ? 16.0f : 0.0f;
 			HUD->FadeTo(1.0f, 0.0f);
-			HUD->FadeTo(0.0f, 5.0f);
+			if (bOpening)
+			{
+				PlayOpening(HUD, OpeningSeconds);
+			}
+			else
+			{
+				HUD->FadeTo(0.0f, 5.0f);
+			}
 			if (!ArrivalTitle.IsEmpty())
 			{
 				HUD->ShowCard(ArrivalTitle, ArrivalSubtitle);
@@ -164,9 +177,12 @@ void AKamraHorrorDirector::StartExpedition()
 			}
 			else
 			{
-				HUD->ShowCard(FKamraStory::NightTitle(0),
-					Deaths == 0 ? FKamraStory::NightSubtitle(0)
-					            : LOCTEXT("ReturnSub", "You wake in your room. The paperwork on the dresser says it is still the first night."));
+				if (!bOpening)
+				{
+					HUD->ShowCard(FKamraStory::NightTitle(0),
+						Deaths == 0 ? FKamraStory::NightSubtitle(0)
+						            : LOCTEXT("ReturnSub", "You wake in your room. The paperwork on the dresser says it is still the first night."));
+				}
 				if (Deaths == 0)
 				{
 					// Why you are here (the whole folder is in the notebook, from the pause menu).
@@ -178,7 +194,7 @@ void AKamraHorrorDirector::StartExpedition()
 						{
 							WeakFolder->ShowMessage(LOCTEXT("FolderNote", "Your folder from the desk: five nights, restore the heating, inspect the rooms. 'Do not enter the east wing.' Clipped to the front, in blue ink: 'Welcome back, Mr Mercer.'   (Pause: your notebook)"), 10.0f);
 						}
-					}), 7.0f, false);
+					}), 7.0f + OpeningSeconds, false);
 				}
 			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
@@ -189,7 +205,7 @@ void AKamraHorrorDirector::StartExpedition()
 				{
 					WeakHUD->ShowCard(FText::GetEmpty(), FText::GetEmpty());
 				}
-			}), 6.0f, false);
+			}), 6.0f + OpeningSeconds, false);
 		}
 	}
 
@@ -524,6 +540,54 @@ void AKamraHorrorDirector::Tick(float DeltaSeconds)
 			PlayKnock(Far, LOCTEXT("KnockQuiet", "a knock, far away"));
 		}
 	}
+}
+
+void AKamraHorrorDirector::PlayOpening(AKamraHUD* HUD, float Seconds)
+{
+	// Engine, wind, wipers. A radio that keeps losing the station. A woman by the road. "Danny".
+	APawn* Pawn = PlayerPawn();
+	if (AKamraCharacter* Character = Cast<AKamraCharacter>(Pawn))
+	{
+		Character->SetControlLocked(true);
+	}
+	if (USoundBase* Wind = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Blizzard_Exterior_Loop.SFX_Blizzard_Exterior_Loop")))
+	{
+		OpeningWind = UGameplayStatics::SpawnSound2D(this, Wind, 0.7f);
+	}
+	struct FLine { float At; FText Text; };
+	const TArray<FLine> Lines = {
+		{ 0.5f, LOCTEXT("Open0", "(the engine, the wind, the windscreen wipers)") },
+		{ 3.5f, LOCTEXT("Open1", "(the radio) \"...emergency broadcast... the pass road... until further...\" - then only static") },
+		{ 7.5f, LOCTEXT("Open2", "A woman is standing beside the road in the snow, in a white dress. She looks straight at you. You don't stop.") },
+		{ 11.5f, LOCTEXT("Open3", "Your paperwork, on the passenger seat. DANNY MERCER. You cross it out and write Daniel.") },
+	};
+	TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+	for (const FLine& Line : Lines)
+	{
+		FTimerHandle Handle;
+		const FText Text = Line.Text;
+		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakHUD, Text]()
+		{
+			if (WeakHUD.IsValid()) { WeakHUD->ShowMessage(Text, 4.0f); }
+		}), Line.At, false);
+	}
+	FTimerHandle Arrive;
+	GetWorldTimerManager().SetTimer(Arrive, FTimerDelegate::CreateWeakLambda(this, [this, WeakHUD]()
+	{
+		if (OpeningWind) { OpeningWind->FadeOut(4.0f, 0.0f); }
+		if (AKamraCharacter* Character = Cast<AKamraCharacter>(PlayerPawn())) { Character->SetControlLocked(false); }
+		if (WeakHUD.IsValid())
+		{
+			WeakHUD->FadeTo(0.0f, 5.0f);
+			WeakHUD->ShowCard(FKamraStory::NightTitle(0), FKamraStory::NightSubtitle(0));
+		}
+	}), Seconds, false);
+	// You ring the bell; nobody comes. Then, from behind you:
+	FTimerHandle Behind;
+	GetWorldTimerManager().SetTimer(Behind, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Expecting", "(a voice, from somewhere behind you) \"We've been expecting you.\""));
+	}), Seconds + 26.0f, false);
 }
 
 #undef LOCTEXT_NAMESPACE

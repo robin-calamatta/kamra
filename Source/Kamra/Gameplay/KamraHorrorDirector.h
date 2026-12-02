@@ -179,4 +179,11 @@ private:
 	FTimerHandle WakeTimer;
 	FTimerHandle BeatTimer;
 	FRandomStream Random;
+
+private:
+	/** The drive up the pass, over black (first arrival only). */
+	void PlayOpening(class AKamraHUD* HUD, float Seconds);
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> OpeningWind;
 };
