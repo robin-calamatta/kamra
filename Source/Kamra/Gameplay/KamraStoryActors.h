@@ -262,3 +262,33 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Prints;
 	void LayTrail();
 };
+
+/**
+ * Room 312, Night 4 ("Return to Room 312." / "Don't go to Room 312."). It smells of smoke; the cot is soaked;
+ * firelight flickers under the door from a corridor that is not on fire; Evelyn, from behind you:
+ * "You promised you wouldn't leave me here." Once.
+ */
+UCLASS()
+class KAMRA_API AKamraRoom312Night : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraRoom312Night();
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room312") FBox Room = FBox(FVector(-1150, 1950, -50), FVector(-160, 2480, 400));
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room312") FVector Cot = FVector(-400, 2330, 0);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room312") FVector Door = FVector(-170, 2200, 20);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Room312") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	bool bActive = false;
+	int32 Beat = -1;
+	float Timer = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Glow;
+};

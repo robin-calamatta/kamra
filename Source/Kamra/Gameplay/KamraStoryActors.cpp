@@ -929,4 +929,99 @@ void AKamraFootprints::LayTrail()
 	Clear = 45.0f;
 }
 
+// ------------------------------------------------------------------ Room 312, Night 4
+
+AKamraRoom312Night::AKamraRoom312Night()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.1f;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+void AKamraRoom312Night::BeginPlay()
+{
+	Super::BeginPlay();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	bActive = bForce || (Profile && Profile->GetProfile()->bCompletedSlice && FKamraStory::Stage(this) >= 3 && !Profile->HasDiscovery(TEXT("Room312Smoke")));
+	if (!bActive)
+	{
+		return;
+	}
+	// The cot is soaked: dark water under it and over the mattress.
+	if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+	{
+		UMaterialInterface* Wet = StorySurface(TEXT("MI_Water_Dark"));
+		for (const FVector& At : { Cot + FVector(0, 0, 0.8f), Cot + FVector(40, -60, 0.8f) })
+		{
+			UStaticMeshComponent* Pool = NewObject<UStaticMeshComponent>(this);
+			Pool->SetupAttachment(GetRootComponent());
+			Pool->RegisterComponent();
+			Pool->SetStaticMesh(Cube);
+			if (Wet) { Pool->SetMaterial(0, Wet); }
+			Pool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Pool->SetWorldLocation(At);
+			Pool->SetWorldScale3D(FVector(1.3f, 0.9f, 0.01f));
+		}
+	}
+	// Firelight under the door, from the corridor (it is not on fire).
+	Glow = NewObject<UPointLightComponent>(this);
+	Glow->SetupAttachment(GetRootComponent());
+	Glow->RegisterComponent();
+	Glow->SetWorldLocation(Door);
+	Glow->SetIntensityUnits(ELightUnits::Candelas);
+	Glow->SetIntensity(0.0f);
+	Glow->SetLightColor(FLinearColor(1.0f, 0.42f, 0.12f));
+	Glow->SetAttenuationRadius(320.0f);
+	Glow->SetCastShadows(false);
+}
+
+void AKamraRoom312Night::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bActive)
+	{
+		return;
+	}
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	if (Glow && Beat >= 1)
+	{
+		Glow->SetIntensity(6.0f + 5.0f * FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 3.0f));
+	}
+	if (Beat < 0)
+	{
+		if (Room.IsInsideOrOn(Pawn->GetActorLocation()))
+		{
+			Beat = 0;
+			Timer = 0.0f;
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("Smoke", "The room smells strongly of smoke. The wallpaper is peeling in long curls. The cot is soaked through."));
+			FKamraFractureFX::Pulse(this, 0.7f);
+		}
+		return;
+	}
+	Timer += DeltaSeconds;
+	if (Beat == 0 && Timer > 4.0f)
+	{
+		Beat = 1; // light under the door
+		StoryPlayUI(this, TEXT("SFX_Wall_Knock_Hollow"), 0.6f);
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Glow", "Orange light flickers under the door, the way firelight does."));
+	}
+	else if (Beat == 1 && Timer > 9.0f)
+	{
+		Beat = 2;
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Promise", "Evelyn, very close behind you: \"You promised you wouldn't leave me here.\""));
+		FKamraFractureFX::Pulse(this, 1.0f);
+	}
+	else if (Beat == 2 && Timer > 15.0f)
+	{
+		Beat = 3;
+		if (Glow) { Glow->SetIntensity(0.0f); }
+		bActive = false;
+		if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("Room312Smoke")); }
+	}
+}
+
 #undef LOCTEXT_NAMESPACE
