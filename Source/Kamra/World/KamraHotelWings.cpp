@@ -215,7 +215,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 				if (Kind == 2) { B.Prop(K.Mesh(TEXT("SM_Chair_Desk")), FVector(L.At + 110.0f, Back + In * 250.0f, 0), Face + 80.0f, true); }
 				if (Kind == 3) { B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X0 + 25.0f, Back + In * 200.0f, 2), 90.0f, true); } // fallen off the wall
 				// The bathroom door, on the side wall near the back: each room's own adventure is through it.
-				PropOr(TEXT("SM_Door_Leaf"), FVector(X1 - 20.0f, Back + In * 110.0f, 0), 180.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
+				B.Prop(K.Mesh(TEXT("SM_Door_Leaf")), FVector(X1 - 20.0f, Back + In * 110.0f, 0), 180.0f);
 				if (AKamraRoomPassage* Passage = B.World->SpawnActor<AKamraRoomPassage>(FVector(X1 - 45.0f, Back + In * 110.0f, 110), FRotator::ZeroRotator))
 				{
 					Passage->Room = RoomNumber;
