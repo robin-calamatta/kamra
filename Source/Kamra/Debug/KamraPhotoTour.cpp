@@ -72,6 +72,9 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Puzzle_FuseBox"),      FVector(4050, -300, 165), FVector(4290, -300, 150) },
 		{ TEXT("Puzzle_Safe"),         FVector(-900, 250, 165), FVector(-900, 490, 120) },
 		{ TEXT("Puzzle_Clock"),        FVector(1250, -350, 200), FVector(1480, -350, 210) },
+		{ TEXT("GuestRoom_Bathroom"),  FVector(430, 2980, 165), FVector(690, 3090, 110) },
+		{ TEXT("Stairs_GrandHall"),    FVector(1350, 120, 165), FVector(1350, 480, 110) },
+		{ TEXT("Corridor_Lamps"),      FVector(200, 2650, 165), FVector(3800, 2650, 140) },
 	};
 }
 

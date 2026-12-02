@@ -1223,4 +1223,126 @@ void AKamraHotelMusic::Tick(float DeltaSeconds)
 	bSilent = !bSilent;
 }
 
+// ------------------------------------------------------------------ Guest-room adventures and the stairs
+
+AKamraRoomPassage::AKamraRoomPassage()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Volume = StoryVolume(this, FVector(20.0f, 50.0f, 100.0f));
+	SetRootComponent(Volume);
+}
+
+FText AKamraRoomPassage::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bDone = Profile && Profile->HasDiscovery(UKamraRunSubsystem::AdventureKey(Room));
+	return bDone ? LOCTEXT("PassageAgain", "Open the bathroom door again") : LOCTEXT("Passage", "Open the bathroom door");
+}
+
+void AKamraRoomPassage::Interact_Implementation(AActor* Interactor)
+{
+	const FKamraStory::FRoomAdventure* Adventure = FKamraStory::FindRoomAdventure(Room);
+	if (!Adventure)
+	{
+		return;
+	}
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bDone = Profile && Profile->HasDiscovery(UKamraRunSubsystem::AdventureKey(Room));
+	FKamraMenuPage Page;
+	Page.Title = Adventure->Title;
+	Page.Body = bDone ? FText::Format(LOCTEXT("PassageDone", "{0}\n\nYou have been through this door before. It has not forgotten you."), Adventure->Teaser) : Adventure->Teaser;
+	TWeakObjectPtr<AKamraRoomPassage> Weak(this);
+	FKamraMenuItem Go;
+	Go.Label = LOCTEXT("GoThrough", "Open it and go through");
+	Go.OnConfirm = [Weak]()
+	{
+		if (!Weak.IsValid()) { return; }
+		if (AKamraHUD* H = StoryHUD(Weak.Get())) { H->CloseMenu(); H->FadeTo(1.0f, 1.2f); }
+		StoryPlayUI(Weak.Get(), TEXT("SFX_Door_Open"), 0.9f);
+		FTimerHandle Go2;
+		const int32 Room = Weak->Room;
+		Weak->GetWorldTimerManager().SetTimer(Go2, FTimerDelegate::CreateWeakLambda(Weak.Get(), [Weak, Room]()
+		{
+			if (Weak.IsValid())
+			{
+				if (UKamraRunSubsystem* Run = Weak->GetGameInstance()->GetSubsystem<UKamraRunSubsystem>()) { Run->EnterRoomAdventure(Room); }
+			}
+		}), 1.3f, false);
+	};
+	Page.Items.Add(Go);
+	Page.Items.Add(StoryBackItem(this, LOCTEXT("LeaveShut", "Leave it shut")));
+	StoryShowPage(this, Page);
+}
+
+AKamraStairDoor::AKamraStairDoor()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Volume = StoryVolume(this, FVector(25.0f, 60.0f, 110.0f));
+	SetRootComponent(Volume);
+}
+
+AKamraStairDoor* AKamraStairDoor::FindLevel(const UObject* WorldContext, int32 InLevel)
+{
+	if (!WorldContext || !WorldContext->GetWorld()) { return nullptr; }
+	for (TActorIterator<AKamraStairDoor> It(WorldContext->GetWorld()); It; ++It)
+	{
+		if (It->Level == InLevel) { return *It; }
+	}
+	return nullptr;
+}
+
+FText AKamraStairDoor::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	return LOCTEXT("TakeStairs", "Take the stairs");
+}
+
+void AKamraStairDoor::Interact_Implementation(AActor* Interactor)
+{
+	static const FText Names[] = { LOCTEXT("StairsG", "Down to the ground floor (the grand hall)"), LOCTEXT("Stairs3", "To the third floor (the guest rooms)"), LOCTEXT("StairsR", "Up to the roof") };
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("StairsTitle", "THE SERVICE STAIRS");
+	Page.Body = LOCTEXT("StairsBody", "Bare concrete steps behind a fire door, a handrail worn bright, one bulb per landing. Somebody's footsteps are a flight above yours, and stop when yours do.");
+	TWeakObjectPtr<AKamraStairDoor> Weak(this);
+	for (int32 To = 0; To < 3; ++To)
+	{
+		if (To == Level || !FindLevel(this, To)) { continue; }
+		FKamraMenuItem Go;
+		Go.Label = Names[To];
+		Go.OnConfirm = [Weak, To]() { if (Weak.IsValid()) { if (AKamraHUD* H = StoryHUD(Weak.Get())) { H->CloseMenu(); } Weak->Climb(To); } };
+		Page.Items.Add(Go);
+	}
+	Page.Items.Add(StoryBackItem(this, LOCTEXT("StayHere", "Stay on this floor")));
+	StoryShowPage(this, Page);
+}
+
+void AKamraStairDoor::Climb(int32 ToLevel)
+{
+	AKamraStairDoor* Dest = FindLevel(this, ToLevel);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Dest || !Pawn) { return; }
+	StoryPlayUI(this, TEXT("SFX_Door_Open"), 0.8f);
+	if (AKamraHUD* H = StoryHUD(this)) { H->FadeTo(1.0f, 0.5f); }
+	// The climb: footsteps on concrete, in the dark (and one set too many).
+	for (int32 Step = 0; Step < 6; ++Step)
+	{
+		FTimerHandle T;
+		GetWorldTimerManager().SetTimer(T, FTimerDelegate::CreateWeakLambda(this, [this, Step]()
+		{
+			StoryPlayUI(this, Step == 4 ? TEXT("SFX_Familiar_Footsteps") : TEXT("SFX_Footstep_Wood_02"), 0.5f);
+		}), 0.6f + Step * 0.35f, false);
+	}
+	AKamraHUD::ShowCaptionFor(this, ToLevel > Level ? LOCTEXT("ClimbUp", "Up, flight after flight. Somebody is climbing a flight above you.") : LOCTEXT("ClimbDown", "Down, flight after flight. Somebody is coming down a flight behind you."));
+	TWeakObjectPtr<AKamraStairDoor> WeakDest(Dest);
+	FTimerHandle Arrive;
+	GetWorldTimerManager().SetTimer(Arrive, FTimerDelegate::CreateWeakLambda(this, [this, WeakDest]()
+	{
+		APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
+		if (!P || !WeakDest.IsValid()) { return; }
+		P->SetActorLocation(WeakDest->ExitPoint, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, WeakDest->ExitYaw, 0)); }
+		StoryPlayUI(this, TEXT("SFX_Door_Close"), 0.8f);
+		if (AKamraHUD* H = StoryHUD(this)) { H->FadeTo(0.0f, 0.8f); }
+	}), 2.9f, false);
+}
+
 #undef LOCTEXT_NAMESPACE

@@ -185,6 +185,10 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		}
 		if (L.bLocked)
 		{
+			if (RoomNumber == 316 || RoomNumber == 321)
+			{
+				++RoomNumber; // 316 is the suite and 321 the linen room
+			}
 			// Every guest room is a real room now. Only the two story rooms keep their doors locked: their keys are at the desk.
 			const bool bStoryRoom = RoomNumber == 317 || RoomNumber == 319;
 			Door->bLocked = bStoryRoom;
@@ -210,6 +214,12 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 				if (Kind == 0) { B.Prop(K.Mesh(TEXT("SM_Suitcase_Old")), FVector(L.At + 120.0f, Back + In * 300.0f, 0), Face + 20.0f, true); }
 				if (Kind == 2) { B.Prop(K.Mesh(TEXT("SM_Chair_Desk")), FVector(L.At + 110.0f, Back + In * 250.0f, 0), Face + 80.0f, true); }
 				if (Kind == 3) { B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X0 + 25.0f, Back + In * 200.0f, 2), 90.0f, true); } // fallen off the wall
+				// The bathroom door, on the side wall near the back: each room's own adventure is through it.
+				B.Prop(K.Mesh(TEXT("SM_Door_Leaf")), FVector(X1 - 20.0f, Back + In * 110.0f, 0), 180.0f);
+				if (AKamraRoomPassage* Passage = B.World->SpawnActor<AKamraRoomPassage>(FVector(X1 - 45.0f, Back + In * 110.0f, 110), FRotator::ZeroRotator))
+				{
+					Passage->Room = RoomNumber;
+				}
 				if (Kind != 1)
 				{
 					B.Light(FVector(L.At + 95.0f, BackFace + In * 20.0f, 90.0f), 4.0f, FLinearColor(1.0f, 0.70f, 0.42f), 380.0f);   // the bedside lamp
@@ -467,12 +477,13 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	B.Box(FVector(1925, 2650, 0.5f), FVector(4100, 200, 1), K.Mat(TEXT("MI_Carpet_Plain")));
 	B.Box(FVector(1925, 2547, 0.6f), FVector(4100, 6, 1.2f), K.Mat(TEXT("MI_Brass")));
 	B.Box(FVector(1925, 2753, 0.6f), FVector(4100, 6, 1.2f), K.Mat(TEXT("MI_Brass")));
-	for (int32 Index = 0; Index < 10; ++Index)
 	{
-		const float X = 300.0f + Index * 400.0f;
-		const bool bNorth = Index % 2 == 0;
-		const bool bDead = Index == 3 || Index == 7 || Index == 8;
-		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
+		// Wall lamps between the doors (never on a door): north doors at 500, 900, 1500, 2100, 2500, 2900, 3300, 3700; south every 400 from 700.
+		const float NorthLamps[] = { 300.0f, 1200.0f, 1800.0f, 2700.0f, 3500.0f };
+		const float SouthLamps[] = { 300.0f, 900.0f, 1700.0f, 2500.0f, 3300.0f, 3660.0f };
+		int32 Count = 0;
+		for (const float X : NorthLamps) { Sconce(FVector(X, 2780.0f, 175.0f), -90.0f, (++Count % 4 == 0) ? 0.0f : 13.0f); }
+		for (const float X : SouthLamps) { Sconce(FVector(X, 2520.0f, 175.0f), 90.0f, (++Count % 4 == 0) ? 0.0f : 13.0f); }
 	}
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
 	if (AKamraLiftCar* Third = B.World->SpawnActor<AKamraLiftCar>(FVector(4000, 2650, 0), FRotator(0, 0, 0)))
@@ -804,16 +815,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		PropOr(TEXT("SM_ServiceCart_Tray"), FVector(1700, 2560, 0), 90.0f, true, FVector(90, 50, 90), TEXT("MI_Steel_Brushed"));
 		PropOr(TEXT("SM_Suitcase_Old"), FVector(2500, 2545, 0), 90.0f, true, FVector(66, 20, 45), TEXT("MI_Leather_Oxblood"));
 		PropOr(TEXT("SM_LuggageCart"), FVector(3550, 2740, 0), -90.0f, true, FVector(120, 60, 160), TEXT("MI_Brass"));
-		for (const float X : { 130.0f, 3850.0f })
-		{
-			PropOr(TEXT("SM_Planter_Stone"), FVector(X, 2670, 0), -90.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-			PropOr(TEXT("SM_DeadPalm_A"), FVector(X, 2670, 60), -90.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
-		}
 		// The grand hall: a seating group, palms in the corners, pictures.
-		PropOr(TEXT("SM_Planter_Stone"), FVector(670, -320, 0), 0.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-		PropOr(TEXT("SM_DeadPalm_B"), FVector(670, -320, 60), 0.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
-		PropOr(TEXT("SM_Planter_Stone"), FVector(1390, 390, 0), 180.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-		PropOr(TEXT("SM_DeadPalm_A"), FVector(1390, 390, 60), 180.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
 		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, 300, 160), 0.0f);
 		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, -300, 160), 0.0f);
 		PropOr(TEXT("SM_SideTable_Round"), FVector(880, -430, 0), 90.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
@@ -844,7 +846,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		B.Box(FVector(4285, -300, 150), FVector(14, 60, 80), K.Mat(TEXT("MI_Paint_Olive")));
 		Puzzle(FVector(4262, -300, 150), EKamraPuzzleKind::FuseBox, TEXT("Power"), LOCTEXT("PzFuseT", "THE FUSE BOX"), LOCTEXT("PzFuseP", "Open the fuse box"),
 			LOCTEXT("PzFuseI", "A grey steel box, the main breaker hanging down."),
-			LOCTEXT("PzFuseS", "Somewhere below, a generator coughs, and keeps going. The lights steady. Down the corridors, the lift dials glow."),
+			LOCTEXT("PzFuseS", "Somewhere below, a generator coughs, and keeps going. The lights steady. Far above, the roof motor of the lift starts to turn."),
 			FText::GetEmpty(), FText::GetEmpty());
 		const FVector FuseSpots[] = { FVector(3830, -1080, 10), FVector(5220, -80, 10), FVector(-1980, -1180, 10) };
 		for (int32 I = 0; I < 3; ++I)
@@ -901,6 +903,28 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 			Clock->DialMax = { 12, 59 };
 			Clock->Solution = { 3, 17 };
 			Clock->RewardDocuments = { TEXT("ClockPhoto") };
+		}
+	}
+
+	// ---------------------------------------------------------------- The service stairs (ground floor, third floor, roof)
+	{
+		struct FStair { int32 Level; FVector Door; float Facing; FVector Exit; float ExitYaw; };
+		const FVector R0(-5700, 6000, 0);
+		const FStair Stairs[] = {
+			{ 0, FVector(1350, 480, 0), -90.0f, FVector(1350, 380, 100), -90.0f },          // grand hall, north wall
+			{ 1, FVector(3870, 2520, 0), 90.0f, FVector(3870, 2610, 100), 90.0f },           // third floor, south wall by the lift
+			{ 2, R0 + FVector(-1380, -440, 0), 90.0f, R0 + FVector(-1380, -330, 100), 90.0f },  // roof, beside the lift house
+		};
+		for (const FStair& S : Stairs)
+		{
+			PropOr(TEXT("SM_Door_Leaf"), S.Door, S.Facing, false, FVector(6, 100, 220), TEXT("MI_Paint_Olive"));
+			if (AKamraStairDoor* Door = B.World->SpawnActor<AKamraStairDoor>(S.Door + FRotator(0, S.Facing, 0).Vector() * 25.0f + FVector(0, 0, 110), FRotator(0, S.Facing, 0)))
+			{
+				Door->Level = S.Level;
+				Door->ExitPoint = S.Exit;
+				Door->ExitYaw = S.ExitYaw;
+			}
+			B.Box(S.Door + FRotator(0, S.Facing, 0).Vector() * 4.0f + FVector(0, 0, 240), FVector(S.Facing == 90.0f || S.Facing == -90.0f ? 70 : 6, S.Facing == 90.0f || S.Facing == -90.0f ? 6 : 70, 14), K.Mat(TEXT("MI_Emissive_Bulb"))); // EXIT-style lamp over it
 		}
 	}
 

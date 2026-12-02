@@ -363,3 +363,38 @@ private:
 	float Next = 40.0f;
 	bool bSilent = false;
 };
+
+/** Inside a guest room: the bathroom door, which does not lead to a bathroom. Each room's own adventure. */
+UCLASS()
+class KAMRA_API AKamraRoomPassage : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraRoomPassage();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Passage") TObjectPtr<UBoxComponent> Volume;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Passage") int32 Room = 313;
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+};
+
+/** A stairwell door: walk the stairs between the ground floor, the third floor and the roof. */
+UCLASS()
+class KAMRA_API AKamraStairDoor : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraStairDoor();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stairs") TObjectPtr<UBoxComponent> Volume;
+	/** 0 ground, 1 third, 2 roof. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") int32 Level = 0;
+	/** Where you come out on this floor (in front of the door), and facing where. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") FVector ExitPoint = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") float ExitYaw = 0.0f;
+	static AKamraStairDoor* FindLevel(const UObject* WorldContext, int32 Level);
+	/** Walk to another floor (QA/tests call this directly). */
+	void Climb(int32 ToLevel);
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+};

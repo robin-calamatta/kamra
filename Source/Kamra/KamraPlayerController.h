@@ -85,4 +85,8 @@ public:
 	/** QA: jump the story to a night (0..4; 5 = night 5 with every document found), reload the hotel, optionally photo-tour it. */
 	UFUNCTION(Exec)
 	void KamraSetStage(int32 Stage, int32 PhotoTour = 0);
+
+	/** QA: ride the lift from the ground floor to the third, then take the stairs back down; logs PASS/FAIL for each. */
+	UFUNCTION(Exec)
+	void KamraTestTravel(int32 QuitWhenDone = 0);
 };

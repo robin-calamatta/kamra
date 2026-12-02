@@ -1,6 +1,7 @@
 // KAMRA — runs and modes: Story (hub + chapters), Nightmare (one seeded expedition), Endless Stay (chained).
 
 #include "Game/KamraRun.h"
+#include "Game/KamraStory.h"
 
 #include "Engine/World.h"
 #include "KamraGameplayTags.h"
@@ -155,6 +156,7 @@ void UKamraRunSubsystem::EnterChapter(int32 Chapter)
 	Spec.Depth = Chapter;
 	Spec.Creature = C.Creature;
 	Spec.Chapter = Chapter;
+	Spec.Room = 0;
 	bInExpedition = true;
 	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
 	{
@@ -168,12 +170,42 @@ void UKamraRunSubsystem::EnterRandomRoom()
 {
 	Mode = EKamraRunMode::Story;
 	Spec = MakeSpec(FMath::Rand(), 2);
+	Spec.Room = 0;
 	bInExpedition = true;
+	Open(ExpeditionLevel);
+}
+
+void UKamraRunSubsystem::EnterRoomAdventure(int32 Room)
+{
+	const FKamraStory::FRoomAdventure* Adventure = FKamraStory::FindRoomAdventure(Room);
+	if (!Adventure)
+	{
+		EnterRandomRoom();
+		return;
+	}
+	Mode = EKamraRunMode::Story;
+	Spec = MakeSpec(Room * 101 + 7, FMath::Clamp(FKamraStory::Stage(this) + 1, 1, 5));
+	Spec.Size = FMath::Clamp(6 + Spec.Depth, 6, 10);
+	Spec.Creature = static_cast<EKamraCreatureKind>(Adventure->Creature);
+	Spec.Room = Room;
+	bInExpedition = true;
+	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+	{
+		Profile->GetProfile()->LastRoomNumber = Room;
+		Profile->Save();
+	}
 	Open(ExpeditionLevel);
 }
 
 void UKamraRunSubsystem::ExpeditionSurvived()
 {
+	if (Spec.Room > 0)
+	{
+		if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+		{
+			Profile->RecordDiscovery(AdventureKey(Spec.Room));
+		}
+	}
 	switch (Mode)
 	{
 	case EKamraRunMode::Endless:

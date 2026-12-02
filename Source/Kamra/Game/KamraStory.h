@@ -74,6 +74,17 @@ struct KAMRA_API FKamraStory
 	static FText NightTitle(int32 Stage);
 	static FText NightSubtitle(int32 Stage);
 
+	/** The guest rooms on the third floor: each one is its own adventure (Docs/STORY.md). */
+	struct FRoomAdventure
+	{
+		int32 Room = 0;
+		FText Title;
+		FText Teaser;
+		uint8 Creature = 0;   // EKamraCreatureKind
+	};
+	static const TArray<FRoomAdventure>& RoomAdventures();
+	static const FRoomAdventure* FindRoomAdventure(int32 Room);
+
 	/** True once every document has been found (the secret ending). */
 	static bool AllDocumentsFound(const UObject* WorldContext);
 };
