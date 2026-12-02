@@ -87,6 +87,40 @@ LINES = [
     (K, 'LoopTitle', 'voss_phone', "Welcome back, Mister Mercer."),
 ]
 
+import re as _re
+
+
+def _unescape(t):
+    return t.replace('\\"', '"').replace("\\'", "'").replace('\\n', ' ')
+
+
+_LOC = _re.compile(r'LOCTEXT\("(\w+)",\s*"((?:[^"\\]|\\.)*)"\)')
+
+
+def game_lines():
+    """Every document (read by Daniel) and every nightmare line (by whose nightmare it is), from the C++ text."""
+    out = []
+    src = os.path.join(REPO, 'Source', 'Kamra', 'Game')
+    story = open(os.path.join(src, 'KamraStory.cpp'), encoding='utf-8').read()
+    a, b = story.index('FKamraStory::Documents()'), story.index('FKamraStory::RoomAdventures()')
+    for chunk in _re.split(r'\n\s*(?:Hub|Room|Reward|Own)\(', story[a:b])[1:]:
+        locs = _LOC.findall(chunk)
+        for key, text in locs[1:]:  # the first is the title
+            out.append(('KamraStory', key, 'reader', _unescape(text)))
+    adv = open(os.path.join(src, 'KamraAdventures.cpp'), encoding='utf-8').read()
+    for chunk in _re.split(r'// -{10,} \d{3}:', adv)[1:]:
+        m = _re.search(r'D\.Speaker = TEXT\("(\w+)"\)', chunk)
+        who = m.group(1) if m else 'reader'
+        for key, text in _LOC.findall(chunk):
+            if key.endswith(('Intro', 'Escape')) or _re.match(r'\d{3}F\d$', key):
+                out.append(('KamraAdventure', key, who, _unescape(text)))
+            elif key.endswith('AltarI') or key.endswith('LockI'):
+                out.append(('KamraAdventure', key, 'reader', _unescape(text)))
+    return out
+
+
+LINES += game_lines()
+
 # speaker: base voice, SAPI rate (-10..10), resample factor (<1 lower+slower), treatment
 SPEAKERS = {
     'voss':         dict(voice='Microsoft David Desktop', rate=0, pitch=0.86, fx='voss',      who='Dr. Elias Voss (the night manager)', direction='Calm, educated, unhurried. Never raises his voice. Too close to the microphone.'),
@@ -103,6 +137,19 @@ SPEAKERS = {
     'radio':        dict(voice='Microsoft David Desktop', rate=1,  pitch=1.0,  fx='radio',     who='The car radio', direction='An emergency broadcast breaking up into static.'),
     'chorus':       dict(voice='Microsoft David Desktop', rate=-2, pitch=0.9,  fx='chorus',    who='Fourteen voices at once', direction='Every guest at the table, together, flat.'),
     'evelyn_then_daniel': dict(voice='Microsoft Zira Desktop', rate=-1, pitch=0.93, fx='evelyn', who='Evelyn, then Daniel', direction='She calls; he answers himself.'),
+    # Reading aloud: every document, in Daniel's head
+    'reader':       dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='reader',    who='Daniel, reading to himself', direction='Quiet, close, a little unsteady. Reading in a cold room with a torch.'),
+    # The guest-room nightmares
+    'agnes':        dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.9,  fx='drowned',   who='Agnes Kell (Room 313, 1955)', direction='From under water. Polite, terrified, very tired.'),
+    'lorna':        dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=1.0,  fx='gramophone',who='Lorna Vale, hostess of the Winter Ball', direction='Bright party voice, cracking at the edges.'),
+    'orme':         dict(voice='Microsoft David Desktop', rate=-3, pitch=0.78, fx='orme',      who='Silas Orme, the bell captain', direction='Very low, very patient, never raised.'),
+    'june':         dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.95, fx='whisper',   who='June Ashby (Room 318)', direction='Whispered through a door. Keeping a secret from someone who will never come.'),
+    'tommy':        dict(voice='Microsoft Zira Desktop',  rate=1,  pitch=1.38, fx='child',     who='Tommy Price, aged seven', direction='Playing. Delighted. Inside a wall.'),
+    'margaret':     dict(voice='Microsoft Zira Desktop',  rate=-1, pitch=0.97, fx='gramophone',who='Margaret Harrow', direction='Fond, distracted, changing her dress for the hundredth time.'),
+    'paul':         dict(voice='Microsoft David Desktop', rate=0,  pitch=1.02, fx='phone',     who='Paul Fenwick, photographer', direction='Close to the camera, whispering, then too calm.'),
+    'ruth':         dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=0.96, fx='pa',        who='Nurse Ruth Hale', direction='Kind and exhausted, in a tiled room.'),
+    'ellen':        dict(voice='Microsoft Zira Desktop',  rate=-1, pitch=0.92, fx='evelyn',    who='Ellen Mercer, Daniel\'s mother', direction='Calling into the dark, and then not calling.'),
+    'reflection':   dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='mirror',    who='Daniel, the reflection', direction='Your own voice, half a beat late, from behind the glass.'),
 }
 
 
@@ -268,6 +315,14 @@ def treat(fx, x, rnd):
         return reverb(band(x, 300, 3600), size=2.4, mix=0.55, tail=3.0)
     if fx == 'radio':
         return crackle(dropouts(band(x, 500, 2600), rnd), rnd, 0.01, 0.4, 0.12)
+    if fx == 'reader':
+        return reverb(lowpass(double(x, 7, 0.996, 0.35), 7000), size=0.6, mix=0.16, tail=0.7)
+    if fx == 'drowned':
+        return reverse_swell(reverb(lowpass(double(x, 25, 0.97, 0.5), 1900), size=1.7, mix=0.55, tail=2.6))
+    if fx == 'orme':
+        return reverb(lowpass(double(x, 18, 0.985, 0.6), 4500), size=2.0, mix=0.45, tail=2.8)
+    if fx == 'mirror':
+        return reverse_swell(reverb(double(x, 45, 0.97, 0.75), size=1.3, mix=0.4, tail=2.0))
     return x
 
 
@@ -276,9 +331,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix='kamra_vo_raw_')
     jobs, plan = [], []
+    only_missing = '--only-missing' in sys.argv
     for ns, key, who, text in LINES:
         sp = SPEAKERS[who]
         name = 'VO_%s_%s' % (ns, key)
+        if only_missing and os.path.exists(os.path.join(OUT, name + '.wav')):
+            continue
         if who == 'chorus':
             # fourteen voices, together: both voices at several pitches, stacked a few milliseconds apart
             parts = []

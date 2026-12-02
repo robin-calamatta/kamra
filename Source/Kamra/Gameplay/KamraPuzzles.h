@@ -55,6 +55,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle") FName WrongSound = TEXT("SFX_Door_Locked_Rattle");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Puzzle") FName TickSound = TEXT("SFX_Typewriter_Key");
 
+	/** Hotel puzzles are remembered in the profile; a guest-room nightmare's lock is not (it is rebuilt every visit). */
+	bool bRecordDiscovery = true;
+	/** Called once when it is solved (the guest-room seals). */
+	TFunction<void()> OnSolvedHook;
+
 	bool IsSolved() const;
 	static bool IsPuzzleSolved(const UObject* WorldContext, FName Id);
 	static FName DiscoveryKey(FName Id) { return FName(*FString::Printf(TEXT("Puzzle_%s"), *Id.ToString())); }
@@ -74,6 +79,7 @@ protected:
 private:
 	TArray<int32> Dials;
 	TArray<int32> Played;
+	bool bSolvedHere = false;
 	void OpenDials();
 	void OpenMelody();
 	void OpenTelephone();

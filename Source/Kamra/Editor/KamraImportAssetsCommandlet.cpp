@@ -19,6 +19,9 @@
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionAbs.h"
+#include "Materials/MaterialExpressionAppendVector.h"
+#include "Materials/MaterialExpressionOneMinus.h"
+#include "Materials/MaterialExpressionScreenPosition.h"
 #include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionDivide.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
@@ -114,6 +117,21 @@ namespace KamraImport
 		{ TEXT("M_Skin_Human"),         TEXT("C9A08A"), 0.55f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Eye_White"),          TEXT("E6E0D4"), 0.25f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Lips"),               TEXT("7A3B3A"), 0.45f, 0.0f, 0.0f,  nullptr },
+		// The guest-room nightmares
+		{ TEXT("M_Blood"),              TEXT("4A0508"), 0.12f, 0.0f, 0.0f,  nullptr }, // wet, almost black until the torch finds it
+		{ TEXT("M_Blood_Dried"),        TEXT("2E0A0A"), 0.70f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Flesh"),              TEXT("7A3E3A"), 0.30f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Emissive_Red"),       TEXT("FF2A14"), 0.50f, 0.0f, 3.0f,  nullptr }, // darkroom safelight
+		{ TEXT("M_Candle_Flame"),       TEXT("FFB860"), 0.50f, 0.0f, 25.0f, nullptr },
+		{ TEXT("M_Wax"),                TEXT("E8DCC0"), 0.45f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Canvas_Dark"),        TEXT("1E1813"), 0.90f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Gilt"),               TEXT("8E6A2E"), 0.40f, 0.9f, 0.0f,  nullptr },
+		{ TEXT("M_Pupil"),              TEXT("060505"), 0.05f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Hedge"),              TEXT("8C968C"), 0.95f, 0.0f, 0.0f,  TEXT("T_Hedge_Leaves_1K") },
+		{ TEXT("M_Hair_Dark"),          TEXT("1A1210"), 0.60f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Gown_White"),         TEXT("D8D2C4"), 0.85f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Skin_Dead"),          TEXT("9FA39A"), 0.40f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Gravel"),             TEXT("C8C4C0"), 0.95f, 0.0f, 0.0f,  TEXT("T_Gravel_1K") },
 	};
 
 	bool SaveAsset(UObject* Asset)
@@ -328,6 +346,57 @@ namespace KamraImport
 		return Material;
 	}
 
+	/**
+	 * M_Mirror_Capture: unlit, samples the mirror's scene-capture render target in screen space, flipped
+	 * left-right (a planar mirror is the reflected camera's view, mirrored). Darkened a little: old silvering.
+	 */
+	void BuildMirrorMaterial()
+	{
+		const TCHAR* Name = TEXT("M_Mirror_Capture");
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, Name);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, Name);
+		if (Material)
+		{
+			UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material);
+		}
+		else
+		{
+			Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone | RF_Transactional);
+		}
+		Material->SetShadingModel(MSM_Unlit);
+		auto Create = [Material](TSubclassOf<UMaterialExpression> Class, int32 X, int32 Y)
+		{
+			return UMaterialEditingLibrary::CreateMaterialExpression(Material, Class, X, Y);
+		};
+		UMaterialExpressionScreenPosition* Screen = Cast<UMaterialExpressionScreenPosition>(Create(UMaterialExpressionScreenPosition::StaticClass(), -900, 0));
+		UMaterialExpressionComponentMask* U = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), -700, -50));
+		U->R = true; U->G = false; U->B = false; U->A = false;
+		UMaterialExpressionComponentMask* V = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), -700, 50));
+		V->R = false; V->G = true; V->B = false; V->A = false;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Screen, TEXT("ViewportUV"), U, TEXT(""));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Screen, TEXT("ViewportUV"), V, TEXT(""));
+		UMaterialExpression* Flip = Create(UMaterialExpressionOneMinus::StaticClass(), -550, -50);
+		UMaterialEditingLibrary::ConnectMaterialExpressions(U, TEXT(""), Flip, TEXT(""));
+		UMaterialExpression* UV = Create(UMaterialExpressionAppendVector::StaticClass(), -400, 0);
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Flip, TEXT(""), UV, TEXT("A"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(V, TEXT(""), UV, TEXT("B"));
+		UMaterialExpressionTextureSampleParameter2D* Capture = Cast<UMaterialExpressionTextureSampleParameter2D>(Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -250, 0));
+		Capture->ParameterName = TEXT("Capture");
+		Capture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/Black.Black"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(UV, TEXT(""), Capture, TEXT("UVs"));
+		UMaterialExpressionScalarParameter* Tint = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -250, 200));
+		Tint->ParameterName = TEXT("Silver");
+		Tint->DefaultValue = 0.8f;
+		UMaterialExpression* Out = Create(UMaterialExpressionMultiply::StaticClass(), -50, 50);
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Capture, TEXT("RGB"), Out, TEXT("A"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Tint, TEXT(""), Out, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Out, TEXT(""), MP_EmissiveColor);
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+	}
+
 	TMap<FName, UMaterialInterface*> BuildSurfaceInstances(UMaterial* Master)
 	{
 		TMap<FName, UMaterialInterface*> BySlot;
@@ -487,6 +556,7 @@ int32 UKamraImportAssetsCommandlet::Main(const FString& Params)
 	const int32 Sounds = ImportAudio(AudioDir, Canonical / TEXT("Audio"));
 	const int32 Textures = ImportTextures(TextureDir, Canonical / TEXT("Textures"));
 	UMaterial* Master = BuildMasterMaterial();
+	BuildMirrorMaterial();
 	const TMap<FName, UMaterialInterface*> SurfaceMap = BuildSurfaceInstances(Master);
 	const int32 Meshes = ImportMeshes(ModelDir, Canonical / TEXT("Models"), SurfaceMap);
 

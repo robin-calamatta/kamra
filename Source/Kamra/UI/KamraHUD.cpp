@@ -1,6 +1,7 @@
 // KAMRA — minimal canvas HUD: focus dot, interaction prompt, messages, inventory list.
 
 #include "UI/KamraHUD.h"
+#include "Gameplay/KamraAdventure.h"
 #include "Internationalization/Text.h"
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
@@ -106,6 +107,33 @@ void AKamraHUD::DrawHUD()
 	{
 		DrawInventory();
 	}
+	else if (!bGameplayUIHidden && !Menu.IsOpen())
+	{
+		const AKamraCharacter* Holder = Cast<AKamraCharacter>(GetOwningPawn());
+		const UKamraInventoryComponent* Carried = Holder ? Holder->GetInventoryComponent() : nullptr;
+		const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
+		if (Carried && Held != INDEX_NONE)
+		{
+			const float UIScale = Canvas->ClipY / 1080.0f;
+			const FKamraInventoryItem& Item = Carried->GetItems()[Held];
+			FString Name = Item.DisplayName.ToString();
+			if (Name.IsEmpty())
+			{
+				// Unnamed: make something readable of its tag ("Item.Evidence.Photograph1974" -> "Photograph 1974").
+				FString Leaf;
+				Item.ItemTag.ToString().Split(TEXT("."), nullptr, &Leaf, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+				for (int32 C = 0; C < Leaf.Len(); ++C)
+				{
+					const bool bBreak = C > 0 && ((FChar::IsUpper(Leaf[C]) && !FChar::IsUpper(Leaf[C - 1])) || (FChar::IsDigit(Leaf[C]) && !FChar::IsDigit(Leaf[C - 1])));
+					Name += FString(bBreak ? TEXT(" ") : TEXT("")) + Leaf[C];
+				}
+			}
+			const FString Label = Item.Quantity > 1 ? FString::Printf(TEXT("%s  x%d"), *Name, Item.Quantity) : Name;
+			float W = 0.0f, H = 0.0f;
+			GetTextSize(Label, W, H, GetHUDFont(), 0.8f * UIScale * TextScale);
+			DrawShadowedText(Label, Canvas->ClipX - W - 40.0f * UIScale, Canvas->ClipY - H - 34.0f * UIScale, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.6f), 0.8f * UIScale * TextScale);
+		}
+	}
 	DrawFadeAndCard();
 	// Voice the dialogue on the page (once per change); stop talking when the page closes.
 	{
@@ -156,6 +184,26 @@ void AKamraHUD::DrawObjective()
 	}
 	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 	const float Alpha = 0.45f + 0.5f * FMath::Clamp(ObjectiveFlash / 6.0f, 0.0f, 1.0f);
+	// In a guest room's nightmare, the note in your pocket is about getting out.
+	if (const AKamraAdventureState* Adventure = AKamraAdventureState::Get(this))
+	{
+		TArray<FString> Words;
+		Adventure->Objective().ToString().ParseIntoArrayWS(Words);
+		FString Line;
+		float Y = 36.0f * Scale;
+		const float LineScale = 0.8f * Scale * TextScale;
+		for (int32 Index = 0; Index <= Words.Num(); ++Index)
+		{
+			if (Index == Words.Num() || Line.Len() + Words[Index].Len() > 64)
+			{
+				DrawShadowedText(Line, 40.0f * Scale, Y, TextColor * FLinearColor(1, 1, 1, 0.8f), LineScale);
+				Y += 22.0f * LineScale;
+				Line.Reset();
+			}
+			if (Index < Words.Num()) { Line += (Line.IsEmpty() ? TEXT("") : TEXT(" ")) + Words[Index]; }
+		}
+		return;
+	}
 	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha), 0.9f * Scale * TextScale);
 }
 
@@ -527,9 +575,20 @@ void AKamraHUD::DrawInventory()
 		return;
 	}
 
-	for (const FKamraInventoryItem& Item : Inventory->GetItems())
+	const AKamraCharacter* Holder = Cast<AKamraCharacter>(Pawn);
+	const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
+	DrawShadowedText(LOCTEXT("InventoryHelp", "Mouse wheel  [ ]  or d-pad left / right: choose what to hold").ToString(), X, Y - 14.0f * UIScale,
+		FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.55f), 0.7f * UIScale);
+	Y += 18.0f * UIScale;
+	for (int32 ItemIndex = 0; ItemIndex < Inventory->GetItems().Num(); ++ItemIndex)
 	{
-		FString Line = Item.DisplayName.ToString();
+		const FKamraInventoryItem& Item = Inventory->GetItems()[ItemIndex];
+		const bool bHeld = ItemIndex == Held;
+		if (bHeld)
+		{
+			DrawRect(FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, 0.18f), X - 12.0f * UIScale, Y - 4.0f * UIScale, 480.0f * UIScale, 34.0f * UIScale);
+		}
+		FString Line = (bHeld ? TEXT("> ") : TEXT("   ")) + Item.DisplayName.ToString();
 		if (Item.Quantity > 1)
 		{
 			Line += FString::Printf(TEXT("  x%d"), Item.Quantity);
@@ -541,10 +600,10 @@ void AKamraHUD::DrawInventory()
 
 		float W = 0.0f, H = 0.0f;
 		GetTextSize(Line, W, H, HUDFont, UIScale);
-		DrawShadowedText(Line, X, Y, TextColor, UIScale);
+		DrawShadowedText(Line, X, Y, bHeld ? AccentColor : TextColor, UIScale);
 		Y += H + LineGap;
 
-		if (!Item.Description.IsEmpty())
+		if (bHeld && !Item.Description.IsEmpty())
 		{
 			const FString Desc = Item.Description.ToString();
 			GetTextSize(Desc, W, H, HUDFont, 0.8f * UIScale);

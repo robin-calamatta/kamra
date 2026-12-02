@@ -5,6 +5,11 @@
 #include "AI/KamraCreatures.h"
 #include "AI/KamraCreatures2.h"
 #include "Game/KamraStory.h"
+#include "Game/KamraAdventures.h"
+#include "Gameplay/KamraAdventure.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "Gameplay/KamraPuzzles.h"
+#include "Algo/Reverse.h"
 #include "Gameplay/KamraStoryActors.h"
 #include "Gameplay/KamraSnowfall.h"
 #include "Gameplay/KamraEventActors.h"
@@ -87,7 +92,8 @@ FKamraExpeditionLayout AKamraExpedition::Generate(const FKamraExpeditionSpec& In
 {
 	FKamraExpeditionLayout L;
 	FRandomStream R(InSpec.Seed);
-	const int32 Size = FMath::Clamp(InSpec.Size, 4, 20);
+	const FKamraAdventureDef* AdvDef = FKamraAdventures::Find(InSpec.Room);
+	const int32 Size = FMath::Clamp(AdvDef ? FMath::Max(InSpec.Size, 9) : InSpec.Size, 4, 20); // a guest room's nightmare is a big one
 
 	// Grow rooms from the start, preferring recent rooms so it reads as a path with side rooms.
 	L.Cells.Add(FIntPoint(0, 0));
@@ -120,7 +126,8 @@ FKamraExpeditionLayout AKamraExpedition::Generate(const FKamraExpeditionSpec& In
 		EKamraRoomTheme::Ballroom, EKamraRoomTheme::Boiler, EKamraRoomTheme::Library, EKamraRoomTheme::Dining, EKamraRoomTheme::Corridor, EKamraRoomTheme::Corridor };
 	for (int32 Index = 0; Index < L.Cells.Num(); ++Index)
 	{
-		L.Themes.Add(Index == 0 ? EKamraRoomTheme::Vestibule : Pool[R.RandRange(0, UE_ARRAY_COUNT(Pool) - 1)]);
+		L.Themes.Add(Index == 0 ? (AdvDef ? EKamraRoomTheme::GuestRoom : EKamraRoomTheme::Vestibule) : (AdvDef && AdvDef->Themes.Num() > 0) ? AdvDef->Themes[R.RandRange(0, AdvDef->Themes.Num() - 1)]
+			: Pool[R.RandRange(0, UE_ARRAY_COUNT(Pool) - 1)]);
 	}
 
 	// Exit: the farthest room. Every way into it is locked with the expedition key.
@@ -324,6 +331,8 @@ void AKamraExpedition::Build()
 	// ---- Looks: Night 3 is Voss's labyrinth out in the snow; Night 4 is the institution under the hotel.
 	const bool bLabyrinth = Spec.Chapter == 2 || Spec.Chapter == 3;
 	const bool bWard = Spec.Chapter == 4 || Spec.Chapter == 5;
+	const FKamraAdventureDef* Adv = FKamraAdventures::Find(Spec.Room);
+	const FString AdvFloor = Adv ? Adv->FloorMat.ToString() : FString(), AdvWall = Adv ? Adv->WallMat.ToString() : FString(), AdvCeil = Adv ? Adv->CeilMat.ToString() : FString();
 
 	// ---- Shells
 	for (int32 Index = 0; Index < Layout.Cells.Num(); ++Index)
@@ -354,8 +363,13 @@ void AKamraExpedition::Build()
 			FloorMat = TEXT("MI_Plastic_Ivory"); // linoleum, institutional paint
 			WallMat = Theme == EKamraRoomTheme::Bathroom ? TEXT("MI_Paint_Teal") : TEXT("MI_Paint_Cream");
 		}
+		if (Adv)
+		{
+			FloorMat = Theme == EKamraRoomTheme::Flooded ? TEXT("MI_Tile_Ceramic") : *AdvFloor;
+			WallMat = *AdvWall;
+		}
 		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
-			Kit.Mat(bLabyrinth ? TEXT("MI_Glass_Night") : TEXT("MI_Plaster_Cream")));
+			Kit.Mat(bLabyrinth ? TEXT("MI_Glass_Night") : Adv ? *AdvCeil : TEXT("MI_Plaster_Cream")));
 
 		TArray<FKamraRuntimeBuilder::FGap> GapN, GapS, GapE, GapW;
 		for (int32 EdgeIndex = 0; EdgeIndex < Layout.Edges.Num(); ++EdgeIndex)
@@ -440,7 +454,8 @@ void AKamraExpedition::Build()
 		}
 		else
 		{
-			APointLight* Light = B.Light(C + FVector(0, 0, RoomHeight - 40.0f), Theme == EKamraRoomTheme::Boiler ? 14.0f : 16.0f, Theme == EKamraRoomTheme::Bathroom ? Cold : Tungsten, 700.0f);
+			const float Bright = (Theme == EKamraRoomTheme::Boiler ? 14.0f : 16.0f) * (Adv ? Adv->LightScale : 1.0f);
+			APointLight* Light = B.Light(C + FVector(0, 0, RoomHeight - 40.0f), Bright, Adv ? Adv->Light : Theme == EKamraRoomTheme::Bathroom ? Cold : Tungsten, 700.0f);
 			if (Light && R.FRand() < 0.6f)
 			{
 				Flicker.Add(Light);
@@ -458,28 +473,11 @@ void AKamraExpedition::Build()
 		case EKamraRoomTheme::Bathroom:
 			PropOr(TEXT("SM_Bathtub"), C + FVector(Face, 180, 0), 180.0f, false, FVector(80, 170, 60), TEXT("MI_Plastic_Ivory"));
 			PropOr(TEXT("SM_Sink_Pedestal"), C + FVector(-Face, 200, 0), 0.0f, false, FVector(50, 60, 90), TEXT("MI_Plastic_Ivory"));
-			PropOr(TEXT("SM_Mirror_Wall"), C + FVector(-Face, 200, 120), 0.0f, false, FVector(5, 60, 80), TEXT("MI_Brass"));
-			// Your reflection, which does not always keep up with you.
-			if (AKamraInteractProp* Mirror = World->SpawnActor<AKamraInteractProp>(C + FVector(-Face + 20.0f, 200, 160), FRotator::ZeroRotator))
+			// A real mirror: you, the room behind you, and sometimes not quite.
+			if (AKamraMirror* Mirror = World->SpawnActorDeferred<AKamraMirror>(AKamraMirror::StaticClass(), FTransform(FRotator::ZeroRotator, C + FVector(-Face, 200, 160))))
 			{
-				Mirror->Volume->SetBoxExtent(FVector(15, 40, 45));
-				Mirror->Prompt = LOCTEXT("LookMirror", "Look in the mirror");
-				Mirror->NoiseRadius = 0.0f;
-				const int32 StoryStage = FKamraStory::Stage(World);
-				if (StoryStage <= 0)
-				{
-					Mirror->Lines = { LOCTEXT("Mirror0a", "You look tired. Older than you remember being."), LOCTEXT("Mirror0b", "Just you, and the bathroom behind you, and the light buzzing.") };
-				}
-				else if (StoryStage <= 2)
-				{
-					Mirror->Lines = { LOCTEXT("Mirror1a", "You stop. Your reflection finishes buttoning its coat a moment after you have stopped."),
-						LOCTEXT("Mirror1b", "Behind your reflection, the door is open. Behind you, it is closed.") };
-				}
-				else
-				{
-					Mirror->Lines = { LOCTEXT("Mirror3a", "For a moment, the reflection is wearing a hospital gown, and it is smiling. You are not."),
-						LOCTEXT("Mirror3b", "In the mirror, someone very tall is standing behind you in a bell captain's cap. You do not turn round.") };
-				}
+				Mirror->Size = FVector2D(56.0f, 76.0f);
+				Mirror->FinishSpawning(FTransform(FRotator::ZeroRotator, C + FVector(-Face, 200, 160)));
 			}
 			break;
 		case EKamraRoomTheme::Linen:
@@ -512,10 +510,10 @@ void AKamraExpedition::Build()
 			PropOr(TEXT("SM_ReadingChair_Wingback"), C + FVector(-150, -150, 0), 45.0f, true, FVector(80, 80, 110), TEXT("MI_Velvet_Burgundy"));
 			break;
 		case EKamraRoomTheme::Dining:
-			PropOr(TEXT("SM_DiningTable_Long"), C + FVector(0, 120, 0), 0.0f, true, FVector(300, 110, 76), TEXT("MI_Linen_Ivory"));
+			PropOr(TEXT("SM_DiningTable_Long"), C + FVector(0, 70, 0), 90.0f, true, FVector(300, 110, 76), TEXT("MI_Linen_Ivory"));
 			for (const float X : { -100.0f, 0.0f, 100.0f })
 			{
-				PropOr(TEXT("SM_DiningChair"), C + FVector(X, 30, 0), 90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
+				PropOr(TEXT("SM_DiningChair"), C + FVector(X, -40, 0), 90.0f, true, FVector(45, 45, 100), TEXT("MI_Wood_Walnut"));
 			}
 			break;
 		case EKamraRoomTheme::Flooded:
@@ -620,8 +618,11 @@ void AKamraExpedition::Build()
 		const FVector C = CellCentre(Layout.Cells[Cell]);
 		return C + FVector(R.FRandRange(-120, 120), R.FRandRange(-120, 40), 1.0f);
 	};
-	B.Pickup(Kit.Mesh(TEXT("SM_KeyRingLarge")) ? Kit.Mesh(TEXT("SM_KeyRingLarge")) : Kit.Mesh(TEXT("SM_RoomKey")), FloorSpot(Layout.KeyRoom), R.FRandRange(0, 360),
-		KamraTags::Item_Key_Expedition, LOCTEXT("ExpKey", "A key with no number"), LOCTEXT("ExpKeyText", "Heavy, warm. It fits a lock that is new."), false);
+	if (!Adv) // in a guest room's nightmare the key is earned: the seals hand it to you
+	{
+		B.Pickup(Kit.Mesh(TEXT("SM_KeyRingLarge")) ? Kit.Mesh(TEXT("SM_KeyRingLarge")) : Kit.Mesh(TEXT("SM_RoomKey")), FloorSpot(Layout.KeyRoom), R.FRandRange(0, 360),
+			KamraTags::Item_Key_Expedition, LOCTEXT("ExpKey", "A key with no number"), LOCTEXT("ExpKeyText", "Heavy, warm. It fits a lock that is new."), false);
+	}
 	if (UKamraRunSubsystem::Chapters().IsValidIndex(Spec.Chapter))
 	{
 		const FKamraChapter& Chapter = UKamraRunSubsystem::Chapters()[Spec.Chapter];
@@ -810,6 +811,416 @@ void AKamraExpedition::Build()
 		}
 	}
 
+	// ---- The nightmare: a guest room's own look, its watchers, and the three seals between you and the way out
+	if (Adv)
+	{
+		using N = FKamraNightmare;
+		FCollisionObjectQueryParams Solid;
+		Solid.AddObjectTypesToQuery(ECC_WorldStatic);
+		Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
+		TArray<FVector> Used;
+		auto Clear = [&](const FVector& P, const FVector& Extent, float Spacing)
+		{
+			for (const FVector& U : Used)
+			{
+				if (FVector::Dist2D(U, P) < Spacing) { return false; }
+			}
+			// Only what would stop you counts (water and other trigger volumes do not).
+			FCollisionQueryParams Query(SCENE_QUERY_STAT(KamraNightSpot), false);
+			if (const APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0)) { Query.AddIgnoredActor(Pawn); }
+			return !World->OverlapAnyTestByChannel(P, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeBox(Extent), Query);
+		};
+		// A free spot on the floor of a room (corners and the sides of the cross the doorways make).
+		auto NightSpot = [&](int32 Cell, FVector& Out)
+		{
+			const FVector C = CellCentre(Layout.Cells[Cell]);
+			TArray<FVector2D> Spots = { {220, 220}, {-220, 220}, {220, -220}, {-220, -220}, {220, 110}, {-220, 110}, {220, -110}, {-220, -110},
+				{110, 220}, {-110, 220}, {110, -220}, {-110, -220}, {150, 150}, {-150, 150}, {150, -150}, {-150, -150} };
+			for (int32 Index = Spots.Num() - 1; Index > 0; --Index) { Spots.Swap(Index, R.RandRange(0, Index)); }
+			for (const FVector2D& S : Spots)
+			{
+				const FVector P = C + FVector(S.X, S.Y, 0);
+				if (Clear(P + FVector(0, 0, 55), FVector(38, 38, 45), 95.0f))
+				{
+					Used.Add(P);
+					Out = P;
+					return true;
+				}
+			}
+			return false;
+		};
+		// A free stretch of wall at a height: returns the point on the wall face and the yaw facing into the room.
+		auto WallSpot = [&](int32 Cell, float Z, float HalfWidth, float HalfHeight, FVector& Out, float& Yaw)
+		{
+			const FVector C = CellCentre(Layout.Cells[Cell]);
+			struct FSide { FVector Normal; float Yaw; };
+			TArray<FSide> Sides = { { FVector(-1, 0, 0), 180.0f }, { FVector(1, 0, 0), 0.0f }, { FVector(0, -1, 0), -90.0f }, { FVector(0, 1, 0), 90.0f } };
+			for (int32 Index = Sides.Num() - 1; Index > 0; --Index) { Sides.Swap(Index, R.RandRange(0, Index)); }
+			for (const FSide& Side : Sides)
+			{
+				for (const float Along : { 200.0f, -200.0f, 160.0f, -160.0f, 250.0f, -250.0f })
+				{
+					const FVector Tangent(-Side.Normal.Y, Side.Normal.X, 0.0f);
+					const FVector Face = C - Side.Normal * (Half - FKamraRuntimeBuilder::WallThickness) + Tangent * Along; // wall face point (Side.Normal points into the room)
+					const FVector Probe = Face + Side.Normal * 22.0f + FVector(0, 0, Z);
+					const FVector Extent = FMath::Abs(Side.Normal.X) > 0.5f ? FVector(12, HalfWidth, HalfHeight) : FVector(HalfWidth, 12, HalfHeight);
+					// There has to be real wall behind all of it (not an archway, not a door).
+					bool bBacked = true;
+					for (const float U : { -0.9f, 0.0f, 0.9f })
+					{
+						for (const float V : { -0.8f, 0.8f })
+						{
+							const FVector Start = Face + Tangent * (U * HalfWidth) + FVector(0, 0, Z + V * HalfHeight) + Side.Normal * 25.0f;
+							FHitResult Hit;
+							const bool bHit = World->LineTraceSingleByChannel(Hit, Start, Start - Side.Normal * 45.0f, ECC_Visibility);
+							bBacked &= bHit && Cast<AStaticMeshActor>(Hit.GetActor()) != nullptr;
+						}
+					}
+					if (bBacked && Clear(Probe, Extent, 70.0f))
+					{
+						Used.Add(Probe);
+						Out = Face + FVector(0, 0, Z);
+						Yaw = Side.Yaw;
+						return true;
+					}
+				}
+			}
+			return false;
+		};
+
+		TArray<int32> Reachable;
+		const TArray<int32> Dist = Layout.Distances(Layout.Start, true);
+		for (int32 Index = 0; Index < Layout.Cells.Num(); ++Index)
+		{
+			if (Index != Layout.Exit) { Reachable.Add(Index); }
+		}
+		Reachable.Sort([&Dist](int32 A, int32 Bc) { return Dist[A] > Dist[Bc]; }); // farthest first
+		auto Pick = [&](int32 Nth) { return Reachable[FMath::Abs(Nth) % Reachable.Num()]; };
+		// Try the preferred room first, then every other room, until something fits.
+		auto AnyNightSpot = [&](int32 Nth, FVector& Out, int32& OutCell)
+		{
+			for (int32 Step = 0; Step < Reachable.Num(); ++Step) { OutCell = Pick(Nth + Step); if (NightSpot(OutCell, Out)) { return true; } }
+			return false;
+		};
+		auto AnyWallSpot = [&](int32 Nth, float Z, float HW, float HH, FVector& Out, float& Yaw)
+		{
+			for (int32 Step = 0; Step < Reachable.Num(); ++Step) { if (WallSpot(Pick(Nth + Step), Z, HW, HH, Out, Yaw)) { return true; } }
+			for (int32 Step = 0; Step < Reachable.Num(); ++Step) { if (WallSpot(Pick(Nth + Step), Z, HW * 0.7f, HH * 0.7f, Out, Yaw)) { return true; } }
+			return false;
+		};
+		int32 Placed_Lock = 0, Placed_Tokens = 0, Placed_Altar = 0, Placed_Candles = 0, Placed_Clues = 0;
+
+		AKamraAdventureState* State = World->SpawnActor<AKamraAdventureState>(FVector::ZeroVector, FRotator::ZeroRotator);
+		State->Room = Adv->Room;
+		State->Seals = Adv->Seals;
+		State->Broken.Init(false, Adv->Seals.Num());
+
+		auto Writing = [&](int32 Cell, const FText& Words, bool bClue)
+		{
+			FVector At; float Yaw = 0.0f;
+			if (!(bClue ? AnyWallSpot(Reachable.IndexOfByKey(Cell), 165.0f, 110.0f, 45.0f, At, Yaw) : WallSpot(Cell, 185.0f, 110.0f, 45.0f, At, Yaw)))
+			{
+				return;
+			}
+			Placed_Clues += bClue ? 1 : 0;
+			const FRotator Rot(0, Yaw, 0);
+			if (AKamraBloodWriting* W = World->SpawnActor<AKamraBloodWriting>(At + Rot.Vector() * 1.5f, Rot, Params))
+			{
+				W->bAppearsUnseen = !bClue;
+				W->SetWords(Words, bClue ? 30.0f : 26.0f);
+			}
+			if (bClue)
+			{
+				// Clues bleed, so you notice them; a red glow so the torch is not the only way to read them.
+				if (AKamraBleedingWall* Blood = World->SpawnActor<AKamraBleedingWall>(FVector(At.X, At.Y, 0) + Rot.Vector() * 0.5f, Rot, Params))
+				{
+					Blood->Width = 200.0f; Blood->Height = RoomHeight; Blood->Runs = 7; Blood->Seed = R.RandRange(1, 99999);
+				}
+				B.Light(At + Rot.Vector() * 60.0f, 2.0f, FLinearColor(1.0f, 0.25f, 0.18f), 220.0f);
+			}
+		};
+
+		// Seal: the lock
+		if (Adv->Seals.Contains(EKamraSealKind::Code))
+		{
+			State->Code = { R.RandRange(1, 9), R.RandRange(0, 9), R.RandRange(1, 9) };
+			FVector At; float Yaw = 0.0f;
+			if (AnyWallSpot(0, 110.0f, 45.0f, 45.0f, At, Yaw))
+			{
+				++Placed_Lock;
+				const FRotator Rot(0, Yaw, 0);
+				PropOr(TEXT("SM_Safe_Wall"), At - FVector(0, 0, 30.0f), Yaw, false, FVector(30, 50, 60), TEXT("MI_Iron"));
+				if (AKamraPuzzle* Lock = World->SpawnActorDeferred<AKamraPuzzle>(AKamraPuzzle::StaticClass(), FTransform(Rot, At + Rot.Vector() * 30.0f)))
+				{
+					Lock->Kind = EKamraPuzzleKind::Dials;
+					Lock->PuzzleId = FName(*FString::Printf(TEXT("Adv%dLock"), Adv->Room));
+					Lock->bRecordDiscovery = false;
+					Lock->Title = FText::FromString(Adv->CodeLock.ToString().ToUpper());
+					Lock->Prompt = FText::Format(LOCTEXT("TryLock", "Try {0}"), Adv->CodeLock);
+					Lock->Intro = Adv->CodeIntro;
+					Lock->SolvedText = LOCTEXT("LockOpen", "The wheels catch, one after another, and the lock falls open.");
+					Lock->WrongText = LOCTEXT("LockWrong", "Nothing. Somewhere behind the wall, something laughs, very quietly.");
+					Lock->ActionLabel = LOCTEXT("LockTry", "Try it");
+					Lock->DialLabels = { FText::FromString(TEXT("I")), FText::FromString(TEXT("II")), FText::FromString(TEXT("III")) };
+					Lock->DialMax = { 9, 9, 9 };
+					Lock->Solution = State->Code;
+					TWeakObjectPtr<AKamraAdventureState> WeakState(State);
+					Lock->OnSolvedHook = [WeakState]() { if (WeakState.IsValid()) { WeakState->BreakSeal(EKamraSealKind::Code); } };
+					Lock->FinishSpawning(FTransform(Rot, At + Rot.Vector() * 30.0f));
+				}
+			}
+			// The numbers, in blood, somewhere else. In the mirror room they are written backwards.
+			TArray<int32> Shown = State->Code;
+			if (Adv->Room == 326) { Algo::Reverse(Shown); }
+			const FText Digits = FText::FromString(FString::Printf(TEXT("%d   %d   %d"), Shown[0], Shown[1], Shown[2]));
+			Writing(Pick(Reachable.Num() / 2), FText::Format(Adv->CodeClue, Digits), true);
+		}
+
+		// Seal: the portraits (and portraits everywhere anyway: they watch)
+		{
+			const int32 Count = FMath::Max(Adv->Portraits, Adv->Seals.Contains(EKamraSealKind::Portrait) ? 3 : 0);
+			const int32 Target = Adv->Seals.Contains(EKamraSealKind::Portrait) ? R.RandRange(0, Count - 1) : INDEX_NONE;
+			int32 Placed = 0;
+			for (int32 Index = 0; Index < Count * 3 && Placed < Count; ++Index)
+			{
+				FVector At; float Yaw = 0.0f;
+				if (!WallSpot(Pick(Index + 1), 165.0f, 45.0f, 55.0f, At, Yaw))
+				{
+					continue;
+				}
+				const FRotator Rot(0, Yaw, 0);
+				if (AKamraWatchingPortrait* P = World->SpawnActorDeferred<AKamraWatchingPortrait>(AKamraWatchingPortrait::StaticClass(), FTransform(Rot, At)))
+				{
+					P->bClosedEyes = Placed == Target;
+					P->bBleeding = Adv->bBleeding && R.FRand() < 0.3f;
+					P->SkinMaterial = Adv->PortraitSkin;
+					P->Seed = R.RandRange(1, 1000000);
+					P->Title = Adv->PortraitName;
+					P->FinishSpawning(FTransform(Rot, At));
+					++Placed;
+				}
+			}
+		}
+
+		// Seal: give back what was taken
+		if (Adv->Seals.Contains(EKamraSealKind::Offering))
+		{
+			FName TokenMesh = NAME_None;
+			switch (Adv->Room)
+			{
+			case 315: TokenMesh = TEXT("SM_RoomKey"); break;
+			case 320: TokenMesh = TEXT("SM_Toy_Block"); break;
+			case 323: TokenMesh = TEXT("SM_Evidence_Cassette"); break;
+			case 325: TokenMesh = TEXT("SM_Evidence_Polaroid"); break;
+			case 328: TokenMesh = TEXT("SM_Evidence_LedgerPage"); break;
+			default: break;
+			}
+			for (int32 Token = 0; Token < AKamraAdventureState::TokensNeeded; ++Token)
+			{
+				FVector At; int32 TokenCell = 0;
+				if (AnyNightSpot(Token * 2 + 1, At, TokenCell))
+				{
+					++Placed_Tokens;
+					if (AKamraSealPiece* Piece = World->SpawnActorDeferred<AKamraSealPiece>(AKamraSealPiece::StaticClass(), FTransform(At + FVector(0, 0, 15))))
+					{
+						Piece->Role = EKamraSealPieceRole::Token;
+						Piece->CompanionMesh = TokenMesh;
+						Piece->FinishSpawning(FTransform(At + FVector(0, 0, 15)));
+						Piece->Setup();
+					}
+				}
+			}
+			FVector AltarAt; int32 AltarCell = 0;
+			if (AnyNightSpot(Reachable.Num() - 2, AltarAt, AltarCell))
+			{
+				++Placed_Altar;
+				const float Yaw = FRotator((CellCentre(Layout.Cells[AltarCell]) - AltarAt).GetSafeNormal2D().Rotation()).Yaw;
+				PropOr(*Adv->AltarMesh.ToString(), AltarAt, Yaw, true, FVector(60, 60, 80), TEXT("MI_Wood_WalnutDark"));
+				if (AKamraSealPiece* Altar = World->SpawnActorDeferred<AKamraSealPiece>(AKamraSealPiece::StaticClass(), FTransform(AltarAt + FVector(0, 0, 70))))
+				{
+					Altar->Role = EKamraSealPieceRole::Altar;
+					Altar->FinishSpawning(FTransform(AltarAt + FVector(0, 0, 70)));
+					Altar->Volume->SetBoxExtent(FVector(50, 50, 60));
+				}
+			}
+		}
+
+		// Seal: the candles, in the order written on a wall
+		if (Adv->Seals.Contains(EKamraSealKind::Candles))
+		{
+			TArray<int32> Marks;
+			for (int32 Index = 0; Index < FKamraAdventures::CandleMarks().Num(); ++Index) { Marks.Add(Index); }
+			for (int32 Index = Marks.Num() - 1; Index > 0; --Index) { Marks.Swap(Index, R.RandRange(0, Index)); }
+			Marks.SetNum(4);
+			TArray<FText> Order;
+			for (int32 Candle = 0; Candle < 4; ++Candle)
+			{
+				FVector At; int32 CandleCell = 0;
+				if (!AnyNightSpot(Candle * 2 + (Adv->Seals.Contains(EKamraSealKind::Offering) ? 2 : 0), At, CandleCell))
+				{
+					continue;
+				}
+				++Placed_Candles;
+				const FKamraAdventures::FCandleMark& Mark = FKamraAdventures::CandleMarks()[Marks[Candle]];
+				if (AKamraSealPiece* Piece = World->SpawnActorDeferred<AKamraSealPiece>(AKamraSealPiece::StaticClass(), FTransform(At + FVector(0, 0, 30))))
+				{
+					Piece->Role = EKamraSealPieceRole::Candle;
+					Piece->CandleIndex = State->CandleOrder.Num();
+					Piece->CandleName = Mark.Name;
+					Piece->CompanionMesh = Mark.Mesh;
+					Piece->FinishSpawning(FTransform(At + FVector(0, 0, 30)));
+					Piece->Setup();
+					State->CandleOrder.Add(Piece->CandleIndex);
+					Order.Add(Mark.Upper);
+				}
+			}
+			// Shuffle the order to light them in; the wall says which.
+			TArray<int32> Perm;
+			for (int32 Index = 0; Index < State->CandleOrder.Num(); ++Index) { Perm.Add(Index); }
+			for (int32 Index = Perm.Num() - 1; Index > 0; --Index) { Perm.Swap(Index, R.RandRange(0, Index)); }
+			TArray<FText> Written;
+			for (const int32 P : Perm) { Written.Add(Order[P]); }
+			State->CandleOrder = Perm;
+			Writing(Pick(Reachable.Num() / 2 + 1), FText::Join(FText::FromString(TEXT("\n")), Written), true);
+		}
+
+		// The rest of the room's wrongness.
+		for (const FText& Words : Adv->Writings)
+		{
+			Writing(Pick(R.RandRange(0, Reachable.Num() - 1)), Words, false);
+		}
+		for (int32 Cell = 0; Cell < Layout.Cells.Num(); ++Cell)
+		{
+			const FVector C = CellCentre(Layout.Cells[Cell]);
+			if (Adv->bBleeding && Cell != Layout.Exit && R.FRand() < 0.55f)
+			{
+				FVector At; float Yaw = 0.0f;
+				if (WallSpot(Cell, 150.0f, 95.0f, 60.0f, At, Yaw))
+				{
+					if (AKamraBleedingWall* Blood = World->SpawnActor<AKamraBleedingWall>(FVector(At.X, At.Y, 0) + FRotator(0, Yaw, 0).Vector() * 0.5f, FRotator(0, Yaw, 0), Params))
+					{
+						Blood->Width = 190.0f; Blood->Height = RoomHeight; Blood->Runs = R.RandRange(6, 12); Blood->Seed = R.RandRange(1, 99999);
+					}
+				}
+			}
+			if (Adv->bBreathing && Cell != Layout.Start && R.FRand() < 0.6f)
+			{
+				FVector At; float Yaw = 0.0f;
+				if (WallSpot(Cell, 120.0f, 95.0f, 110.0f, At, Yaw))
+				{
+					if (AKamraBreathingWall* Wall = World->SpawnActor<AKamraBreathingWall>(FVector(At.X, At.Y, 0), FRotator(0, Yaw, 0), Params))
+					{
+						Wall->Width = 180.0f; Wall->Height = 250.0f;
+					}
+				}
+			}
+			if ((Adv->bMirrors && R.FRand() < 0.6f) || (Adv->Room == 326))
+			{
+				FVector At; float Yaw = 0.0f;
+				if (WallSpot(Cell, 150.0f, 40.0f, 60.0f, At, Yaw))
+				{
+					if (AKamraMirror* Mirror = World->SpawnActorDeferred<AKamraMirror>(AKamraMirror::StaticClass(), FTransform(FRotator(0, Yaw, 0), At)))
+					{
+						Mirror->Size = FVector2D(65.0f, 110.0f);
+						Mirror->FinishSpawning(FTransform(FRotator(0, Yaw, 0), At));
+					}
+				}
+			}
+			if (Adv->bUpsideDown && Cell != Layout.Exit)
+			{
+				// The furniture is on the ceiling, as if the room had been turned over and nobody told it.
+				const TCHAR* Hanging[] = { TEXT("SM_DiningChair"), TEXT("SM_SideTable_Round"), TEXT("SM_Nightstand"), TEXT("SM_BallroomChair"), TEXT("SM_Armchair"), TEXT("SM_Lamp_Floor") };
+				for (int32 Count = R.RandRange(1, 3); Count > 0; --Count)
+				{
+					if (UStaticMesh* Mesh = Kit.Mesh(Hanging[R.RandRange(0, UE_ARRAY_COUNT(Hanging) - 1)]))
+					{
+						const FVector At = C + FVector(R.FRandRange(-220, 220), R.FRandRange(-220, 220), RoomHeight);
+						if (AStaticMeshActor* Prop = B.Prop(Mesh, At, R.FRandRange(0, 360), true))
+						{
+							Prop->SetActorEnableCollision(false);
+							Prop->SetActorRotation(FRotator(0, R.FRandRange(0, 360), 180.0f));
+							const FBox Box = Prop->GetComponentsBoundingBox();
+							Prop->AddActorWorldOffset(FVector(At.X - Box.GetCenter().X, At.Y - Box.GetCenter().Y, RoomHeight - 1.0f - Box.Max.Z)); // rolled over, hanging from the ceiling
+						}
+					}
+				}
+			}
+			if (Adv->bSnow)
+			{
+				if (AKamraSnowfall* Snow = World->SpawnActorDeferred<AKamraSnowfall>(AKamraSnowfall::StaticClass(), FTransform(C + FVector(0, 0, RoomHeight * 0.5f))))
+				{
+					Snow->Extent = FVector(Half, Half, RoomHeight * 0.5f);
+					Snow->FlakeCount = 180;
+					Snow->Wind = FVector(R.FRandRange(-40.0f, 40.0f), R.FRandRange(-40.0f, 40.0f), 0.0f);
+					Snow->FlakeMaterial = Kit.Mat(TEXT("MI_SnowFlake")) ? Kit.Mat(TEXT("MI_SnowFlake")) : Kit.Mat(TEXT("MI_Linen_Ivory"));
+					Snow->FinishSpawning(FTransform(C + FVector(0, 0, RoomHeight * 0.5f)));
+				}
+				if (UStaticMesh* Drift = Kit.Mesh(R.FRand() < 0.5f ? TEXT("SM_SnowDrift_A") : TEXT("SM_SnowDrift_B")))
+				{
+					FVector At;
+					if (NightSpot(Cell, At))
+					{
+						if (AStaticMeshActor* D = B.Prop(Drift, At, R.FRandRange(0, 360), true, FVector(0.35f, 0.35f, 0.3f))) { D->SetActorEnableCollision(false); }
+					}
+				}
+			}
+			if (Adv->bLuggage || Adv->bToys)
+			{
+				const TCHAR* Litter[] = { TEXT("SM_Suitcase_Old"), TEXT("SM_Suitcase_Old"), TEXT("SM_DeskBell") };
+				const TCHAR* Toys[] = { TEXT("SM_Toy_Block"), TEXT("SM_Toy_SpinningTop"), TEXT("SM_Toy_MusicBox"), TEXT("SM_Toy_Block") };
+				for (int32 Count = R.RandRange(1, 2); Count > 0; --Count)
+				{
+					FVector At;
+					if (NightSpot(Cell, At))
+					{
+						const TCHAR* Name = Adv->bToys ? Toys[R.RandRange(0, 3)] : Litter[R.RandRange(0, 2)];
+						if (UStaticMesh* Mesh = Kit.Mesh(Name)) { B.Prop(Mesh, At, R.FRandRange(0, 360), true); }
+					}
+				}
+			}
+		}
+		// The figures that watch you.
+		if (UStaticMesh* FigureMesh = Adv->FigureMesh.IsNone() ? nullptr : Kit.Mesh(*Adv->FigureMesh.ToString()))
+		{
+			for (int32 Figure = 0; Figure < Adv->Figures; ++Figure)
+			{
+				const int32 Cell = Pick(Figure);
+				if (Cell == Layout.Start)
+				{
+					continue;
+				}
+				FVector At;
+				if (!NightSpot(Cell, At))
+				{
+					continue;
+				}
+				if (AKamraWatcher* Watcher = World->SpawnActor<AKamraWatcher>(At, FRotator(0, R.FRandRange(0, 360), 0), Params))
+				{
+					const FVector C = CellCentre(Layout.Cells[Cell]);
+					Watcher->Home = FBox(C - FVector(Half - 90.0f, Half - 90.0f, 0), C + FVector(Half - 90.0f, Half - 90.0f, 0));
+					Watcher->MeshYaw = Adv->FigureMesh == TEXT("SM_Mannequin_Stand") ? 0.0f : -90.0f;
+					Watcher->SetMesh(FigureMesh, Adv->FigureMesh == TEXT("SM_Familiar") || Adv->FigureMesh == TEXT("SM_Charlotte") || Adv->FigureMesh == TEXT("SM_BathGhost") || Adv->FigureMesh == TEXT("SM_Waitress") ? nullptr : Kit.Mat(TEXT("MI_Porcelain")));
+				}
+			}
+		}
+		if (Adv->bFlash)
+		{
+			World->SpawnActor<AKamraFlashBulb>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		}
+		if (USoundBase* Bed = Kit.Sound(*Adv->Ambience.ToString()))
+		{
+			B.Ambient(Bed, FVector::ZeroVector, 20000.0f, 100.0f, 0.35f, false);
+		}
+		UE_LOG(LogKamra, Display, TEXT("Adventure %d built: seals %d, code %s, lock %d, tokens %d, altar %d, candles %d, clues %d."), Adv->Room, Adv->Seals.Num(),
+			State->Code.Num() ? *FString::Printf(TEXT("%d%d%d"), State->Code[0], State->Code[1], State->Code[2]) : TEXT("-"), Placed_Lock, Placed_Tokens, Placed_Altar, Placed_Candles, Placed_Clues);
+		const bool bComplete = (!Adv->Seals.Contains(EKamraSealKind::Code) || (Placed_Lock && Placed_Clues > 0)) &&
+			(!Adv->Seals.Contains(EKamraSealKind::Offering) || (Placed_Tokens == 3 && Placed_Altar)) && (!Adv->Seals.Contains(EKamraSealKind::Candles) || Placed_Candles == 4);
+		if (!bComplete)
+		{
+			UE_LOG(LogKamra, Error, TEXT("Adventure %d: a seal could not be placed - the room would be unwinnable."), Adv->Room);
+		}
+	}
+
 	// ---- Director: dread, heartbeat, flicker, knocks, deaths
 	if (AKamraHorrorDirector* Director = World->SpawnActorDeferred<AKamraHorrorDirector>(AKamraHorrorDirector::StaticClass(), FTransform::Identity))
 	{
@@ -843,7 +1254,7 @@ void AKamraExpedition::Build()
 		{
 			Director->ArrivalTitle = FText::Format(LOCTEXT("RoomUnknown", "ROOM {0}"), FText::AsNumber(300 + (Spec.Seed % 60), &FNumberFormattingOptions::DefaultNoGrouping()));
 		}
-		Director->ArrivalSubtitle = LOCTEXT("ExpSub", "The door you came through is gone. Find the key. Find the way back.");
+		Director->ArrivalSubtitle = Adv ? Adv->Owner : LOCTEXT("ExpSub", "The door you came through is gone. Find the key. Find the way back.");
 		Director->FinishSpawning(FTransform::Identity);
 	}
 

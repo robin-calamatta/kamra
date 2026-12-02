@@ -82,6 +82,10 @@ MATS = {
     'M_Drowned_Skin':        ('#8E9A94', 0.45, 0.0, {}),
     'M_Water_Dark':          ('#0E1A1C', 0.02, 0.0, {}),
     'M_Tile_Ceramic':        ('#C9CFC6', 0.15, 0.0, {}),
+    # people (batch 9)
+    'M_Gown_White':          ('#D8D2C4', 0.85, 0.0, {}),
+    'M_Skin_Dead':           ('#9FA39A', 0.40, 0.0, {}),
+    'M_Hair_Dark':           ('#1A1210', 0.60, 0.0, {}),
 }
 
 def make_material(name):
@@ -1659,7 +1663,7 @@ def build_characters():
                     'brim shades a dark, featureless face. No likeness of any real person. Parts: SM_Attendant_*.')
     character_parts('SM_Attendant', P, 'Attendant')
     P = HUM['hollow']
-    character('SM_HollowGuest_A', P, hum_pose(P, head_M=Rx(18), arm_pitch=4),
+    if False: character('SM_HollowGuest_A', P, hum_pose(P, head_M=Rx(18), arm_pitch=4),
               use='Former guest in 1970s evening suit (static placeholder)',
               notes='Porcelain-pale, faceless egg head on a long neck; narrow shoulders and arms that reach the knees. '
                     'Parts: SM_Hollow_Torso/Head/Arm/Leg (made from this guest).')
@@ -1669,7 +1673,7 @@ def build_characters():
         b.lathe([(0, 0.0), (0.44, 0.0), (0.42, 0.06), (0.30, z0 * 0.45), (0.19, z0 * 0.85), (0.15, z0), (0, z0)],
                 'M_Fabric_ForestGreen', 20, Matrix.Diagonal(Vector((1.0, 0.8, 1.0, 1.0))))
         b.cyl(0.05, z0 + PB['torso'] - 0.03, z0 + PB['torso'] - 0.01, BR, 12, Matrix())   # brass choker
-    character('SM_HollowGuest_B', PB, hum_pose(PB, legs=False, head_M=Ry(14) @ Rx(10)), extra=gown,
+    if False: character('SM_HollowGuest_B', PB, hum_pose(PB, legs=False, head_M=Ry(14) @ Rx(10)), extra=gown,
               use='Former guest in a 1970s evening gown (static placeholder)',
               notes='Floor-length forest-green gown, bare porcelain arms, head tilted to one side. Uses the same '
                     'SM_Hollow_* parts (legs hidden by the gown; recolour the torso to the gown slot).')
@@ -3535,7 +3539,6 @@ def bathroom_tiles_wall():
 def build_creatures2():
     choir()
     drowned()
-    familiar()
     water_surface()
     floating_debris()
     bathroom_tiles_wall()
@@ -3685,12 +3688,349 @@ def charlotte():
         notes='About %.2f m. Burgundy-red duffle coat with the hood up, cream fur trim and mittens. The face is a hollow of shadow.' % H)
 
 
+
+# ================================================================= BATCH 9: people (detailed, smoothed, original)
+# A parametric human: the trunk, limbs and head are lofted from anatomical cross-sections (women and men are built
+# differently), then subdivided once so the forms read as bodies, not capsules. Clothes are lofted over the body.
+# Faces are generic and deliberately unsettling - no likeness of any real person, actor or character.
+GOWN_W, SKIN_DEAD, HAIR_D = 'M_Gown_White', 'M_Skin_Dead', 'M_Hair_Dark'
+
+
+def _ring(cx, cy, z, w, df, db, n=16, wave=0.0, waves=0, phase=0.0):
+    """An ellipse-ish section: half-width w, front depth df (towards -Y), back depth db. Optional folds (wave)."""
+    out = []
+    for j in range(n):
+        t = 2 * math.pi * j / n
+        c, s = math.cos(t), math.sin(t)
+        k = 1.0 + (wave * math.sin(waves * t + phase) if waves else 0.0)
+        y = (-df if s < 0 else db) * abs(s) ** 0.9 * (1 if s >= 0 else 1)
+        out.append((cx + w * c * k, cy + y * k * (1 if s >= 0 else 1) * (1 if s >= 0 else 1) * (1 if True else 1), z))
+    return out
+
+
+def _loft_sections(b, secs, mat, n=16, cap=True, M=None):
+    """secs: [(cx, cy, z, w, df, db)] bottom to top -> a closed loft."""
+    rings = [_ring(*s, n=n) for s in secs]
+    return loft(b, rings, mat, cap0=(secs[0][0], secs[0][1], secs[0][2]) if cap else None,
+                cap1=(secs[-1][0], secs[-1][1], secs[-1][2]) if cap else None, M=M)
+
+
+def _limb(b, pts, radii, mat, n=12):
+    """A tapered limb along a polyline with per-point radii (slightly flattened front-to-back)."""
+    radii = list(radii)
+    return sweep(b, pts, lambda i, k: [(radii[i] * c, radii[i] * 0.88 * s) for c, s in circ(1.0, n)], mat)
+
+
+BODY = {
+    #        z-frac of height: crotch, hip, hip2, waist, ribs, underbust, bust, chest-top, shoulder, neck
+    'f': dict(H=1.66, secs=[(0.47, .135, .055, .065), (0.52, .175, .065, .085), (0.57, .165, .06, .075), (0.62, .125, .055, .06),
+                            (0.67, .135, .06, .06), (0.705, .14, .07, .06), (0.735, .15, .1, .06), (0.77, .155, .075, .06),
+                            (0.81, .175, .05, .055), (0.845, .055, .04, .04)],
+              hipx=.085, sh=0.81, arm=.30, fore=.24, legr=(.085, .07, .048, .052, .03), hand=1.0),
+    'm': dict(H=1.80, secs=[(0.47, .145, .06, .07), (0.52, .17, .07, .08), (0.57, .165, .07, .075), (0.62, .155, .07, .07),
+                            (0.67, .165, .08, .07), (0.71, .18, .09, .075), (0.75, .19, .09, .075), (0.79, .2, .08, .075),
+                            (0.82, .215, .055, .06), (0.855, .065, .045, .045)],
+              hipx=.09, sh=0.82, arm=.31, fore=.26, legr=(.09, .075, .052, .058, .034), hand=1.1),
+    'c': dict(H=1.12, secs=[(0.42, .1, .045, .05), (0.47, .12, .05, .06), (0.53, .115, .05, .055), (0.6, .11, .055, .055),
+                            (0.66, .115, .055, .05), (0.7, .12, .055, .05), (0.73, .12, .055, .05), (0.76, .12, .05, .05),
+                            (0.79, .135, .04, .045), (0.82, .045, .035, .035)],
+              hipx=.06, sh=0.79, arm=.17, fore=.15, legr=(.06, .05, .036, .04, .024), hand=0.75),
+}
+
+
+def person(spec):
+    """Build a person into a new MB and return it. spec keys:
+    sex 'f'/'m'/'c', height, skin, top (torso material), legs (trouser/stocking material), shoes, sleeves ('long'/'short'/'none'),
+    skirt (None or (material, hem z-frac, flare, folds)), coat (None or (material, hem z-frac)), hair (style, material),
+    face ('calm'/'hollow'/'smile'/'drowned'/'shut'/'none'), head_tilt (deg), lean (deg), fingers (length factor),
+    arms ('down'/'forward'/'clasped'), apron, collar, cap, tie, scarf."""
+    S = BODY[spec.get('sex', 'f')]
+    H = spec.get('height', S['H'])
+    k = H / S['H'] * (S['H'] / 1.0)   # metres per unit height-fraction
+    skin = spec.get('skin', SKN)
+    top = spec.get('top', FBK)
+    legs_mat = spec.get('legs', FBK)
+    b = MB()
+    secs = [(0.0, 0.0, z * H, w * H / S['H'] * (S['H'] / 1.7), df * H / 1.7, db * H / 1.7) for z, w, df, db in S['secs']]
+    widen = spec.get('widen', 1.0)
+    secs = [(x, y, z, w * widen, df, db) for x, y, z, w, df, db in secs]
+    # ---- trunk (the top section is the neck base)
+    _loft_sections(b, secs, top, n=18)
+    z_crotch, z_sh, z_neck = secs[0][2], S['sh'] * H, secs[-1][2]
+    # ---- neck and head
+    neck_top = z_neck + 0.08 * H / 1.7
+    _limb(b, [(0, 0.008, z_neck - 0.04), (0, 0.0, neck_top)], [0.062 * H / 1.7, 0.054 * H / 1.7], skin)
+    hr = 0.106 * H / 1.7 * (1.15 if spec.get('sex') == 'c' else 1.0)
+    tilt = spec.get('head_tilt', 0.0)
+    HM = Tr(0, 0, neck_top) @ Ry(tilt) @ Rx(spec.get('head_nod', 6)) @ Tr(0, -0.01, hr * 1.05)
+    head = [(0, 0.0, -1.0, .38, .48, .45), (0, 0.0, -0.82, .62, .66, .62), (0, 0.0, -0.55, .82, .85, .8), (0, 0.0, -0.2, .9, .96, .95),
+            (0, 0.0, 0.15, .92, .98, 1.0), (0, 0.0, 0.5, .86, .9, .97), (0, 0.0, 0.8, .66, .7, .78), (0, 0.0, 0.97, .3, .35, .4)]
+    _loft_sections(b, [(x, y, z * hr * 1.18, w * hr * 0.86, df * hr, db * hr) for x, y, z, w, df, db in head], skin, n=16, M=HM)
+    face = spec.get('face', 'calm')
+    if face != 'none':
+        FM = HM @ Tr(0, 0, 0.02 * hr)
+        face_at(b, FM, hr * 0.8, hr * 0.98, hr * 1.12, skin, hair=None, lips=spec.get('lips', LIP), closed=face in ('shut', 'drowned'))
+        if face in ('hollow', 'smile', 'drowned'):
+            # the sockets: sunken, dark, too deep
+            for sx in (-1, 1):
+                b.sphere((0, 0, 0), 0.2 * hr, SHAD, 10, 6, FM @ Tr(sx * 0.29 * hr, -0.86 * hr, 0.1 * hr) @ Matrix.Diagonal(Vector((1.2, 0.5, 1.0, 1.0))))
+        if face == 'smile':
+            # a mouth that goes on too far, with teeth
+            sweep(b, bez((-0.55 * hr, -0.78 * hr, -0.52 * hr), (0, -1.0 * hr, -0.78 * hr), (0.55 * hr, -0.78 * hr, -0.52 * hr), 10),
+                  flat_bar(0.012 * hr / 0.1, 0.004), SHAD)
+            for i in range(9):
+                u = -0.4 + 0.1 * i
+                b.box((u * hr - 0.004, -0.95 * hr - 0.004, -0.73 * hr), (u * hr + 0.004, -0.95 * hr + 0.004, -0.66 * hr), ENW, M=FM)
+        if face == 'drowned':
+            for sx in (-1, 1):    # dark veins under the skin, around the eyes
+                sweep(b, bez((sx * 0.2 * hr, -0.9 * hr, 0.0), (sx * 0.4 * hr, -0.86 * hr, -0.25 * hr), (sx * 0.5 * hr, -0.7 * hr, -0.5 * hr), 5),
+                      flat_bar(0.002, 0.002), 'M_Drowned_Skin')
+    # ---- hair
+    hs, hm = spec.get('hair', ('short', HAIR_D))
+    rnd = random.Random(sum(ord(c) * (i + 1) for i, c in enumerate(spec.get('name', 'x'))))
+    if hs in ('short', 'bob', 'bun', 'long', 'wet', 'white'):
+        cap_low = {'short': 0.35, 'bob': 0.75, 'bun': 0.5, 'long': 0.6, 'wet': 0.6, 'white': 0.3}[hs]
+        pts = []
+        for i in range(22):
+            for j in range(12):
+                th, ph = 2 * math.pi * i / 22, math.pi * j / 11
+                x, y, z = math.sin(ph) * math.cos(th) * hr * 0.92, math.sin(ph) * math.sin(th) * hr * 1.06, math.cos(ph) * hr * 1.2
+                if z > 0.42 * hr or (y > 0.1 * hr and z > -cap_low * hr) or (abs(x) > 0.78 * hr and y > -0.4 * hr and z > 0.05 * hr):
+                    pts.append((x, y, z + 0.02 * hr))
+        b.hull(pts, hm, HM)
+        if hs == 'bun':
+            b.sphere((0, 0, 0), 0.42 * hr, hm, 12, 7, HM @ Tr(0, 0.85 * hr, 0.55 * hr))
+        if hs in ('long', 'wet'):
+            n = 46 if hs == 'long' else 60
+            for s in range(n):
+                u = rnd.uniform(-1, 1)
+                front = hs == 'wet' and s % 3 == 0           # wet hair: strands hang over the face
+                p0 = Vector((u * 0.85 * hr, (-0.6 if front else 0.4) * hr, 0.7 * hr))
+                p1 = Vector((u * 1.0 * hr, (-1.05 if front else 1.0) * hr, 0.0))
+                drop = rnd.uniform(1.9, 3.2) * hr if hs == 'long' else rnd.uniform(1.4, 2.6) * hr
+                p2 = Vector((u * 1.1 * hr + rnd.uniform(-0.02, 0.02), (-0.95 if front else 1.15) * hr + rnd.uniform(-0.01, 0.03), -drop))
+                pts3 = [tuple(HM @ Vector(p)) for p in bez(tuple(p0), tuple(p1), tuple(p2), 8)]
+                w = rnd.uniform(0.010, 0.017)
+                sweep(b, pts3, lambda i, nn, w=w: [(-w * (1 - 0.6 * i / (nn - 1)), 0), (0, 0.004), (w * (1 - 0.6 * i / (nn - 1)), 0), (0, -0.004)], hm)
+    # ---- legs (hidden under long skirts, but always built)
+    r = [x * H / 1.7 for x in S['legr']]
+    for sx in (-1, 1):
+        hx = sx * S['hipx'] * H / 1.7
+        knee = (hx * 0.92, -0.012, z_crotch * 0.5)
+        _limb(b, [(hx, 0.0, z_crotch + 0.03), (hx * 0.96, -0.004, z_crotch * 0.78), knee, (hx * 0.9, 0.006, z_crotch * 0.26), (hx * 0.88, 0.0, 0.07)],
+              [r[0], r[1], r[2], r[3], r[4]], legs_mat)
+        shoe = spec.get('shoes', BLK)
+        b.hull([(hx + dx, dy, dz) for dx in (-0.04 * H / 1.7, 0.04 * H / 1.7) for dy in (-0.2 * H / 1.7, 0.05) for dz in (0.0, 0.07)] +
+               [(hx, -0.21 * H / 1.7, 0.03), (hx, 0.06, 0.09)], shoe)
+    # ---- arms and hands
+    sleeves = spec.get('sleeves', 'long')
+    arm_mat = spec.get('sleeve_mat', top)
+    pose = spec.get('arms', 'down')
+    fingers = spec.get('fingers', 1.0)
+    for sx in (-1, 1):
+        sh = (sx * (secs[-2][3] - 0.03 * H / 1.7), 0.005, z_sh - 0.045 * H / 1.7)
+        a, f = S['arm'] * H / S['H'] * S['H'] / 1.7 * 1.0, S['fore'] * H / 1.7
+        if pose == 'forward':
+            elbow = (sh[0] * 1.02, -0.12, sh[2] - a * 0.85)
+            wrist = (sh[0] * 0.95, -0.12 - f * 0.9, elbow[2] - f * 0.25)
+        elif pose == 'clasped':
+            elbow = (sh[0] * 1.05, -0.04, sh[2] - a * 0.95)
+            wrist = (sx * 0.03, -0.14, elbow[2] - f * 0.55)
+        else:
+            elbow = (sh[0] * 1.06, 0.01, sh[2] - a)
+            wrist = (sh[0] * 1.08, -0.02, elbow[2] - f)
+        ar = 0.042 * H / 1.7
+        upper_mat = arm_mat if sleeves in ('long', 'short') else skin
+        fore_mat = arm_mat if sleeves == 'long' else skin
+        _limb(b, [(sh[0] * 0.82, sh[1], sh[2] + 0.02), sh, elbow], [ar * 1.5, ar * 1.3, ar * 0.95], upper_mat)   # the shoulder grows out of the trunk
+        b.sphere(elbow, ar * 0.95, fore_mat, 8, 6)
+        _limb(b, [elbow, wrist], [ar * 0.9, ar * 0.62], fore_mat)
+        # the hand: palm and five fingers (long, if they are wrong)
+        d = (Vector(wrist) - Vector(elbow)).normalized()
+        side = Vector((sx, 0, 0))
+        palm_c = Vector(wrist) + d * 0.045 * H / 1.7 * S['hand']
+        hs_ = S['hand'] * H / 1.7
+        b.sphere(tuple(palm_c), 0.033 * hs_, skin, 10, 6, Matrix.Translation(palm_c) @ align_z(d) @ Matrix.Diagonal(Vector((1.0, 0.45, 1.25, 1.0))) @ Matrix.Translation(-palm_c))
+        for fi in range(4):
+            base = palm_c + d * 0.034 * hs_ + side * (fi - 1.5) * 0.0135 * hs_
+            L = (0.075 - 0.01 * abs(fi - 1.2)) * hs_ * fingers
+            mid = base + d * L * 0.55 + Vector((0, -0.012, 0)) * hs_
+            tip = base + d * L + Vector((0, -0.02, 0)) * hs_
+            mid = mid - side * 0.006 * hs_
+            tip = tip - side * 0.012 * hs_ + Vector((0, 0.01, 0)) * hs_   # curled in towards the body
+            _limb(b, [tuple(base), tuple(mid), tuple(tip)], [0.0072 * hs_, 0.0064 * hs_, 0.0052 * hs_], skin, n=6)
+        tb = palm_c + side * -0.025 * hs_ * sx * -1 + Vector((0, -0.02, 0)) * hs_
+        _limb(b, [tuple(tb), tuple(tb + d * 0.035 * hs_ + Vector((0, -0.02, 0)) * hs_)], [0.009 * hs_, 0.007 * hs_], skin, n=6)
+    # ---- clothes over the body
+    sk = spec.get('skirt')
+    if sk:
+        mat, hem, flare, folds = sk
+        zw = secs[3][2]
+        rings = []
+        steps = 8
+        for i in range(steps + 1):
+            t = i / steps
+            z = zw + (hem * H - zw) * t
+            w = secs[3][3] * 1.05 + (flare * H / 1.7) * t ** 1.4 + (0.05 if t > 0.1 else 0) * (secs[1][3])
+            rings.append(_ring(0, 0.01, z, w, w * 0.72, w * 0.8, n=24, wave=0.06 * t, waves=folds, phase=0.3))
+        loft(b, rings[::-1], mat, cap0=None, cap1=None)
+    coat = spec.get('coat')
+    if coat:
+        mat, hem = coat
+        rings = []
+        z_hip = secs[1][2]
+        hip_w, hip_f, hip_b = secs[1][3], secs[1][4], secs[1][5]
+        for i in range(6):                                   # from the hem up to the hips: a gentle flare, a few folds
+            t = i / 5
+            z = hem * H + (z_hip - hem * H) * t
+            fl = 1.0 + 0.22 * (1 - t)
+            rings.append(_ring(0, 0.0, z, hip_w * 1.12 * fl + 0.02, hip_f * 1.2 * fl + 0.025, hip_b * 1.2 * fl + 0.025, n=22, wave=0.035 * (1 - t), waves=7))
+        for q in secs[2:-2]:                                 # then over the body, a little loose
+            rings.append(_ring(0, 0.0, q[2], q[3] * 1.1 + 0.018, q[4] * 1.15 + 0.022, q[5] * 1.12 + 0.02, n=22))
+        q = secs[-2]                                         # sloping shoulders into a turned-up collar
+        rings.append(_ring(0, 0.0, q[2] - 0.01, q[3] * 1.04 + 0.012, q[4] * 1.2 + 0.02, q[5] * 1.15 + 0.02, n=22))
+        rings.append(_ring(0, 0.0, q[2] + 0.025, q[3] * 0.62, q[4] * 1.1 + 0.015, q[5] * 1.1 + 0.015, n=22))
+        rings.append(_ring(0, 0.005, z_neck + 0.02, 0.075 * H / 1.7, 0.07 * H / 1.7, 0.07 * H / 1.7, n=22))
+        rings.append(_ring(0, 0.005, z_neck + 0.07, 0.07 * H / 1.7, 0.065 * H / 1.7, 0.068 * H / 1.7, n=22))
+        loft(b, rings, mat, cap0=None, cap1=None)
+    if spec.get('apron'):
+        b.box((-0.14 * H / 1.7, -secs[2][4] - 0.03, secs[3][2] - 0.5 * H / 1.7), (0.14 * H / 1.7, -secs[2][4] - 0.012, secs[3][2] + 0.01), LIN, bevel=0.01)
+    if spec.get('collar'):
+        b.box((-0.06, -secs[-2][4] - 0.01, z_neck - 0.05), (0.06, -secs[-2][4] + 0.01, z_neck), spec['collar'], bevel=0.01)
+    if spec.get('tie'):
+        b.box((-0.035, -secs[-3][4] - 0.012, z_neck - 0.06), (0.035, -secs[-3][4], z_neck - 0.035), BLK, bevel=0.005)
+        b.box((-0.04, -secs[-3][4] - 0.008, secs[5][2]), (0.04, -secs[-3][4] + 0.002, z_neck - 0.05), LIN)   # shirt front
+    if spec.get('scarf'):
+        torus(b, Tr(0, 0, z_neck + 0.02) @ Matrix.Diagonal(Vector((1.0, 0.9, 1.0, 1.0))), 0.07 * H / 1.7, 0.03, spec['scarf'], 14, 6)
+    if spec.get('cap'):
+        top_z = (HM @ Vector((0, 0, hr * 1.1))).z
+        b.cyl(hr * 0.98, top_z - 0.04, top_z + 0.05, spec['cap'], 16, Tr(0, 0.0, 0), r2=hr * 1.05)
+        b.box((-hr * 0.8, -hr * 1.6, top_z - 0.045), (hr * 0.8, -hr * 0.6, top_z - 0.03), BLK, bevel=0.004, M=Rx(-6))
+    # ---- whole-body lean
+    lean = spec.get('lean', 0.0)
+    if lean:
+        R = Rx(lean)
+        for v in b.bm.verts:
+            v.co = R @ v.co
+    return b
+
+
+def finish_person(name, b, use, notes, smooth=1, cat='Creatures3'):
+    for v in b.bm.verts:
+        if -0.02 < v.co.z < 0:
+            v.co.z = 0.0
+    H = max(v.co.z for v in b.bm.verts)
+    ob = finish(name, b, cat, use, 'bottom centre (between the feet), front -Y', ucx_boxes=[((-0.25, -0.22, 0), (0.25, 0.2, H))], notes=notes)
+    tag(cat, 'box')
+    if smooth:
+        mod = ob.modifiers.new('Smooth', 'SUBSURF')
+        mod.levels = smooth
+        mod.render_levels = smooth
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+        ob.modifiers.clear()
+        old = ob.data
+        ob.data = me
+        me.name = name
+        bpy.data.meshes.remove(old)
+        for p in me.polygons:
+            p.use_smooth = True
+        a = ASSETS[-1]
+        a['tris'] = sum(len(p.vertices) - 2 for p in me.polygons)
+        ob['kamra_tris'] = a['tris']
+    return ob
+
+
+def fp_arm(name, holds_torch):
+    """First-person arm: the player's own sleeve (a grey wool overcoat), shirt cuff and leather glove. Origin at the
+    shoulder end; the arm points along -Y (front). Left arm holds a 1970s chrome torch; right hand is open, cupped."""
+    b = MB()
+    L = 0.36
+    COAT, GLOVE, CUFF = 'M_Fabric_Black', 'M_Leather_Oxblood', LIN
+    _limb(b, [(0, 0, 0), (0, -L * 0.5, -0.01), (0, -L, 0.0)], [0.062, 0.055, 0.05], 'M_Paint_Olive' if False else COAT, n=14)
+    torus(b, Tr(0, -L, 0) @ Rx(90), 0.05, 0.012, COAT, 14, 5)                     # turned-back sleeve
+    _limb(b, [(0, -L + 0.005, 0), (0, -L - 0.025, 0)], [0.04, 0.04], CUFF, n=12)  # shirt cuff
+    # gloved hand: palm, then fingers
+    pc = Vector((0, -L - 0.08, 0.0))
+    b.sphere(tuple(pc), 0.045, GLOVE, 12, 7, Matrix.Translation(pc) @ Matrix.Diagonal(Vector((0.95, 1.2, 0.55, 1.0))) @ Matrix.Translation(-pc))
+    if holds_torch:
+        # the torch: chromed barrel, flared head, black switch; fingers wrapped round it
+        b.cyl(0.021, 0.0, 0.22, STEEL, 16, Tr(0.0, -L - 0.03, 0.0) @ Rx(-90) @ Tr(0, 0, -0.06))
+        b.cyl(0.024, 0.0, 0.05, STEEL, 16, Tr(0.0, -L - 0.03, 0.0) @ Rx(-90) @ Tr(0, 0, 0.16), r2=0.036)
+        b.cyl(0.033, 0.0, 0.004, 'M_Glass_Frosted', 16, Tr(0.0, -L - 0.03, 0.0) @ Rx(-90) @ Tr(0, 0, 0.21))
+        b.box((-0.008, -L - 0.07, 0.019), (0.008, -L - 0.05, 0.027), BLK, bevel=0.003)
+        for i in range(4):
+            torus(b, Tr(0, -L - 0.055 - i * 0.02, 0.0) @ Rx(90), 0.027, 0.0085, GLOVE, 12, 5)
+    else:
+        for i in range(4):
+            x = (i - 1.5) * 0.019
+            base = pc + Vector((x, -0.045, 0.0))
+            _limb(b, [tuple(base), tuple(base + Vector((0, -0.035, 0.012))), tuple(base + Vector((0, -0.055, 0.035)))], [0.0095, 0.009, 0.0075], GLOVE, n=8)
+        tb = pc + Vector((-0.045, -0.01, 0.005))
+        _limb(b, [tuple(tb), tuple(tb + Vector((-0.012, -0.03, 0.02)))], [0.011, 0.009], GLOVE, n=8)
+    ob = finish(name, b, 'Creatures3', 'First-person arm (%s)' % ('left, holding the torch' if holds_torch else 'right, open hand'),
+                'shoulder end; arm points along -Y', ucx_boxes=[((-0.06, -0.6, -0.06), (0.06, 0.0, 0.06))],
+                notes='Grey wool overcoat sleeve, shirt cuff, oxblood leather glove. Attached to the camera, never seen in the world.')
+    tag('Creatures3', 'box')
+    mod = ob.modifiers.new('Smooth', 'SUBSURF')
+    mod.levels = 1
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    ob.modifiers.clear()
+    old = ob.data
+    ob.data = me
+    me.name = name
+    bpy.data.meshes.remove(old)
+    for p in me.polygons:
+        p.use_smooth = True
+
+
+def build_people():
+    fp_arm('SM_FP_Arm_Torch', True)
+    fp_arm('SM_FP_Arm_Hand', False)
+    # The bath: Agnes Kell, 313. She has been in the water since 1955.
+    finish_person('SM_BathGhost', person(dict(name='agnes', sex='f', height=1.64, skin=SKIN_DEAD, top=GOWN_W, legs=SKIN_DEAD, shoes=SKIN_DEAD,
+        sleeves='none', skirt=(GOWN_W, 0.18, 0.06, 9), hair=('wet', HAIR_D), face='drowned', head_tilt=-14, head_nod=16, lean=-4,
+        fingers=1.35, arms='down', lips='M_Drowned_Skin')),
+        'Agnes Kell, Room 313: a woman in a soaked white slip, grey skin, wet black hair hanging over her face',
+        'Female ghost. Water-grey skin, slip clinging, hair plastered over the face, fingers a little too long. Watches from bathrooms.')
+    # The Waitress (the Choir): a woman in a black uniform, white apron, hair down her back. Her face is wrong when you see it.
+    finish_person('SM_Waitress', person(dict(name='waitress', sex='f', height=1.68, skin='M_Choir_Skin', top=FBK, legs=FBK, sleeves='long',
+        skirt=(FBK, 0.24, 0.05, 7), apron=True, collar=LIN, hair=('long', HAIR_D), face='smile', head_tilt=11, fingers=1.25)),
+        'The Waitress: a female apparition in a 1950s black waitress uniform and white apron',
+        'Long dark hair, a smile that does not stop where a smile should. Usually seen from behind.')
+    # The residents
+    finish_person('SM_Res_Evelyn', person(dict(name='evelyn', sex='f', height=1.66, skin='M_Porcelain', top='M_Fabric_Sage', legs=SKN,
+        sleeves='long', skirt=('M_Fabric_Sage', 0.3, 0.05, 6), collar=LIN, hair=('long', 'M_Wood_Walnut'), face='calm', head_tilt=6, arms='clasped')),
+        'Evelyn: a woman in a sage cardigan dress, long auburn hair, hands folded', 'Skin slot M_Porcelain (living / ghost swap).')
+    finish_person('SM_Res_Harrow', person(dict(name='harrow', sex='m', height=1.76, skin='M_Porcelain', top=FBK, legs=FBK, sleeves='long',
+        tie=True, hair=('white', 'M_Linen_Ivory'), face='hollow', head_nod=12, lean=3)),
+        'Mr. Harrow: an old gentleman in a 1950s dinner suit, white hair, eyes too deep', 'Skin slot M_Porcelain (living / ghost swap).')
+    finish_person('SM_Res_Arthur', person(dict(name='arthur', sex='m', height=1.8, skin='M_Porcelain', top='M_Fabric_ForestGreen', legs='M_Fabric_Black',
+        sleeves='long', coat=('M_Fabric_ForestGreen', 0.36), cap='M_Fabric_Black', hair=('short', 'M_Wood_WalnutDark'), face='calm', widen=1.06)),
+        'Arthur Bell: a big tired man in a work coat and cap', 'Skin slot M_Porcelain (living / ghost swap).')
+    # The hollow guests, rebuilt: the Winter Ball, still dressed for dinner. Porcelain, sockets, the smile.
+    finish_person('SM_HollowGuest_A', person(dict(name='hollowA', sex='m', height=1.9, skin=PORC, top=FBK, legs=FBK, sleeves='long', tie=True,
+        hair=('short', FBK), face='smile', head_tilt=-8, head_nod=14, fingers=1.6, lean=4)),
+        'Former guest of the Winter Ball in a dinner suit (porcelain)', 'Elongated, porcelain, sunken eyes and a wide toothed smile; fingers too long.', cat='Characters')
+    finish_person('SM_HollowGuest_B', person(dict(name='hollowB', sex='f', height=1.78, skin=PORC, top='M_Fabric_ForestGreen', legs=PORC, sleeves='none',
+        skirt=('M_Fabric_ForestGreen', 0.0, 0.16, 10), hair=('bun', 'M_Wood_WalnutDark'), face='hollow', head_tilt=16, fingers=1.5)),
+        'Former guest of the Winter Ball in an evening gown (porcelain)', 'Forest-green ball gown to the floor, bare porcelain arms, head tilted, eyes too deep.', cat='Characters')
+    # Charlotte, the red coat
+    finish_person('SM_Charlotte', person(dict(name='charlotte', sex='c', height=1.12, skin=SKN, top=FBU, legs='M_Fabric_Black', sleeves='long',
+        coat=(FBU, 0.22), hair=('bob', 'M_Wood_Walnut'), face='shut', head_nod=-4, scarf=LIN, shoes=BLK)),
+        'Charlotte: a six-year-old girl in a red winter coat, eyes closed', 'Red duffle coat, cream scarf, eyes shut as if counting.')
+    # You: Daniel Mercer in a grey overcoat (the Familiar, and your own reflection)
+    finish_person('SM_Familiar', person(dict(name='daniel', sex='m', height=1.8, skin=SKN, top='M_Fabric_Black', legs=FBK, sleeves='long',
+        coat=('M_Paint_Olive', 0.3), scarf=FBU, hair=('short', 'M_Wood_WalnutDark'), face='calm')),
+        'Daniel Mercer: a man of about forty in a grey wool overcoat and burgundy scarf (the reflection, the Familiar)',
+        'Grey overcoat to the knee, burgundy scarf, dark hair. Reads as "you".', cat='Creatures2')
+
 def build_creatures3():
     bellman()
-    waitress()
     crawler()
     groundskeeper()
-    charlotte()
+    build_people()   # the Waitress, Charlotte, the bath ghost, the residents, the hollow guests, Daniel, your arms
 
 
 def clear_scene():

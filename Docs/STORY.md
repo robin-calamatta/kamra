@@ -123,3 +123,30 @@ Night 1 also has the nursery (return three toys, then knock on the hollow wall).
 - The east wing as a place you can enter, with the burnt corridor where Evelyn says "You promised you wouldn't leave me here".
 - Room 312 at Night 4: Daniel's bedroom, the wet bed and the peeling wallpaper.
 - Voice acting. Everything is captioned text for now.
+
+## The guest rooms: twelve nightmares (feature/room-nightmares)
+
+The Bellwether's hidden history, told room by room: **every December the fourteenth, the building keeps someone.**
+
+- **1955, the Winter Ball.** Silas Orme, the bell captain, locks forty-one guests in the ballroom "for their safety" in the storm. Mrs. Kell never gets out of her bath; Margaret Harrow never comes down to dinner; Frank Ashby goes out to the labyrinth and June waits with his plate warm; three children play hide-and-seek in the walls. The inquest calls it a boiler fire.
+- **1976, the old house in the valley.** Danny Mercer, twelve, bolts his sister Charlotte into the storage room as a joke and goes in to dinner.
+- **1977.** Dr. Elias Voss buys the closed hotel and opens Ward C for patients "with a worst thing worth living through".
+- **1983 / 1987.** A photographer who broke in; a nurse who resigned over the cold-water treatment.
+- **1999.** Voss leaves Patient 014 a lighter.
+
+Walk into any open guest room on the third floor (313, 314, 315, 318, 320, 322-328): the door slams and locks behind you, the lamps fail, the walls bleed and breathe, the furniture lifts off the floor, and the person whose night it was speaks. Then the room is that night. Each room has its own look (flooded tiles, a ballroom with the furniture on the ceiling, a red darkroom where a flashgun fires and a man in a grey coat is closer every frame, snow falling indoors, walls of mirror glass, a storage room whose walls breathe) and its own watchers: portraits whose eyes follow you, figures that turn and step closer only while you are not looking.
+
+**Three seals** stand between you and the door with light under it. Each room uses three of four kinds:
+
+| Seal | What you do |
+|---|---|
+| The lock | A three-wheel lock. The numbers are written in blood on a wall in another room (in the mirror room, backwards). |
+| The portrait | One portrait has stopped watching you: its eyes are painted shut and weeping. Touch that one. Touch a wrong one and it blinks, and something hears. |
+| Give back | Three things of theirs are scattered through the rooms (rings, keys, film, photographs, buttons, bills). Carry them to their place. |
+| The candles | Four candles, each beside something (a music box, a telephone, a suitcase...). The order is written on a wall. Light one out of turn and every candle goes out at once. |
+
+Every seal broken reads you one fragment of that room's story (three per room, voiced by the person it happened to). The last seal puts the key in your pocket. Once survived, the room is only a room again; its fragments stay in your notebook.
+
+## The grounds
+
+Out of the front doors, the library's garden door, the kitchen and laundry yards, or the Winter Garden's broken panes: snow, a gravel drive to gates that are chained shut, lamps that do not all work, statues on the drive that only ever turn to face you, the frozen fountain, a pond with a child-sized hole in the ice, the gazebo where D.M. + C.M. is carved in the rail, the service yard, the graveyard of the Winter Ball (and a new stone, DANIEL MERCER, 1964 -, with the grave already dug), and the gate to the stone labyrinth in the north hedge. Tall hedges close the whole estate in.

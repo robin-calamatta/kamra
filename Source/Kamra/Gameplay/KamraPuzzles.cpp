@@ -70,7 +70,7 @@ bool AKamraPuzzle::IsPuzzleSolved(const UObject* WorldContext, FName Id)
 
 bool AKamraPuzzle::IsSolved() const
 {
-	return IsPuzzleSolved(this, PuzzleId);
+	return bSolvedHere || (bRecordDiscovery && IsPuzzleSolved(this, PuzzleId));
 }
 
 void AKamraPuzzle::Sound(FName Name, float Vol) const
@@ -122,7 +122,8 @@ bool AKamraPuzzle::TryAnswer(const TArray<int32>& Answer)
 
 void AKamraPuzzle::Solve()
 {
-	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
+	bSolvedHere = true;
+	if (UKamraProfileSubsystem* Profile = bRecordDiscovery ? UKamraProfileSubsystem::Get(this) : nullptr)
 	{
 		Profile->RecordDiscovery(DiscoveryKey(PuzzleId));
 	}
@@ -142,6 +143,12 @@ void AKamraPuzzle::Solve()
 	for (const FName& Doc : RewardDocuments)
 	{
 		KamraReadDocument(this, Doc); // opens on top of the puzzle page; you read it, put it down, and it is in your notebook
+	}
+	if (OnSolvedHook)
+	{
+		TFunction<void()> Hook = MoveTemp(OnSolvedHook);
+		OnSolvedHook = nullptr;
+		Hook();
 	}
 }
 

@@ -1,6 +1,10 @@
 // KAMRA — the rest of Hotel Kamra around the lobby: public rooms, service wing and the long guest corridor.
 
 #include "World/KamraHotelWings.h"
+#include "Kamra.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "Components/TextRenderComponent.h"
+#include "EngineUtils.h"
 
 #include "AI/KamraWaypointGraph.h"
 #include "Components/LightComponent.h"
@@ -84,6 +88,741 @@ namespace KamraWings
 
 using namespace KamraWings;
 
+// ================================================================ The grounds
+// Everything outside: the hotel's stone shell (found from the floors, so it fits whatever is built), snow, the drive,
+// lamps, statues that turn to watch you, the frozen fountain, the graveyard, the pond, the gazebo, the service yard, the
+// labyrinth's gate - and tall hedges round the whole estate.
+namespace KamraGrounds
+{
+	struct FDoorGap { FVector2D At; bool bAlongY; float Width; };
+
+	// The estate: everything inside the hedges. (The roof deck and Ward C lie well outside it.)
+	const FVector2D GMin(-4600.0f, -5600.0f), GMax(9200.0f, 4600.0f);
+	constexpr float Cell = 25.0f;
+
+	struct FGrid
+	{
+		int32 NX = 0, NY = 0;
+		TArray<uint8> Occ; // 0 outside, 1 building, 2 glass building (no shell)
+		void Init() { NX = FMath::CeilToInt((GMax.X - GMin.X) / Cell); NY = FMath::CeilToInt((GMax.Y - GMin.Y) / Cell); Occ.Init(0, NX * NY); }
+		uint8 At(int32 I, int32 J) const { return (I < 0 || J < 0 || I >= NX || J >= NY) ? 0 : Occ[J * NX + I]; }
+		void Fill(const FBox2D& Box, uint8 Value)
+		{
+			const int32 I0 = FMath::Max(0, FMath::FloorToInt((Box.Min.X - GMin.X) / Cell)), I1 = FMath::Min(NX - 1, FMath::CeilToInt((Box.Max.X - GMin.X) / Cell) - 1);
+			const int32 J0 = FMath::Max(0, FMath::FloorToInt((Box.Min.Y - GMin.Y) / Cell)), J1 = FMath::Min(NY - 1, FMath::CeilToInt((Box.Max.Y - GMin.Y) / Cell) - 1);
+			for (int32 J = J0; J <= J1; ++J)
+			{
+				for (int32 I = I0; I <= I1; ++I)
+				{
+					const FVector2D C(GMin.X + (I + 0.5f) * Cell, GMin.Y + (J + 0.5f) * Cell);
+					if (Box.IsInside(C) && (Value == 1 || Occ[J * NX + I] == 0)) { Occ[J * NX + I] = Value; }
+				}
+			}
+		}
+		/** Nothing built within Radius of P, and inside the hedges with room to spare. */
+		bool Free(const FVector2D& P, float Radius) const
+		{
+			if (P.X - Radius < GMin.X + 260.0f || P.X + Radius > GMax.X - 260.0f || P.Y - Radius < GMin.Y + 260.0f || P.Y + Radius > GMax.Y - 260.0f)
+			{
+				return false;
+			}
+			const int32 R = FMath::CeilToInt(Radius / Cell);
+			const int32 CI = FMath::FloorToInt((P.X - GMin.X) / Cell), CJ = FMath::FloorToInt((P.Y - GMin.Y) / Cell);
+			for (int32 J = CJ - R; J <= CJ + R; ++J)
+			{
+				for (int32 I = CI - R; I <= CI + R; ++I)
+				{
+					if (At(I, J) != 0) { return false; }
+				}
+			}
+			return true;
+		}
+	};
+}
+
+static void BuildGrounds(const FKamraRuntimeBuilder& B, FKamraHotelWingResult& Result, const TArray<FBox2D>& GlassRooms, const TArray<KamraGrounds::FDoorGap>& DoorGaps)
+{
+	using namespace KamraGrounds;
+	const FKamraRuntimeKit& K = *B.Kit;
+	UWorld* World = B.World;
+	FRandomStream R(1955);
+	const FLinearColor Moon(0.5f, 0.62f, 1.0f);
+	UMaterialInterface* Stone = K.Mat(TEXT("MI_Stone_Grey"));
+	UMaterialInterface* Hedge = K.Mat(TEXT("MI_Hedge")) ? K.Mat(TEXT("MI_Hedge")) : K.Mat(TEXT("MI_Fabric_ForestGreen"));
+	UMaterialInterface* Gravel = K.Mat(TEXT("MI_Gravel")) ? K.Mat(TEXT("MI_Gravel")) : K.Mat(TEXT("MI_Stone_Grey"));
+	UMaterialInterface* Snow = K.Mat(TEXT("MI_Snow"));
+	UMaterialInterface* Iron = K.Mat(TEXT("MI_Iron"));
+	UMaterialInterface* Bark = K.Mat(TEXT("MI_Wood_WalnutDark"));
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	auto Shape = [&](UStaticMesh* Mesh, const FVector& At, const FVector& Size, UMaterialInterface* Mat, const FRotator& Rot, bool bCollide)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AStaticMeshActor* A = World->SpawnActor<AStaticMeshActor>(At, Rot, Params);
+		if (A)
+		{
+			A->GetStaticMeshComponent()->SetStaticMesh(Mesh);
+			A->GetStaticMeshComponent()->SetMaterial(0, Mat);
+			A->SetActorScale3D(Size / 100.0f);
+			A->SetActorEnableCollision(bCollide);
+		}
+		return A;
+	};
+	auto Cyl = [&](const FVector& Base, float Radius, float Height, UMaterialInterface* Mat, const FRotator& Rot, bool bCollide)
+	{
+		// The engine cylinder is 100 x 100 x 100, centred. Base is the bottom centre before rotation.
+		const FVector Centre = Base + Rot.RotateVector(FVector(0, 0, Height * 0.5f));
+		return Shape(K.Cylinder, Centre, FVector(Radius * 2.0f, Radius * 2.0f, Height), Mat, Rot, bCollide);
+	};
+
+	// ---- 1. What is building: every floor slab in the estate, the lift cars; glass rooms keep their glass.
+	FGrid G;
+	G.Init();
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
+		if (!Mesh || Mesh->GetStaticMesh() != K.Cube)
+		{
+			continue;
+		}
+#if WITH_EDITOR
+		if (It->GetActorLabel().StartsWith(TEXT("Exterior_")))
+		{
+			continue;
+		}
+#endif
+		const FBox Box = It->GetComponentsBoundingBox();
+		if (FMath::Abs(Box.Max.Z) < 6.0f && Box.GetSize().Z <= 40.0f && Box.GetSize().X >= 80.0f && Box.GetSize().Y >= 80.0f)
+		{
+			G.Fill(FBox2D(FVector2D(Box.Min), FVector2D(Box.Max)), 1);
+		}
+	}
+	for (TActorIterator<AKamraLiftCar> It(World); It; ++It)
+	{
+		const FBox Box = It->GetComponentsBoundingBox();
+		G.Fill(FBox2D(FVector2D(Box.Min) - FVector2D(20, 20), FVector2D(Box.Max) + FVector2D(20, 20)), 1);
+	}
+	for (const FBox2D& Glass : GlassRooms)
+	{
+		const int32 I0 = FMath::FloorToInt((Glass.Min.X - GMin.X) / Cell), I1 = FMath::CeilToInt((Glass.Max.X - GMin.X) / Cell);
+		const int32 J0 = FMath::FloorToInt((Glass.Min.Y - GMin.Y) / Cell), J1 = FMath::CeilToInt((Glass.Max.Y - GMin.Y) / Cell);
+		for (int32 J = FMath::Max(0, J0); J < FMath::Min(G.NY, J1); ++J)
+		{
+			for (int32 I = FMath::Max(0, I0); I < FMath::Min(G.NX, I1); ++I)
+			{
+				const FVector2D C(GMin.X + (I + 0.5f) * Cell, GMin.Y + (J + 0.5f) * Cell);
+				if (Glass.IsInside(C)) { G.Occ[J * G.NX + I] = 2; }
+			}
+		}
+	}
+
+	// ---- 2. The stone shell: wherever building meets outside, a wall 30 cm out from the room, three storeys high.
+	constexpr float ShellOut = 30.0f, ShellT = 30.0f, ShellH = 1150.0f, DoorH = 262.0f;
+	int32 Pieces = 0;
+	auto InGap = [&](const FVector2D& P, bool bAlongY, float& OutHalf) -> const FDoorGap*
+	{
+		for (const FDoorGap& Gap : DoorGaps)
+		{
+			if (Gap.bAlongY == bAlongY && FVector2D::Distance(Gap.At, P) < Gap.Width * 0.5f + 80.0f)
+			{
+				const float Along = bAlongY ? FMath::Abs(P.Y - Gap.At.Y) : FMath::Abs(P.X - Gap.At.X);
+				const float Across = bAlongY ? FMath::Abs(P.X - Gap.At.X) : FMath::Abs(P.Y - Gap.At.Y);
+				if (Along < Gap.Width * 0.5f && Across < 90.0f) { OutHalf = Gap.Width * 0.5f; return &Gap; }
+			}
+		}
+		return nullptr;
+	};
+	// A run of shell wall from A to B (along the run), at Fixed (the wall line), facing Out.
+	auto ShellRun = [&](bool bAlongY, float Fixed, float A, float Bv, float OutSign, bool bExtA, bool bExtB)
+	{
+		const float Centre = Fixed + OutSign * (ShellOut + ShellT * 0.5f);
+		const float Len = Bv - A;
+		auto Piece = [&](float From, float To, float Z0, float Z1)
+		{
+			if (To - From < 1.0f) { return; }
+			const float Mid = (From + To) * 0.5f, L = To - From;
+			const FVector C = bAlongY ? FVector(Centre, Mid, (Z0 + Z1) * 0.5f) : FVector(Mid, Centre, (Z0 + Z1) * 0.5f);
+			const FVector S = bAlongY ? FVector(ShellT, L, Z1 - Z0) : FVector(L, ShellT, Z1 - Z0);
+			B.Box(C, S, Stone);
+			++Pieces;
+		};
+		// Door gaps cut through the shell, with a lintel and jambs back to the room's wall.
+		TArray<TPair<float, float>> Cuts;
+		for (const FDoorGap& Gap : DoorGaps)
+		{
+			if (Gap.bAlongY != bAlongY) { continue; }
+			const float GapFixed = bAlongY ? Gap.At.X : Gap.At.Y;
+			const float GapAlong = bAlongY ? Gap.At.Y : Gap.At.X;
+			if (FMath::Abs(GapFixed - Fixed) < 60.0f && GapAlong > A && GapAlong < Bv)
+			{
+				Cuts.Add({ GapAlong - Gap.Width * 0.5f, GapAlong + Gap.Width * 0.5f });
+			}
+		}
+		float Cursor = A - (bExtA ? ShellOut + ShellT : 0.0f); // reach round outside corners only
+		const float End = Bv + (bExtB ? ShellOut + ShellT : 0.0f);
+		Cuts.Sort([](const TPair<float, float>& X, const TPair<float, float>& Y) { return X.Key < Y.Key; });
+		for (const TPair<float, float>& Cut : Cuts)
+		{
+			Piece(Cursor, Cut.Key, 0.0f, ShellH);
+			Piece(Cut.Key, Cut.Value, DoorH, ShellH);
+			for (const float Edge : { Cut.Key - 10.0f, Cut.Value + 10.0f })
+			{
+				// a jamb closing the gap between the room's wall and the shell
+				const float Depth = ShellOut + ShellT + 12.0f;
+				const float JC = Fixed + OutSign * (Depth * 0.5f);
+				B.Box(bAlongY ? FVector(JC, Edge, DoorH * 0.5f) : FVector(Edge, JC, DoorH * 0.5f), bAlongY ? FVector(Depth, 20, DoorH) : FVector(20, Depth, DoorH), Stone);
+			}
+			const float FC = Fixed + OutSign * ((ShellOut + ShellT) * 0.5f);
+			B.Box(bAlongY ? FVector(FC, (Cut.Key + Cut.Value) * 0.5f, -1.0f) : FVector((Cut.Key + Cut.Value) * 0.5f, FC, -1.0f),
+				bAlongY ? FVector(ShellOut + ShellT + 14.0f, Cut.Value - Cut.Key, 2.0f) : FVector(Cut.Value - Cut.Key, ShellOut + ShellT + 14.0f, 2.0f), Stone); // threshold
+			Cursor = Cut.Value;
+		}
+		Piece(Cursor, End, 0.0f, ShellH);
+		// Cornice
+		const float CC = Fixed + OutSign * (ShellOut + ShellT + 10.0f);
+		B.Box(bAlongY ? FVector(CC, (A + Bv) * 0.5f, ShellH) : FVector((A + Bv) * 0.5f, CC, ShellH), bAlongY ? FVector(60, Len + 120.0f, 40) : FVector(Len + 120.0f, 60, 40), Stone);
+		// Windows on the floors above (some lit; in one or two, someone is standing); shutters on the ground floor.
+		const float Face = Fixed + OutSign * (ShellOut + ShellT + 2.0f);
+		for (float At = A + 175.0f; At < Bv - 175.0f; At += 350.0f)
+		{
+			bool bNearCut = false;
+			for (const TPair<float, float>& Cut : Cuts) { bNearCut |= At > Cut.Key - 120.0f && At < Cut.Value + 120.0f; }
+			if (bNearCut) { continue; }
+			for (const float Z : { 560.0f, 880.0f })
+			{
+				const bool bLit = R.FRand() < 0.14f;
+				const FVector C = bAlongY ? FVector(Face, At, Z) : FVector(At, Face, Z);
+				B.Box(C, bAlongY ? FVector(6, 140, 190) : FVector(140, 6, 190), Bark);
+				const FVector Pane = C + (bAlongY ? FVector(OutSign * 3.0f, 0, 0) : FVector(0, OutSign * 3.0f, 0));
+				B.Box(Pane, bAlongY ? FVector(4, 116, 166) : FVector(116, 4, 166), K.Mat(bLit ? TEXT("MI_Lampshade_Ivory") : TEXT("MI_Glass_Night")));
+				if (bLit && R.FRand() < 0.3f)
+				{
+					// a figure in the lit window, very still
+					B.Box(Pane + (bAlongY ? FVector(OutSign * 1.5f, R.FRandRange(-20, 20), -25) : FVector(R.FRandRange(-20, 20), OutSign * 1.5f, -25)),
+						bAlongY ? FVector(3, 34, 120) : FVector(34, 3, 120), K.Mat(TEXT("MI_Plastic_Black")));
+				}
+			}
+			const FVector Sh = bAlongY ? FVector(Face, At, 170) : FVector(At, Face, 170);
+			B.Box(Sh, bAlongY ? FVector(8, 120, 190) : FVector(120, 8, 190), Bark);   // shutters, closed
+		}
+	};
+	// Vertical boundaries (wall lines along Y)
+	for (int32 I = -1; I < G.NX; ++I)
+	{
+		for (const int32 Dir : { 1, -1 })
+		{
+			int32 RunStart = -1;
+			for (int32 J = 0; J <= G.NY; ++J)
+			{
+				const bool bEdge = J < G.NY && G.At(I + (Dir > 0 ? 0 : 1), J) == 1 && G.At(I + (Dir > 0 ? 1 : 0), J) == 0;
+				if (bEdge && RunStart < 0) { RunStart = J; }
+				if (!bEdge && RunStart >= 0)
+				{
+					const float X = GMin.X + (I + 1) * Cell;
+					const int32 In = I + (Dir > 0 ? 0 : 1), Out = I + (Dir > 0 ? 1 : 0);
+					const bool bExtA = G.At(In, RunStart - 1) == 0 && G.At(Out, RunStart - 1) == 0;
+					const bool bExtB = G.At(In, J) == 0 && G.At(Out, J) == 0;
+					ShellRun(true, X, GMin.Y + RunStart * Cell, GMin.Y + J * Cell, (float)Dir, bExtA, bExtB);
+					RunStart = -1;
+				}
+			}
+		}
+	}
+	// Horizontal boundaries (wall lines along X)
+	for (int32 J = -1; J < G.NY; ++J)
+	{
+		for (const int32 Dir : { 1, -1 })
+		{
+			int32 RunStart = -1;
+			for (int32 I = 0; I <= G.NX; ++I)
+			{
+				const bool bEdge = I < G.NX && G.At(I, J + (Dir > 0 ? 0 : 1)) == 1 && G.At(I, J + (Dir > 0 ? 1 : 0)) == 0;
+				if (bEdge && RunStart < 0) { RunStart = I; }
+				if (!bEdge && RunStart >= 0)
+				{
+					const float Y = GMin.Y + (J + 1) * Cell;
+					const int32 In = J + (Dir > 0 ? 0 : 1), Out = J + (Dir > 0 ? 1 : 0);
+					const bool bExtA = G.At(RunStart - 1, In) == 0 && G.At(RunStart - 1, Out) == 0;
+					const bool bExtB = G.At(I, In) == 0 && G.At(I, Out) == 0;
+					ShellRun(false, Y, GMin.X + RunStart * Cell, GMin.X + I * Cell, (float)Dir, bExtA, bExtB);
+					RunStart = -1;
+				}
+			}
+		}
+	}
+	UE_LOG(LogKamra, Display, TEXT("Grounds: %d shell pieces."), Pieces);
+	// The shell's footprint counts as building for everything below.
+	for (int32 Pass = 0; Pass < 3; ++Pass)
+	{
+		TArray<uint8> Grown = G.Occ;
+		for (int32 J = 0; J < G.NY; ++J)
+		{
+			for (int32 I = 0; I < G.NX; ++I)
+			{
+				if (G.Occ[J * G.NX + I] == 0 && (G.At(I + 1, J) || G.At(I - 1, J) || G.At(I, J + 1) || G.At(I, J - 1))) { Grown[J * G.NX + I] = 1; }
+			}
+		}
+		G.Occ = Grown;
+	}
+
+	// ---- 3. Snow over everything (a little below the floors), and the hedges round the estate.
+	for (float X = GMin.X - 400.0f; X < GMax.X + 400.0f; X += 2000.0f)
+	{
+		for (float Y = GMin.Y - 400.0f; Y < GMax.Y + 400.0f; Y += 2000.0f)
+		{
+			B.Box(FVector(X + 1000.0f, Y + 1000.0f, -12.0f), FVector(2000.0f, 2000.0f, 20.0f), Snow);
+		}
+	}
+	const float HedgeH = 540.0f, HedgeT = 220.0f;
+	const float GateX = -400.0f, GateW = 520.0f;
+	auto HedgeRun = [&](const FVector2D& From, const FVector2D& To, const FVector2D& Inward)
+	{
+		const FVector2D Dir = (To - From).GetSafeNormal();
+		const float Len = FVector2D::Distance(From, To);
+		const bool bAlongX = FMath::Abs(Dir.X) > 0.5f;
+		for (float S = 0.0f; S < Len; S += 900.0f)
+		{
+			const float L = FMath::Min(900.0f, Len - S);
+			const FVector2D Mid = From + Dir * (S + L * 0.5f);
+			const float H = HedgeH + R.FRandRange(-30.0f, 40.0f);
+			const float T = HedgeT + R.FRandRange(-20.0f, 20.0f);
+			B.Box(FVector(Mid.X, Mid.Y, H * 0.5f), bAlongX ? FVector(L + 4.0f, T, H) : FVector(T, L + 4.0f, H), Hedge);
+			// clipped but overgrown: lumps along the top and the inner face
+			for (float U = 60.0f; U < L; U += R.FRandRange(140.0f, 220.0f))
+			{
+				const FVector2D P = From + Dir * (S + U);
+				Shape(Sphere, FVector(P.X, P.Y, H - 20.0f), FVector(R.FRandRange(150, 230), R.FRandRange(150, 230), R.FRandRange(80, 130)), Hedge, FRotator(0, R.FRandRange(0, 90), 0), false);
+				const FVector2D In = P + Inward * (T * 0.5f - 10.0f);
+				Shape(Sphere, FVector(In.X, In.Y, R.FRandRange(90.0f, H - 90.0f)), FVector(R.FRandRange(60, 110), R.FRandRange(60, 110), R.FRandRange(120, 220)) * (bAlongX ? FVector(1.6f, 0.7f, 1.0f) : FVector(0.7f, 1.6f, 1.0f)), Hedge, FRotator::ZeroRotator, false);
+			}
+		}
+	};
+	HedgeRun(FVector2D(GMin.X, GMax.Y), FVector2D(GMax.X, GMax.Y), FVector2D(0, -1));       // north
+	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GMin.X, GMax.Y), FVector2D(1, 0));        // west
+	HedgeRun(FVector2D(GMax.X, GMin.Y), FVector2D(GMax.X, GMax.Y), FVector2D(-1, 0));       // east
+	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GateX - GateW * 0.5f, GMin.Y), FVector2D(0, 1)); // south, either side of the gates
+	HedgeRun(FVector2D(GateX + GateW * 0.5f, GMin.Y), FVector2D(GMax.X, GMin.Y), FVector2D(0, 1));
+	// The main gates: stone pillars, iron bars, a chain. Shut.
+	for (const float Side : { -1.0f, 1.0f })
+	{
+		const float X = GateX + Side * (GateW * 0.5f + 40.0f);
+		B.Box(FVector(X, GMin.Y, 330.0f), FVector(90, 90, 660), Stone);
+		B.Box(FVector(X, GMin.Y, 680.0f), FVector(120, 120, 40), Stone);
+		Shape(Sphere, FVector(X, GMin.Y, 740.0f), FVector(70, 70, 70), Stone, FRotator::ZeroRotator, false);
+	}
+	for (float X = GateX - GateW * 0.5f + 10.0f; X < GateX + GateW * 0.5f; X += 16.0f)
+	{
+		Cyl(FVector(X, GMin.Y, 0), 2.0f, 360.0f + 30.0f * FMath::Sin((X - GateX) / GateW * PI + PI * 0.5f), Iron, FRotator::ZeroRotator, false);
+	}
+	for (const float Z : { 40.0f, 180.0f, 320.0f })
+	{
+		B.Box(FVector(GateX, GMin.Y, Z), FVector(GateW, 6, 6), Iron);
+	}
+	if (AStaticMeshActor* Shut = B.Box(FVector(GateX, GMin.Y, 400.0f), FVector(GateW, 40, 800), nullptr)) { Shut->SetActorHiddenInGame(true); }
+	if (AKamraInteractProp* Gates = World->SpawnActor<AKamraInteractProp>(FVector(GateX, GMin.Y + 40.0f, 150.0f), FRotator::ZeroRotator))
+	{
+		Gates->Volume->SetBoxExtent(FVector(GateW * 0.5f, 25.0f, 140.0f));
+		Gates->Prompt = LOCTEXT("GatesPrompt", "Try the gates");
+		Gates->NoiseRadius = 600.0f;
+		Gates->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
+		Gates->Lines = { LOCTEXT("Gates0", "The gates are chained, and the chain has frozen to the bars. Beyond them the drive goes down into the snow and does not come up again."),
+			LOCTEXT("Gates1", "You rattle the chain. Behind you, up at the hotel, a window lights, and somebody stands in it to watch."),
+			LOCTEXT("Gates2", "There is no road out. There has never been a road out. You came up it, though. Didn't you?") };
+	}
+	B.Light(FVector(GateX, GMin.Y + 200.0f, 420.0f), 3.0f, Moon, 900.0f);
+
+	// ---- 4. Paths: the drive from the porch to the gates, and gravel walks round the house.
+	TArray<FBox2D> PathBoxes;
+	auto Path = [&](const FVector2D& From, const FVector2D& To, float Width)
+	{
+		const FVector2D Dir = (To - From).GetSafeNormal();
+		const float Len = FVector2D::Distance(From, To);
+		for (float S = 0.0f; S < Len; S += 200.0f)
+		{
+			const float L = FMath::Min(200.0f, Len - S);
+			const FVector2D Mid = From + Dir * (S + L * 0.5f);
+			if (!G.Free(Mid, Width * 0.5f) && !(Mid.Y < -500.0f && Mid.Y > -1450.0f && FMath::Abs(Mid.X) < 800.0f))
+			{
+				continue; // never through a wall
+			}
+			const bool bAlongX = FMath::Abs(Dir.X) > 0.5f;
+			B.Box(FVector(Mid.X, Mid.Y, -1.0f), bAlongX ? FVector(L + 2.0f, Width, 2.0f) : FVector(Width, L + 2.0f, 2.0f), Gravel);
+			PathBoxes.Add(FBox2D(Mid - FVector2D(bAlongX ? L : Width, bAlongX ? Width : L) * 0.5f, Mid + FVector2D(bAlongX ? L : Width, bAlongX ? Width : L) * 0.5f));
+		}
+	};
+	auto OffPath = [&](const FVector2D& P, float Clear)
+	{
+		for (const FBox2D& Box : PathBoxes) { if (Box.ExpandBy(Clear).IsInside(P)) { return false; } }
+		return true;
+	};
+	Path(FVector2D(GateX, -1450.0f), FVector2D(GateX, GMin.Y + 150.0f), 520.0f);                 // the drive
+	Path(FVector2D(GateX, -4300.0f), FVector2D(GMax.X - 700.0f, -4300.0f), 300.0f);              // south walk, east to the service yard
+	Path(FVector2D(GMax.X - 700.0f, -4300.0f), FVector2D(GMax.X - 700.0f, GMax.Y - 700.0f), 300.0f); // east walk, north to the gazebo
+	Path(FVector2D(GateX, -2700.0f), FVector2D(GMin.X + 700.0f, -2700.0f), 300.0f);              // west to the fountain and the pond
+	Path(FVector2D(GMin.X + 700.0f, -2700.0f), FVector2D(GMin.X + 700.0f, GMax.Y - 700.0f), 300.0f); // west walk, north to the graveyard
+	Path(FVector2D(GMin.X + 700.0f, GMax.Y - 700.0f), FVector2D(GMax.X - 700.0f, GMax.Y - 700.0f), 300.0f); // north walk, behind the house
+	Path(FVector2D(-2900.0f - 60.0f, -1000.0f), FVector2D(GMin.X + 700.0f, -1000.0f), 260.0f);     // the library's garden door
+	Path(FVector2D(3400.0f, -1860.0f), FVector2D(3400.0f, -4300.0f), 260.0f);                    // the kitchen yard
+	Path(FVector2D(5360.0f, -850.0f), FVector2D(GMax.X - 700.0f, -850.0f), 260.0f);              // the laundry yard
+	Path(FVector2D(1200.0f, -3660.0f), FVector2D(1200.0f, -4300.0f), 260.0f);                    // out of the broken panes
+
+	// ---- 5. Lamps along the walks (a few dead; some never settle)
+	auto LampPost = [&](const FVector2D& P, bool bDead, bool bFlicker)
+	{
+		if (!G.Free(P, 60.0f)) { return; }
+		Cyl(FVector(P.X, P.Y, 0), 9.0f, 330.0f, Iron, FRotator::ZeroRotator, true);
+		B.Box(FVector(P.X, P.Y, 350.0f), FVector(34, 34, 44), K.Mat(bDead ? TEXT("MI_Glass_Night") : TEXT("MI_Lampshade_Ivory")));
+		B.Box(FVector(P.X, P.Y, 376.0f), FVector(42, 42, 8), Iron);
+		if (!bDead)
+		{
+			APointLight* Light = B.Light(FVector(P.X, P.Y, 345.0f), 9.0f, Tungsten, 900.0f);
+			if (Light && bFlicker) { Result.FlickerLights.Add(Light); }
+		}
+	};
+	for (float Y = -1800.0f; Y > GMin.Y + 400.0f; Y -= 700.0f)
+	{
+		LampPost(FVector2D(GateX - 330.0f, Y), R.FRand() < 0.15f, R.FRand() < 0.3f);
+		LampPost(FVector2D(GateX + 330.0f, Y - 350.0f), R.FRand() < 0.15f, R.FRand() < 0.3f);
+	}
+	for (float T = 0.0f; T < 1.0f; T += 0.08f)
+	{
+		LampPost(FVector2D(FMath::Lerp(GateX + 600.0f, GMax.X - 900.0f, T), -4520.0f), R.FRand() < 0.25f, R.FRand() < 0.3f);
+		LampPost(FVector2D(GMax.X - 920.0f, FMath::Lerp(-3800.0f, GMax.Y - 900.0f, T)), R.FRand() < 0.25f, R.FRand() < 0.3f);
+		LampPost(FVector2D(GMin.X + 920.0f, FMath::Lerp(-2400.0f, GMax.Y - 900.0f, T)), R.FRand() < 0.25f, R.FRand() < 0.3f);
+		LampPost(FVector2D(FMath::Lerp(GMin.X + 900.0f, GMax.X - 900.0f, T), GMax.Y - 920.0f), R.FRand() < 0.3f, R.FRand() < 0.3f);
+	}
+
+	// ---- 6. Statues along the drive. They are facing the house. Until you look away.
+	if (UStaticMesh* Figure = K.Mesh(TEXT("SM_GardenFigure")))
+	{
+		for (float Y = -2100.0f; Y > GMin.Y + 900.0f; Y -= 1100.0f)
+		{
+			for (const float Side : { -1.0f, 1.0f })
+			{
+				const FVector2D P(GateX + Side * 470.0f, Y + (Side > 0 ? -550.0f : 0.0f));
+				if (!G.Free(P, 120.0f)) { continue; }
+				B.Box(FVector(P.X, P.Y, 30.0f), FVector(110, 110, 60), Stone); // plinth
+				if (AKamraWatcher* Statue = World->SpawnActor<AKamraWatcher>(FVector(P.X, P.Y, 60.0f), FRotator(0, 90.0f, 0)))
+				{
+					Statue->MeshYaw = -90.0f;
+					Statue->SetMesh(Figure, Stone);
+					Statue->Home = FBox(FVector(P.X - 1.0f, P.Y - 1.0f, 0), FVector(P.X + 1.0f, P.Y + 1.0f, 0)); // they only turn
+				}
+			}
+		}
+	}
+
+	// ---- 7. The frozen fountain, benches
+	const FVector2D Fountain(-2300.0f, -2700.0f);
+	if (G.Free(Fountain, 500.0f))
+	{
+		Shape(K.Cylinder, FVector(Fountain.X, Fountain.Y, -0.5f), FVector(1300, 1300, 2), Gravel, FRotator::ZeroRotator, false);
+		if (UStaticMesh* Mesh = K.Mesh(TEXT("SM_Fountain_Frozen"))) { B.Prop(Mesh, FVector(Fountain.X, Fountain.Y, 0), 0.0f, true); }
+		if (UStaticMesh* Bench = K.Mesh(TEXT("SM_Bench_Iron")))
+		{
+			for (int32 Index = 0; Index < 4; ++Index)
+			{
+				const float A = Index * 90.0f + 45.0f;
+				const FVector2D P = Fountain + FVector2D(FMath::Cos(FMath::DegreesToRadians(A)), FMath::Sin(FMath::DegreesToRadians(A))) * 560.0f;
+				B.Prop(Bench, FVector(P.X, P.Y, 0), A + 180.0f, true);
+			}
+		}
+		B.Light(FVector(Fountain.X, Fountain.Y, 600.0f), 4.0f, Moon, 1200.0f);
+	}
+
+	// ---- 8. The pond, frozen, with a hole in it
+	const FVector2D Pond(-3200.0f, -4500.0f);
+	if (G.Free(Pond, 650.0f) && OffPath(Pond, 300.0f))
+	{
+		Shape(K.Cylinder, FVector(Pond.X, Pond.Y, 0.5f), FVector(1500, 1100, 3), K.Mat(TEXT("MI_Ice")), FRotator::ZeroRotator, false);
+		Shape(K.Cylinder, FVector(Pond.X + 200.0f, Pond.Y - 80.0f, 1.5f), FVector(95, 80, 2), K.Mat(TEXT("MI_Water_Dark")), FRotator::ZeroRotator, false);
+		for (int32 Reed = 0; Reed < 40; ++Reed)
+		{
+			const float A = R.FRandRange(0.0f, 2.0f * PI);
+			const FVector2D P = Pond + FVector2D(FMath::Cos(A) * 780.0f, FMath::Sin(A) * 580.0f) * R.FRandRange(0.95f, 1.1f);
+			Cyl(FVector(P.X, P.Y, 0), 1.5f, R.FRandRange(60.0f, 140.0f), Bark, FRotator(R.FRandRange(-12, 12), 0, R.FRandRange(-12, 12)), false);
+		}
+		if (AKamraInteractProp* Hole = World->SpawnActor<AKamraInteractProp>(FVector(Pond.X + 200.0f, Pond.Y - 80.0f, 30.0f), FRotator::ZeroRotator))
+		{
+			Hole->Volume->SetBoxExtent(FVector(60, 60, 30));
+			Hole->Prompt = LOCTEXT("HolePrompt", "Look into the hole in the ice");
+			Hole->NoiseRadius = 0.0f;
+			Hole->Lines = { LOCTEXT("Hole0", "A hole in the ice, about the size of a child. It has frozen over again, very thinly. Underneath, something pale is pressed against the ice, looking up."),
+				LOCTEXT("Hole1", "You look again. Nothing under the ice now. Only, on the far side of the pond, a line of small footprints going away from it.") };
+		}
+	}
+
+	// ---- 9. The graveyard, north-west, behind a low iron fence. The names are the Winter Ball's.
+	const FVector2D Yard(-3000.0f, 3000.0f);
+	if (G.Free(Yard, 700.0f))
+	{
+		const FVector2D H(800.0f, 650.0f);
+		for (float X = -H.X; X <= H.X; X += 100.0f)
+		{
+			for (const float Y : { -H.Y, H.Y })
+			{
+				if (Y < 0 && FMath::Abs(X) < 120.0f) { continue; } // the way in
+				Cyl(FVector(Yard.X + X, Yard.Y + Y, 0), 2.5f, 110.0f, Iron, FRotator::ZeroRotator, false);
+			}
+		}
+		for (float Y = -H.Y; Y <= H.Y; Y += 100.0f)
+		{
+			for (const float X : { -H.X, H.X }) { Cyl(FVector(Yard.X + X, Yard.Y + Y, 0), 2.5f, 110.0f, Iron, FRotator::ZeroRotator, false); }
+		}
+		for (const float Z : { 30.0f, 100.0f })
+		{
+			B.Box(FVector(Yard.X, Yard.Y + H.Y, Z), FVector(H.X * 2.0f, 4, 4), Iron);
+			B.Box(FVector(Yard.X - H.X, Yard.Y, Z), FVector(4, H.Y * 2.0f, 4), Iron);
+			B.Box(FVector(Yard.X + H.X, Yard.Y, Z), FVector(4, H.Y * 2.0f, 4), Iron);
+			B.Box(FVector(Yard.X - H.X * 0.5f - 60.0f, Yard.Y - H.Y, Z), FVector(H.X - 120.0f, 4, 4), Iron);
+			B.Box(FVector(Yard.X + H.X * 0.5f + 60.0f, Yard.Y - H.Y, Z), FVector(H.X - 120.0f, 4, 4), Iron);
+		}
+		struct FStone { const TCHAR* Name; const TCHAR* Dates; };
+		const FStone Stones[] = {
+			{ TEXT("AGNES KELL"), TEXT("1911 - 1955") }, { TEXT("GERALD KELL"), TEXT("1906 - 1955") }, { TEXT("LORNA VALE"), TEXT("1920 - 1955") },
+			{ TEXT("FRANK ASHBY"), TEXT("1924 - 1955") }, { TEXT("JUNE ASHBY"), TEXT("1926 - 1955") }, { TEXT("MARGARET HARROW"), TEXT("1914 - 1955") },
+			{ TEXT("SALLY MORROW"), TEXT("AGED 6") }, { TEXT("PETER LANE"), TEXT("AGED 8") }, { TEXT("THOMAS PRICE"), TEXT("NOT FOUND") },
+			{ TEXT("SILAS ORME"), TEXT("RETURNED") }, { TEXT("C. M."), TEXT("IT'S COLD") }, { TEXT("DANIEL MERCER"), TEXT("1964 -") },
+		};
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Stones); ++Index)
+		{
+			const FVector P(Yard.X - 600.0f + (Index % 4) * 400.0f, Yard.Y - 300.0f + (Index / 4) * 320.0f, 0.0f);
+			const float Lean = R.FRandRange(-6.0f, 6.0f);
+			const bool bSmall = Index == 6 || Index == 7 || Index == 8 || Index == 10;
+			const float Hgt = bSmall ? 70.0f : 105.0f;
+			B.Box(P + FVector(0, 0, Hgt * 0.5f), FVector(bSmall ? 50.0f : 70.0f, 16.0f, Hgt), Stone, FRotator(0, R.FRandRange(-5, 5), Lean));
+			Shape(Sphere, P + FVector(0, 0, Hgt), FVector(bSmall ? 50.0f : 70.0f, 16.0f, 36.0f), Stone, FRotator(0, 0, Lean), false);
+			if (AKamraBloodWriting* Words = World->SpawnActor<AKamraBloodWriting>(P + FVector(0, -9.0f, Hgt * 0.62f), FRotator(0, -90.0f, 0)))
+			{
+				Words->bAppearsUnseen = false;
+				Words->SetWords(FText::FromString(FString::Printf(TEXT("%s\n%s"), Stones[Index].Name, Stones[Index].Dates)), bSmall ? 7.0f : 8.0f);
+				Words->Text->SetTextRenderColor(FColor(38, 36, 34));
+			}
+			if (Index >= 8)
+			{
+				if (AKamraInteractProp* Grave = World->SpawnActor<AKamraInteractProp>(P + FVector(0, -40.0f, 60.0f), FRotator::ZeroRotator))
+				{
+					Grave->Volume->SetBoxExtent(FVector(45, 30, 60));
+					Grave->Prompt = LOCTEXT("GravePrompt", "Brush the snow off the stone");
+					Grave->NoiseRadius = 0.0f;
+					switch (Index)
+					{
+					case 8: Grave->Lines = { LOCTEXT("Grave8", "THOMAS PRICE. NOT FOUND. Somebody has pushed a toy wooden block into the snow at the foot of it, recently. Very recently. It is still warm.") }; break;
+					case 9: Grave->Lines = { LOCTEXT("Grave9", "SILAS ORME. RETURNED. The ground in front of it has never been disturbed. Whatever is under this stone did not stay there.") }; break;
+					case 10: Grave->Lines = { LOCTEXT("Grave10", "Only initials, and three words. The snow has been brushed off it already, by someone with very small hands.") }; break;
+					default: Grave->Lines = { LOCTEXT("Grave11", "DANIEL MERCER. 1964 - . The stone is new. The ground in front of it has been dug, neatly, and left open. It is about your size.") }; break;
+					}
+				}
+			}
+		}
+		B.Light(FVector(Yard.X, Yard.Y, 700.0f), 3.0f, Moon, 1300.0f);
+	}
+
+	// ---- 10. The gazebo, north-east, where someone carved their initials
+	const FVector2D Gazebo(6600.0f, 2600.0f);
+	if (G.Free(Gazebo, 450.0f))
+	{
+		Shape(K.Cylinder, FVector(Gazebo.X, Gazebo.Y, 10.0f), FVector(760, 760, 20), Bark, FRotator::ZeroRotator, true);
+		for (int32 Post = 0; Post < 8; ++Post)
+		{
+			const float A = Post * PI / 4.0f;
+			const FVector2D P = Gazebo + FVector2D(FMath::Cos(A), FMath::Sin(A)) * 340.0f;
+			Cyl(FVector(P.X, P.Y, 20.0f), 9.0f, 280.0f, K.Mat(TEXT("MI_Paint_Cream")), FRotator::ZeroRotator, true);
+			if (Post != 6) { B.Box(FVector(P.X, P.Y, 110.0f) + FVector(FMath::Cos(A + PI / 8.0f), FMath::Sin(A + PI / 8.0f), 0) * 130.0f, FVector(270, 6, 6), K.Mat(TEXT("MI_Paint_Cream")), FRotator(0, FMath::RadiansToDegrees(A + PI / 8.0f) + 90.0f, 0)); }
+		}
+		if (Cone) { Shape(Cone, FVector(Gazebo.X, Gazebo.Y, 400.0f), FVector(860, 860, 240), Bark, FRotator::ZeroRotator, false); }
+		if (AKamraInteractProp* Rail = World->SpawnActor<AKamraInteractProp>(FVector(Gazebo.X, Gazebo.Y - 300.0f, 110.0f), FRotator::ZeroRotator))
+		{
+			Rail->Volume->SetBoxExtent(FVector(120, 30, 40));
+			Rail->Prompt = LOCTEXT("RailPrompt", "Look at the carving in the rail");
+			Rail->NoiseRadius = 0.0f;
+			Rail->Lines = { LOCTEXT("Rail0", "Initials cut into the rail with a penknife: D.M. + C.M. A heart round them, lopsided, the way a twelve-year-old would do it to make his sister stop asking."),
+				LOCTEXT("Rail1", "Under it, newer, deeper, in capitals: STILL HERE. The cuts are clean. The shavings are lying on the snow.") };
+		}
+		B.Light(FVector(Gazebo.X, Gazebo.Y, 250.0f), 2.0f, Tungsten, 500.0f);
+	}
+
+	// ---- 11. The service yard, south-east: a shed, the woodpile, the coal, the washing line
+	const FVector2D Shed(6800.0f, -2600.0f);
+	if (G.Free(Shed, 500.0f))
+	{
+		B.Box(FVector(Shed.X, Shed.Y, 160.0f), FVector(600, 420, 320), Bark);
+		B.Box(FVector(Shed.X, Shed.Y, 340.0f), FVector(660, 480, 30), K.Mat(TEXT("MI_Rubber_Black")), FRotator(0, 0, 6.0f));
+		B.Prop(K.Mesh(TEXT("SM_Door_Leaf")), FVector(Shed.X, Shed.Y - 212.0f, 0), -90.0f);
+		if (AKamraInteractProp* Door = World->SpawnActor<AKamraInteractProp>(FVector(Shed.X, Shed.Y - 240.0f, 110.0f), FRotator::ZeroRotator))
+		{
+			Door->Volume->SetBoxExtent(FVector(60, 20, 110));
+			Door->Prompt = LOCTEXT("ShedPrompt", "Try the shed door");
+			Door->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
+			Door->Lines = { LOCTEXT("Shed0", "Padlocked. Through the gap at the hinge: tools, a sledge, and a row of children's boots, lined up very neatly, all of them wet."),
+				LOCTEXT("Shed1", "Something inside knocks back. Twice. Low down.") };
+		}
+		for (int32 Log = 0; Log < 18; ++Log)
+		{
+			Cyl(FVector(Shed.X - 520.0f + (Log % 6) * 2.0f, Shed.Y - 150.0f + (Log % 6) * 50.0f, 20.0f + (Log / 6) * 36.0f), 17.0f, 120.0f, Bark, FRotator(0, 0, 90.0f), Log < 6);
+		}
+		Shape(Sphere, FVector(Shed.X + 520.0f, Shed.Y + 100.0f, 0.0f), FVector(380, 300, 160), K.Mat(TEXT("MI_Plastic_Black")), FRotator::ZeroRotator, true); // coal
+		for (const float X : { -600.0f, 600.0f })
+		{
+			Cyl(FVector(Shed.X + X, Shed.Y + 650.0f, 0), 5.0f, 230.0f, Bark, FRotator::ZeroRotator, true);
+		}
+		B.Box(FVector(Shed.X, Shed.Y + 650.0f, 220.0f), FVector(1200, 2, 2), K.Mat(TEXT("MI_Rope")) ? K.Mat(TEXT("MI_Rope")) : Iron);
+		for (int32 Sheet = 0; Sheet < 4; ++Sheet)
+		{
+			B.Box(FVector(Shed.X - 420.0f + Sheet * 280.0f, Shed.Y + 650.0f, 150.0f), FVector(180, 2, 140), K.Mat(TEXT("MI_Linen_Ivory")), FRotator(0, R.FRandRange(-8, 8), R.FRandRange(-4, 4)));
+		}
+		B.Light(FVector(Shed.X, Shed.Y - 300.0f, 300.0f), 4.0f, Tungsten, 700.0f);
+	}
+
+	// ---- 12. The labyrinth's gate in the north hedge: the Memory Walk is out there, beyond the hotel.
+	const float LabX = 2200.0f;
+	{
+		const float Y = GMax.Y;
+		for (const float Side : { -1.0f, 1.0f })
+		{
+			B.Box(FVector(LabX + Side * 330.0f, Y - 60.0f, 140.0f), FVector(200, 80, 280), Stone);
+			B.Box(FVector(LabX + Side * 330.0f, Y + 300.0f, 140.0f), FVector(60, 600, 280), Stone); // the first rows, beyond
+		}
+		for (float X = LabX - 220.0f; X < LabX + 230.0f; X += 15.0f) { Cyl(FVector(X, Y - 40.0f, 0), 2.0f, 280.0f, Iron, FRotator::ZeroRotator, false); }
+		if (AStaticMeshActor* Shut = B.Box(FVector(LabX, Y - 40.0f, 400.0f), FVector(460, 40, 800), nullptr)) { Shut->SetActorHiddenInGame(true); }
+		B.Box(FVector(LabX, Y + 500.0f, -12.0f), FVector(1200, 1200, 20), Snow);
+		B.Box(FVector(LabX, Y + 650.0f, 140.0f), FVector(560, 60, 280), Stone);  // a row turning away
+		B.Light(FVector(LabX + 180.0f, Y + 700.0f, 120.0f), 5.0f, Tungsten, 450.0f); // a lantern, somewhere in the rows
+		if (AKamraInteractProp* Gate = World->SpawnActor<AKamraInteractProp>(FVector(LabX, Y - 90.0f, 140.0f), FRotator::ZeroRotator))
+		{
+			Gate->Volume->SetBoxExtent(FVector(230, 30, 140));
+			Gate->Prompt = LOCTEXT("LabPrompt", "Try the gate in the hedge");
+			Gate->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
+			Gate->Lines = { LOCTEXT("Lab0", "A plaque on the gate: THE MEMORY WALK - PATIENTS ACCOMPANIED AT ALL TIMES. It is frozen shut. Through the bars, rows of dry stone, and snow, and a lantern that moves, and stops, and moves."),
+				LOCTEXT("Lab1", "The lantern is closer than it was. Whoever is carrying it is very tall, and is not walking in the rows. It is walking over them.") };
+		}
+	}
+
+	// ---- 13. Dead trees in the lawns
+	for (int32 Tree = 0, Tries = 0; Tree < 34 && Tries < 600; ++Tries)
+	{
+		const FVector2D P(R.FRandRange(GMin.X + 500.0f, GMax.X - 500.0f), R.FRandRange(GMin.Y + 500.0f, GMax.Y - 500.0f));
+		if (!G.Free(P, 450.0f) || !OffPath(P, 250.0f) || FVector2D::Distance(P, Fountain) < 900.0f || FVector2D::Distance(P, Yard) < 1100.0f ||
+			FVector2D::Distance(P, Gazebo) < 700.0f || FVector2D::Distance(P, Shed) < 1100.0f || FVector2D::Distance(P, Pond) < 1000.0f)
+		{
+			continue;
+		}
+		++Tree;
+		const float H = R.FRandRange(550.0f, 900.0f), Rad = R.FRandRange(18.0f, 34.0f);
+		const FRotator Tilt(R.FRandRange(-4, 4), 0, R.FRandRange(-4, 4));
+		Cyl(FVector(P.X, P.Y, -10.0f), Rad, H, Bark, Tilt, true);
+		for (int32 Branch = R.RandRange(4, 7); Branch > 0; --Branch)
+		{
+			const float Z = R.FRandRange(H * 0.4f, H * 0.95f);
+			const FRotator Out(R.FRandRange(30.0f, 70.0f), R.FRandRange(0.0f, 360.0f), 0.0f);
+			const FRotator Rot = FRotator(90.0f - Out.Pitch, Out.Yaw, 0.0f);
+			const float Len = R.FRandRange(160.0f, 340.0f);
+			const FVector Base(P.X, P.Y, Z);
+			Cyl(Base, Rad * 0.35f, Len, Bark, Rot, false);
+			const FVector Tip = Base + Rot.RotateVector(FVector(0, 0, Len));
+			for (int32 Twig = 0; Twig < 2; ++Twig)
+			{
+				Cyl(Base + (Tip - Base) * R.FRandRange(0.5f, 0.9f), Rad * 0.15f, Len * 0.45f, Bark, FRotator(Rot.Pitch + R.FRandRange(-35, 35), Rot.Yaw + R.FRandRange(-50, 50), 0), false);
+			}
+		}
+		if (UStaticMesh* Drift = K.Mesh(TEXT("SM_SnowDrift_B")))
+		{
+			if (AStaticMeshActor* D = B.Prop(Drift, FVector(P.X + 60.0f, P.Y, 0), R.FRandRange(0, 360), true, FVector(0.5f))) { D->SetActorEnableCollision(false); }
+		}
+	}
+	// Drifts against the house and along the hedges
+	if (UStaticMesh* Drift = K.Mesh(TEXT("SM_SnowDrift_A")))
+	{
+		for (int32 Count = 0, Tries = 0; Count < 40 && Tries < 800; ++Tries)
+		{
+			const FVector2D P(R.FRandRange(GMin.X + 350.0f, GMax.X - 350.0f), R.FRandRange(GMin.Y + 350.0f, GMax.Y - 350.0f));
+			if (G.Free(P, 150.0f) && !G.Free(P, 450.0f) && OffPath(P, 120.0f))
+			{
+				if (AStaticMeshActor* D = B.Prop(Drift, FVector(P.X, P.Y, 0), R.FRandRange(0, 360), true, FVector(R.FRandRange(0.6f, 1.0f)))) { D->SetActorEnableCollision(false); }
+				++Count;
+			}
+		}
+	}
+
+	// ---- 14. The storm: snow falling only where there is open sky, moonlight, wind.
+	for (float X = GMin.X + 600.0f; X < GMax.X - 600.0f; X += 1200.0f)
+	{
+		for (float Y = GMin.Y + 600.0f; Y < GMax.Y - 600.0f; Y += 1200.0f)
+		{
+			if (!G.Free(FVector2D(X, Y), 650.0f)) { continue; }
+			if (AKamraSnowfall* Fall = World->SpawnActorDeferred<AKamraSnowfall>(AKamraSnowfall::StaticClass(), FTransform(FVector(X, Y, 450.0f))))
+			{
+				Fall->Extent = FVector(600.0f, 600.0f, 450.0f);
+				Fall->FlakeCount = 420;
+				Fall->Wind = FVector(200, -50, 0);
+				Fall->FallSpeed = FVector2D(110.0f, 240.0f);
+				Fall->FlakeMaterial = K.Mat(TEXT("MI_SnowFlake")) ? K.Mat(TEXT("MI_SnowFlake")) : K.Mat(TEXT("MI_Linen_Ivory"));
+				Fall->FinishSpawning(FTransform(FVector(X, Y, 450.0f)));
+			}
+		}
+	}
+	for (float X = GMin.X + 1500.0f; X < GMax.X; X += 4000.0f)
+	{
+		for (float Y = GMin.Y + 1500.0f; Y < GMax.Y; Y += 4000.0f)
+		{
+			if (G.Free(FVector2D(X, Y), 300.0f))
+			{
+				B.Light(FVector(X, Y, 1600.0f), 9.0f, Moon, 3200.0f);
+				B.Ambient(K.Sound(TEXT("SFX_Blizzard_Exterior_Loop")), FVector(X, Y, 200.0f), 1200.0f, 2200.0f, 0.8f, false);
+			}
+		}
+	}
+	UE_LOG(LogKamra, Display, TEXT("Grounds: built (%d path pieces)."), PathBoxes.Num());
+}
+
+// ---- The hotel's pictures watch you now, and its mirrors work.
+static void HauntTheWalls(const FKamraRuntimeBuilder& B)
+{
+	const FKamraRuntimeKit& K = *B.Kit;
+	TArray<AStaticMeshActor*> Frames, Mirrors;
+	for (TActorIterator<AStaticMeshActor> It(B.World); It; ++It)
+	{
+		const UStaticMesh* Mesh = It->GetStaticMeshComponent() ? It->GetStaticMeshComponent()->GetStaticMesh() : nullptr;
+		if (!Mesh || It->GetActorLocation().Z < 60.0f) { continue; } // the one fallen on the floor stays
+		if (Mesh->GetName() == TEXT("SM_PictureFrame")) { Frames.Add(*It); }
+		if (Mesh->GetName() == TEXT("SM_Mirror_Wall")) { Mirrors.Add(*It); }
+	}
+	int32 Portraits = 0;
+	for (int32 Index = 0; Index < Frames.Num(); ++Index)
+	{
+		AStaticMeshActor* Frame = Frames[Index];
+		const float Facing = Frame->GetActorRotation().Yaw + (K.bFrontPlusY ? 90.0f : -90.0f);
+		const FVector Out = FRotator(0, Facing, 0).Vector();
+		const FBox Box = Frame->GetComponentsBoundingBox();
+		const FVector Wall = Box.GetCenter() - Out * FMath::Abs(FVector::DotProduct(Box.GetExtent(), Out.GetAbs()));
+		const float Height = Box.GetSize().Z;
+		Frame->Destroy();
+		if (AKamraWatchingPortrait* P = B.World->SpawnActor<AKamraWatchingPortrait>(Wall, FRotator(0, Facing, 0)))
+		{
+			P->Seed = 1000 + Index;
+			P->bBleeding = Index % 5 == 3;
+			P->SetActorScale3D(FVector(FMath::Clamp(Height / 100.0f, 0.4f, 1.2f)));
+			++Portraits;
+		}
+	}
+	for (AStaticMeshActor* Old : Mirrors)
+	{
+		const float Facing = Old->GetActorRotation().Yaw + (K.bFrontPlusY ? 90.0f : -90.0f);
+		const FVector Out = FRotator(0, Facing, 0).Vector();
+		const FBox Box = Old->GetComponentsBoundingBox();
+		const FVector Wall = Box.GetCenter() - Out * FMath::Abs(FVector::DotProduct(Box.GetExtent(), Out.GetAbs()));
+		const FVector Size = Box.GetSize();
+		Old->Destroy();
+		if (AKamraMirror* M = B.World->SpawnActorDeferred<AKamraMirror>(AKamraMirror::StaticClass(), FTransform(FRotator(0, Facing, 0), Wall)))
+		{
+			M->Size = FVector2D(FMath::Max(Size.X, Size.Y) * 0.9f, Size.Z * 0.9f);
+			M->FinishSpawning(FTransform(FRotator(0, Facing, 0), Wall));
+		}
+	}
+	UE_LOG(LogKamra, Display, TEXT("Hotel: %d watching portraits, %d mirrors."), Portraits, Mirrors.Num());
+}
+
 FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypointGraph& Graph, const FKamraHotelWingLinks& Links)
 {
 	FKamraHotelWingResult Result;
@@ -135,6 +874,11 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ GuestCorridor, -1, ESide::E, 2650.0f, 140.0f, 230.0f, false, false },          // lift shaft, third floor
 		{ Ballroom, -1, ESide::N, 3325.0f, 110.0f, 526.0f, false, false },               // the musicians' gallery, off the balcony
 		{ GrandHall, -1, ESide::S, 1350.0f, 140.0f, 230.0f, false, false },              // lift shaft, ground floor
+		// Out into the grounds
+		{ Library, -1, ESide::W, -1000.0f, 110.0f, 226.0f, true, false },                // the library's garden door
+		{ Kitchen, -1, ESide::S, 3400.0f, 110.0f, 226.0f, true, false },                // the kitchen yard
+		{ Laundry, -1, ESide::E, -850.0f, 110.0f, 226.0f, true, false },                // the laundry yard
+		{ WinterGarden, -1, ESide::S, 1200.0f, 200.0f, 270.0f, false, false },          // the broken panes
 	};
 	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
 	const float NorthDoors[] = { 500.0f, 900.0f, 2100.0f, 2500.0f, 2900.0f, 3700.0f };
@@ -214,11 +958,18 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 				if (Kind == 0) { B.Prop(K.Mesh(TEXT("SM_Suitcase_Old")), FVector(L.At + 120.0f, Back + In * 300.0f, 0), Face + 20.0f, true); }
 				if (Kind == 2) { B.Prop(K.Mesh(TEXT("SM_Chair_Desk")), FVector(L.At + 110.0f, Back + In * 250.0f, 0), Face + 80.0f, true); }
 				if (Kind == 3) { B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X0 + 25.0f, Back + In * 200.0f, 2), 90.0f, true); } // fallen off the wall
-				// The bathroom door, on the side wall near the back: each room's own adventure is through it.
-				B.Prop(K.Mesh(TEXT("SM_Door_Leaf")), FVector(X1 - 20.0f, Back + In * 110.0f, 0), 180.0f);
-				if (AKamraRoomPassage* Passage = B.World->SpawnActor<AKamraRoomPassage>(FVector(X1 - 45.0f, Back + In * 110.0f, 110), FRotator::ZeroRotator))
+				// The room itself is the way in: a metre past the door, it shuts behind you and the room becomes its nightmare.
 				{
-					Passage->Room = RoomNumber;
+					const float DoorSide = bNorth ? Y0 : Y1;
+					const float Near = DoorSide - In * 100.0f;   // a metre in from the door
+					const FVector Centre((X0 + X1) * 0.5f, (Near + Back) * 0.5f, 140.0f);
+					if (AKamraRoomPassage* Passage = B.World->SpawnActor<AKamraRoomPassage>(Centre, FRotator::ZeroRotator))
+					{
+						Passage->Room = RoomNumber;
+						Passage->Door = Door;
+						Passage->Inward = FVector(0, bNorth ? 1.0f : -1.0f, 0);
+						Passage->Volume->SetBoxExtent(FVector((X1 - X0) * 0.5f - 25.0f, FMath::Abs(Back - Near) * 0.5f - 20.0f, 130.0f));
+					}
 				}
 				if (Kind != 1)
 				{
@@ -431,7 +1182,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	// Library: shelves all round (skipping the arch), a stone fireplace, wingbacks.
 	for (float Y = -1200.0f; Y <= 200.0f; Y += 105.0f)
 	{
-		if (FMath::Abs(Y - (-500.0f)) > 160.0f) // fireplace span on the west wall
+		if (FMath::Abs(Y - (-500.0f)) > 160.0f && FMath::Abs(Y - (-1000.0f)) > 110.0f) // fireplace span, and the garden door, on the west wall
 		{
 			PropOr(TEXT("SM_Bookshelf_Tall"), FVector(-2890, Y, 0), 0.0f, false, FVector(35, 100, 240), TEXT("MI_Wood_WalnutDark"));
 		}
@@ -985,6 +1736,18 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	if (Graph.IsValidIndex(Links.CorridorEndNode))
 	{
 		Graph.Link(Links.CorridorEndNode, Corr0);
+	}
+	// The pictures watch you; the mirrors show you. Then the grounds, now everything inside is built.
+	HauntTheWalls(B);
+	{
+		const TArray<FBox2D> Glass = { FBox2D(Rooms[GlassWalk].Min, Rooms[GlassWalk].Max), FBox2D(Rooms[WinterGarden].Min, Rooms[WinterGarden].Max) };
+		const TArray<KamraGrounds::FDoorGap> Gaps = {
+			{ FVector2D(0.0f, -500.0f), false, 230.0f },     // the front doors
+			{ FVector2D(-2900.0f, -1000.0f), true, 130.0f }, // library
+			{ FVector2D(3400.0f, -1800.0f), false, 130.0f }, // kitchen
+			{ FVector2D(5300.0f, -850.0f), true, 130.0f },   // laundry
+		};
+		BuildGrounds(B, Result, Glass, Gaps);
 	}
 	return Result;
 }
