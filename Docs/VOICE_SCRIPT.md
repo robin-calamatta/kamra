@@ -34,6 +34,7 @@ using the same names, then run the importer.
 | File | Line |
 |---|---|
 | `VO_KamraStory_W4` | He's standing by the desk now. He's looking at the telephone. Don't turn round, Daniel. |
+| `VO_KamraPuzzle_PhoneVoss` | Ward C, nurses' station. Patient zero one four, is that you? You should be in your room, Daniel. We've been expecting your call. |
 | `VO_Kamra_LoopTitle` | Welcome back, Mister Mercer. |
 
 ## Mr. Harrow
@@ -50,6 +51,7 @@ using the same names, then run the importer.
 | `VO_KamraStory_H2b` | Doctor Voss used to sit where you're standing and listen to me play. He said music was a corridor you could walk back down. I don't care for corridors. |
 | `VO_KamraStory_H3a` | She's not coming down, is she. My wife. I've known for years. It's easier to wait. You know that better than anyone, Danny. |
 | `VO_KamraStory_H3b` | Everyone at the table tonight is someone you've met. Don't sit at the head. That chair isn't for you. |
+| `VO_KamraPuzzle_PhoneHarrow` | Harrow? Harrow's still at the piano. |
 
 ## Arthur Bell
 
@@ -81,6 +83,7 @@ using the same names, then run the importer.
 | `VO_KamraStory_E3a` | You promised you wouldn't leave me here. ... You left Charlotte. And then you left me. You're very good at leaving, Danny. |
 | `VO_KamraStory_E3b` | There's smoke in the corridor. Can you smell it? You can always smell it. It's December the fourteenth. It's always December the fourteenth. |
 | `VO_KamraStory_EastTurn` | You promised you wouldn't leave me here. |
+| `VO_KamraPuzzle_PhoneEvelyn` | Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am. |
 | `VO_Kamra_SecretTitle` | You finally found me. |
 
 ## Charlotte (six)
@@ -91,6 +94,7 @@ using the same names, then run the importer.
 |---|---|
 | `VO_KamraStory_W8` | It's cold, Danny. |
 | `VO_Kamra_ChoirChild` | It's cold, Danny. |
+| `VO_KamraPuzzle_PhoneCharlotte` | It's cold, Danny. Are you coming up? |
 
 ## The Waitress
 
@@ -109,6 +113,14 @@ using the same names, then run the importer.
 |---|---|
 | `VO_Kamra_AcceptTitle` | I'm sorry. I should have come back. |
 | `VO_Kamra_ClosingTitle` | I remember now. |
+
+## The hotel operator
+
+*Bored, very far away, over the house line.*
+
+| File | Line |
+|---|---|
+| `VO_KamraPuzzle_PhoneOperator` | Operator. The manager's safe? Mister Voss always set it to the night it happened. The day, then the month. Will there be anything else? |
 
 ## The public address
 

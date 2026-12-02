@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "Game/KamraStory.h"
 #include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraPuzzles.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
@@ -171,7 +172,8 @@ void AKamraLiftCar::BeginPlay()
 		DoorRight->SetMaterial(0, Brass);
 		Panel->SetMaterial(0, Brass);
 	}
-	SetDoors(Floor == EKamraFloor::Ground, true); // the car waits, open, on the ground floor
+	// The car waits, open, on the ground floor - once there is power (the fuse box in the service corridor).
+	SetDoors(Floor == EKamraFloor::Ground && AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")), true);
 }
 
 FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
@@ -265,6 +267,11 @@ void AKamraLiftCar::Interact_Implementation(AActor* Interactor)
 	if (IsInside(UGameplayStatics::GetPlayerPawn(this, 0)))
 	{
 		OpenPanel();
+		return;
+	}
+	if (!AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")))
+	{
+		AKamraHUD::ShowMessageFor(this, LOCTEXT("NoPower", "You press the call button. Nothing: the dial above the doors is dark. There is no power. Somewhere in the building there must be a fuse box."), 5.0f);
 		return;
 	}
 	// From the hall: the bell, and the doors.

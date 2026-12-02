@@ -182,9 +182,32 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 		LOCTEXT("DRoof", "Footprints from the lift to a single dining chair set out in the snow, facing the back of the hotel's sign. They do not go any further. Under the chair, a caretaker's notebook: 'Found them. The footsteps above the third floor. They're mine. I come up here and watch the sign and wait for someone to come and fetch me in.'"),
 		LOCTEXT("DRoofL", "The chair faces the sign. From here, the letters read backwards. The notebook under it has only one line now, in your hand: 'Every winter.'"),
 		FVector(-5400, 6300, 0));
+	Hub(TEXT("BoilerChart"), LOCTEXT("DBChartT", "Pressure card, boiler room"),
+		LOCTEXT("DBChart", "A card tacked by the boiler, in Arthur Bell's capitals: TO FIRE FROM COLD. FEED 3. MAIN 7 - NEVER PAST 7. RETURN 2. THEN THE LEVER. IF IT BANGS, START AGAIN."),
+		FText::GetEmpty(), FVector(5200, 200, 0));
+	Hub(TEXT("SheetMusic"), LOCTEXT("DSheetT", "Sheet music, musicians' gallery"),
+		LOCTEXT("DSheet", "A page of handwritten music on a stand, the band's parts long gone. One phrase is circled in pencil: E - C - A - E - G. Beside it: 'Harrow's tune. He only ever plays the first three.'"),
+		FText::GetEmpty(), FVector(3380, 1350, 500));
 	Hub(TEXT("VossLetter"), LOCTEXT("DVossT", "Letter from Dr. Voss to the trustees"),
 		LOCTEXT("DVoss", "The patient 014 continues to rebuild the event in new forms. Each winter he believes he is someone else: an inspector, a caretaker, a guest. Each winter we let him walk the building until he reaches the door. I have never once had to tell him where it is. - E.V."),
 		FText::GetEmpty(), FVector(-1050, 200, 0));
+
+	// ---------------------------------------------------------------- Puzzle rewards (Chapter -3: handed to you, never lying about)
+	auto Reward = [](const TCHAR* Id, const FText& Title, const FText& Body)
+	{
+		FKamraDocument D; D.Id = Id; D.Title = Title; D.Body = Body; D.Chapter = -3;
+		List.Add(D);
+	};
+	Reward(TEXT("BoilerEnvelope"), LOCTEXT("DEnvT", "Envelope behind the gauge"),
+		LOCTEXT("DEnv", "A staff identity card: BELL, A. - NIGHT ORDERLY - WARD C - 1999. The photograph is of the caretaker, twenty years younger and frightened of the camera. On the back, in pencil: 'If he asks, I'm the caretaker. It's kinder.'"));
+	Reward(TEXT("PianoRibbon"), LOCTEXT("DRibT", "A red hair ribbon, and a note"),
+		LOCTEXT("DRib", "A child's red hair ribbon, still tied in a bow, and a note in a careful hand: 'Played for C. every night of the treatment, the high notes, the way she liked. D. sang along once. Only once. - E.'"));
+	Reward(TEXT("SafeFile014"), LOCTEXT("DSafeT", "Dr. Voss's private file, 014"),
+		LOCTEXT("DSafe", "Not for the trustees. 'The fire was not an accident and it was not his alone. I left him the lighter. I wanted to see if he would go back for her this time, if I made the room hot enough. He went back for Evelyn instead. I have kept him walking ever since, because I cannot bear to write down how it ended.' - E.V."));
+	Reward(TEXT("Patient015"), LOCTEXT("D015T", "Sealed patient file, 015"),
+		LOCTEXT("D015", "PATIENT 015. MERCER, E. Admitted December 14, 1999, the same night. Previously nursing staff, Ward C. Diagnosis: 'Shares the patient's reconstruction. Believes she is his wife. Believes she is a nurse. Believes, on bad days, that she is the child.' Discharge: not recorded."));
+	Reward(TEXT("ClockPhoto"), LOCTEXT("DClockPT", "The photograph behind the clock"),
+		LOCTEXT("DClockP", "Three people outside the Bellwether in the snow: a man, a nurse, and a small girl in a red hooded coat, holding the man's hand. All three are smiling. On the back: 'The last family photograph.'"));
 
 	// ---------------------------------------------------------------- In the story rooms
 	Room(TEXT("TV319"), 0, LOCTEXT("DTvT", "Note tucked behind the television"),

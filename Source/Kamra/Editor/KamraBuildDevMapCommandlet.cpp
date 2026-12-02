@@ -1151,7 +1151,7 @@ namespace KamraDevMap
 			{
 				continue;
 			}
-			const float Z = B.SurfaceZ(Doc.Location.X, Doc.Location.Y, 200.0f, 0.0f) + 12.0f;
+			const float Z = B.SurfaceZ(Doc.Location.X, Doc.Location.Y, Doc.Location.Z > 0.0f ? Doc.Location.Z : 200.0f, 0.0f) + 12.0f;
 			if (AKamraDocumentPickup* Paper = B.World->SpawnActor<AKamraDocumentPickup>(FVector(Doc.Location.X, Doc.Location.Y, Z), FRotator::ZeroRotator))
 			{
 				Paper->DocumentId = Doc.Id;

@@ -16,6 +16,7 @@
 #include "Gameplay/KamraSnowfall.h"
 #include "Gameplay/KamraStoryActors.h"
 #include "Gameplay/KamraLiftCar.h"
+#include "Gameplay/KamraPuzzles.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -132,6 +133,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ GlassWalk, WinterGarden, ESide::S, 1050.0f, 160.0f, 280.0f, false, false },
 		{ Boiler, EastWing, ESide::E, 500.0f, 110.0f, 226.0f, false, false },             // the door you were told not to open
 		{ GuestCorridor, -1, ESide::E, 2650.0f, 140.0f, 230.0f, false, false },          // lift shaft, third floor
+		{ Ballroom, -1, ESide::N, 3325.0f, 110.0f, 526.0f, false, false },               // the musicians' gallery, off the balcony
 		{ GrandHall, -1, ESide::S, 1350.0f, 140.0f, 230.0f, false, false },              // lift shaft, ground floor
 	};
 	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
@@ -183,14 +185,36 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		}
 		if (L.bLocked)
 		{
-			Door->bLocked = true;
-			static const TCHAR* Messages[] = {
-				TEXT("Locked. A card on the handle: DO NOT DISTURB."),
-				TEXT("Locked. Someone on the other side holds their breath."),
-				TEXT("Locked. The key would be at the front desk."),
-				TEXT("Locked. Warm air comes from under the door."),
-			};
-			Door->LockedMessage = FText::FromString(Messages[RoomNumber % 4]);
+			// Every guest room is a real room now. Only the two story rooms keep their doors locked: their keys are at the desk.
+			const bool bStoryRoom = RoomNumber == 317 || RoomNumber == 319;
+			Door->bLocked = bStoryRoom;
+			Door->LockedMessage = FText::FromString(RoomNumber == 319
+				? TEXT("Locked. Inside, a telephone is ringing. The key is at the front desk.")
+				: TEXT("Locked. The key is at the front desk."));
+			if (!bStoryRoom)
+			{
+				const bool bNorth = L.SideOfA == ESide::N;
+				const float Y0 = bNorth ? 2800.0f : 2100.0f, Y1 = bNorth ? 3200.0f : 2500.0f;
+				const float X0 = L.At - 190.0f, X1 = L.At + 190.0f;
+				const float Back = bNorth ? Y1 : Y0, Face = bNorth ? -90.0f : 90.0f;   // furniture faces into the room
+				const float In = bNorth ? -1.0f : 1.0f;                                // from the back wall towards the door
+				UMaterialInterface* Paper = K.Mat(RoomNumber % 2 ? TEXT("MI_Wallpaper_Cream") : TEXT("MI_Paint_Ochre"));
+				B.FloorAndCeiling(FVector2D(X0, Y0), FVector2D(X1, Y1), 280.0f, K.Mat(TEXT("MI_Carpet_Plain")), K.Mat(TEXT("MI_Plaster_Cream")));
+				B.Wall(true, X0, Y0, Y1, 280.0f, {}, Paper);
+				B.Wall(true, X1, Y0, Y1, 280.0f, {}, Paper);
+				B.Wall(false, Back, X0, X1, 280.0f, {}, Paper);
+				const float BackFace = Back + In * 20.0f;
+				const int32 Kind = RoomNumber % 4;
+				B.BedHide(FVector(L.At - 60.0f, BackFace, 0), Face, Kind == 1);
+				B.Prop(K.Mesh(TEXT("SM_Nightstand")), FVector(L.At + 95.0f, BackFace, 0), Face);
+				if (Kind == 0) { B.Prop(K.Mesh(TEXT("SM_Suitcase_Old")), FVector(L.At + 120.0f, Back + In * 300.0f, 0), Face + 20.0f, true); }
+				if (Kind == 2) { B.Prop(K.Mesh(TEXT("SM_Chair_Desk")), FVector(L.At + 110.0f, Back + In * 250.0f, 0), Face + 80.0f, true); }
+				if (Kind == 3) { B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(X0 + 25.0f, Back + In * 200.0f, 2), 90.0f, true); } // fallen off the wall
+				if (Kind != 1)
+				{
+					Lamp(FVector(L.At + 95.0f, BackFace + In * 20.0f, 90.0f), 4.0f, Tungsten, 380.0f, Kind == 2);   // the bedside lamp
+				}
+			}
 			Result.GuestDoors.Add(RoomNumber, Door);
 			// Brass plaque beside the door, on the corridor side.
 			if (UStaticMesh* Plaque = K.Mesh(TEXT("SM_RoomNumberPlaque_Blank")))
@@ -253,7 +277,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		B.Prop(K.Mesh(TEXT("SM_Column_Round")), FVector(C.X, C.Y, 0), 90.0f, true, FVector(1.0f, 1.0f, 500.0f / 300.0f));
 	}
 	PropOr(TEXT("SM_Rug_Oval"), FVector(1050, 0, 1), 0.0f, true, FVector(400, 260, 1), TEXT("MI_Carpet_Plain"));
-	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(850, -480, 0), 90.0f);
+	B.Prop(K.Mesh(TEXT("SM_Armchair")), FVector(780, -480, 0), 90.0f);
 	Result.EvidenceBoardSpot = FVector(800, 480, 120);
 	Lamp(FVector(700, 0, 260), 20.0f, Tungsten, 500.0f, true);
 
@@ -271,14 +295,21 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	{
 		B.Prop(Rail, FVector(3325, 688, 300), -90.0f, false, FVector(1.75f, 1.0f, 1.0f));   // along the balcony's open edge
 	}
-	PropOr(TEXT("SM_Door_Leaf"), FVector(3325, 985, 300), -90.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
-	if (AKamraInteractProp* Mezzanine = B.World->SpawnActor<AKamraInteractProp>(FVector(3325, 955, 410), FRotator::ZeroRotator))
+	// Through the opening: the musicians' gallery, over the ballroom (where the waltz comes from).
 	{
-		Mezzanine->Volume->SetBoxExtent(FVector(60, 20, 110));
-		Mezzanine->Prompt = LOCTEXT("MezzDoor", "Try the door");
-		Mezzanine->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
-		Mezzanine->Lines = { LOCTEXT("Mezz1", "Locked. MEZZANINE - CLOSED FOR THE SEASON."),
-			LOCTEXT("Mezz2", "Locked. Someone has scratched under the sign: WARD C IS BELOW YOU, NOT ABOVE.") };
+		UMaterialInterface* Panel = K.Mat(TEXT("MI_Wood_WalnutDark"));
+		B.Box(FVector(3325, 1250, 145), FVector(230, 500, 290), Panel);                       // solid under the gallery floor
+		B.Box(FVector(3325, 1250, 295), FVector(230, 500, 10), K.Mat(TEXT("MI_Carpet_Plain")));
+		B.Box(FVector(3205, 1250, 430), FVector(20, 520, 260), Panel);
+		B.Box(FVector(3445, 1250, 430), FVector(20, 520, 260), Panel);
+		B.Box(FVector(3325, 1510, 430), FVector(260, 20, 260), Panel);
+		B.Box(FVector(3325, 1250, 570), FVector(260, 520, 20), K.Mat(TEXT("MI_Plaster_Cream")));
+		for (const float Y : { 1150.0f, 1300.0f, 1420.0f })
+		{
+			PropOr(TEXT("SM_BallroomChair"), FVector(3260, Y, 300), 0.0f, true, FVector(45, 45, 90), TEXT("MI_Velvet_Burgundy"));
+		}
+		PropOr(TEXT("SM_SideTable_Round"), FVector(3380, 1350, 300), 180.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
+		Lamp(FVector(3325, 1300, 520), 3.0f, Tungsten, 420.0f, true);
 	}
 	Lamp(FVector(3325, 835, 520), 6.0f, Tungsten, 450.0f, false);
 	for (const float X : { 1900.0f, 2300.0f, 2700.0f })
@@ -737,7 +768,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	}
 
 	// ---------------------------------------------------------------- Music in the building, and the furnishing that makes it a hotel
-	if (AKamraHotelMusic* Waltz = B.World->SpawnActor<AKamraHotelMusic>(FVector(3200, -700, 200), FRotator::ZeroRotator))
+	if (AKamraHotelMusic* Waltz = B.World->SpawnActor<AKamraHotelMusic>(FVector(3325, 1300, 420), FRotator::ZeroRotator)) // from the musicians' gallery
 	{
 		Waltz->CleanTrack = TEXT("MUS_Ballroom_Waltz_Loop");      // a gramophone by the piano
 		Waltz->WarpedTrack = TEXT("MUS_Ballroom_Waltz_Warped_Loop");
@@ -773,20 +804,20 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		PropOr(TEXT("SM_ServiceCart_Tray"), FVector(1700, 2560, 0), 90.0f, true, FVector(90, 50, 90), TEXT("MI_Steel_Brushed"));
 		PropOr(TEXT("SM_Suitcase_Old"), FVector(2500, 2545, 0), 90.0f, true, FVector(66, 20, 45), TEXT("MI_Leather_Oxblood"));
 		PropOr(TEXT("SM_LuggageCart"), FVector(3550, 2740, 0), -90.0f, true, FVector(120, 60, 160), TEXT("MI_Brass"));
-		for (const float X : { 100.0f, 3880.0f })
+		for (const float X : { 130.0f, 3850.0f })
 		{
-			PropOr(TEXT("SM_Planter_Stone"), FVector(X, 2730, 0), -90.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-			PropOr(TEXT("SM_DeadPalm_A"), FVector(X, 2730, 60), -90.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+			PropOr(TEXT("SM_Planter_Stone"), FVector(X, 2670, 0), -90.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+			PropOr(TEXT("SM_DeadPalm_A"), FVector(X, 2670, 60), -90.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
 		}
 		// The grand hall: a seating group, palms in the corners, pictures.
-		PropOr(TEXT("SM_Planter_Stone"), FVector(650, -440, 0), 0.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-		PropOr(TEXT("SM_DeadPalm_B"), FVector(650, -440, 60), 0.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
-		PropOr(TEXT("SM_Planter_Stone"), FVector(1450, 440, 0), 180.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
-		PropOr(TEXT("SM_DeadPalm_A"), FVector(1450, 440, 60), 180.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+		PropOr(TEXT("SM_Planter_Stone"), FVector(670, -320, 0), 0.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+		PropOr(TEXT("SM_DeadPalm_B"), FVector(670, -320, 60), 0.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
+		PropOr(TEXT("SM_Planter_Stone"), FVector(1390, 390, 0), 180.0f, true, FVector(60, 60, 70), TEXT("MI_Stone_Grey"));
+		PropOr(TEXT("SM_DeadPalm_A"), FVector(1390, 390, 60), 180.0f, true, FVector(40, 40, 180), TEXT("MI_PalmTrunk_Dead"));
 		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, 300, 160), 0.0f);
 		B.Prop(K.Mesh(TEXT("SM_PictureFrame")), FVector(620, -300, 160), 0.0f);
-		PropOr(TEXT("SM_SideTable_Round"), FVector(1000, -430, 0), 90.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
-		PropOr(TEXT("SM_RotaryPhone"), FVector(1000, -430, 62), 90.0f, true, FVector(20, 20, 12), TEXT("MI_Bakelite_Oxblood")); // the house phone
+		PropOr(TEXT("SM_SideTable_Round"), FVector(880, -430, 0), 90.0f, true, FVector(50, 50, 60), TEXT("MI_Wood_Walnut"));
+		PropOr(TEXT("SM_RotaryPhone"), FVector(880, -430, 62), 90.0f, true, FVector(20, 20, 12), TEXT("MI_Bakelite_Oxblood")); // the house phone
 		// The ballroom: chairs pushed back against the walls, a coat stand by the doors.
 		for (const float X : { 1700.0f, 2550.0f, 3300.0f })
 		{
@@ -794,6 +825,83 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		}
 		// The library and the study: more books, a reading lamp, a globe of light on the desk.
 		PropOr(TEXT("SM_BankersLamp"), FVector(-1050, 200, 76), 0.0f, true, FVector(20, 20, 35), TEXT("MI_Brass"));
+	}
+
+	// ---------------------------------------------------------------- Puzzles (Docs/STORY.md): fuses, boiler, piano, telephone, safe, clock
+	{
+		auto Puzzle = [&](const FVector& At, EKamraPuzzleKind Kind, const TCHAR* Id, const FText& Title, const FText& Prompt, const FText& Intro,
+			const FText& Solved, const FText& Wrong, const FText& Action) -> AKamraPuzzle*
+		{
+			AKamraPuzzle* P = B.World->SpawnActor<AKamraPuzzle>(At, FRotator::ZeroRotator);
+			if (P)
+			{
+				P->Kind = Kind; P->PuzzleId = Id; P->Title = Title; P->Prompt = Prompt; P->Intro = Intro;
+				P->SolvedText = Solved; P->WrongText = Wrong; P->ActionLabel = Action;
+			}
+			return P;
+		};
+		// The fuse box (service corridor) and its three fuses (kitchen, laundry, library). The lifts need the power.
+		B.Box(FVector(4285, -300, 150), FVector(14, 60, 80), K.Mat(TEXT("MI_Paint_Olive")));
+		Puzzle(FVector(4262, -300, 150), EKamraPuzzleKind::FuseBox, TEXT("Power"), LOCTEXT("PzFuseT", "THE FUSE BOX"), LOCTEXT("PzFuseP", "Open the fuse box"),
+			LOCTEXT("PzFuseI", "A grey steel box, the main breaker hanging down."),
+			LOCTEXT("PzFuseS", "Somewhere below, a generator coughs, and keeps going. The lights steady. Down the corridors, the lift dials glow."),
+			FText::GetEmpty(), FText::GetEmpty());
+		const FVector FuseSpots[] = { FVector(3830, -1080, 10), FVector(5220, -80, 10), FVector(-1980, -1180, 10) };
+		for (int32 I = 0; I < 3; ++I)
+		{
+			if (AKamraFuse* Fuse = B.World->SpawnActor<AKamraFuse>(FuseSpots[I], FRotator::ZeroRotator)) { Fuse->Index = I + 1; }
+		}
+		// The boiler (big): three valves set from the chart on the wall, then the lever.
+		if (AKamraPuzzle* Boiler = Puzzle(FVector(5050, 760, 120), EKamraPuzzleKind::Dials, TEXT("Heat"), LOCTEXT("PzBoilT", "THE BOILER"), LOCTEXT("PzBoilP", "Work the boiler valves"),
+			LOCTEXT("PzBoilI", "Three valves with brass wheels, a pressure gauge over each: FEED, MAIN, RETURN. The main's needle is in the red. A lever marked FIRE."),
+			LOCTEXT("PzBoilS", "The boiler shudders, catches, and settles into a deep, steady roar. All through the building the radiators begin to knock, one after another. Behind the main gauge, an envelope has been wedged."),
+			LOCTEXT("PzBoilW", "The pipes bang. Steam screams from a joint and the needles fall back. Not that."), LOCTEXT("PzBoilA", "Pull the FIRE lever")))
+		{
+			Boiler->DialLabels = { LOCTEXT("Feed", "FEED"), LOCTEXT("Main", "MAIN"), LOCTEXT("Return", "RETURN") };
+			Boiler->DialMax = { 9, 9, 9 };
+			Boiler->Solution = { 3, 7, 2 };
+			Boiler->RewardDocuments = { TEXT("BoilerEnvelope") };
+			Boiler->WrongSound = TEXT("SFX_Creature_Charge");
+			Boiler->SolvedSound = TEXT("SFX_Amb_Boiler_Loop");
+		}
+		// The piano (melody): Harrow's phrase, from the sheet music in the musicians' gallery.
+		if (AKamraPuzzle* Piano = Puzzle(FVector(2560, -930, 100), EKamraPuzzleKind::Melody, TEXT("Piano"), LOCTEXT("PzPianoT", "THE PIANO"), LOCTEXT("PzPianoP", "Play the piano"),
+			LOCTEXT("PzPianoI", "An upright, badly out of tune, the keys gone yellow. Mr. Harrow's tune is in here somewhere."),
+			LOCTEXT("PzPianoS", "The last note hangs in the empty ballroom. Inside the piano something drops onto the strings with a soft, wrong chord. When you lift the lid there is a red hair ribbon, and a note."),
+			FText::GetEmpty(), FText::GetEmpty()))
+		{
+			Piano->Solution = { 2, 0, 5, 2, 4 };   // E C A E G
+			Piano->RewardDocuments = { TEXT("PianoRibbon") };
+			Piano->TickSound = NAME_None;
+		}
+		// The house telephone (exploration): dial what you have read.
+		Puzzle(FVector(880, -430, 75), EKamraPuzzleKind::Telephone, TEXT("Telephone"), LOCTEXT("PzPhoneT", "THE HOUSE TELEPHONE"), LOCTEXT("PzPhoneP", "Use the telephone"),
+			LOCTEXT("PzPhoneI", "Black bakelite. A card in the dial: OPERATOR 0-0-0. Numbers have been pencilled on the wall beside it and most of them scratched out: 3-1-9. 3-1-2. 0-1-4. 3-0-9."),
+			FText::GetEmpty(), FText::GetEmpty(), FText::GetEmpty());
+		// The manager's safe (code), in the study.
+		PropOr(TEXT("SM_Safe_Wall"), FVector(-900, 490, 110), -90.0f, true, FVector(56, 28, 56), TEXT("MI_Iron"));
+		if (AKamraPuzzle* Safe = Puzzle(FVector(-900, 460, 120), EKamraPuzzleKind::Dials, TEXT("Safe"), LOCTEXT("PzSafeT", "THE MANAGER'S SAFE"), LOCTEXT("PzSafeP", "Try the safe"),
+			LOCTEXT("PzSafeI", "A wall safe, behind a painting that has been left leaning against the desk. Four brass number wheels and a handle."),
+			LOCTEXT("PzSafeS", "The wheels drop into place and the handle turns. Inside: a manila folder, and a sealed patient file with a different number on it."),
+			LOCTEXT("PzSafeW", "The handle will not move."), LOCTEXT("PzSafeA", "Try the handle")))
+		{
+			Safe->DialLabels = { FText::FromString(TEXT("I")), FText::FromString(TEXT("II")), FText::FromString(TEXT("III")), FText::FromString(TEXT("IV")) };
+			Safe->DialMax = { 9, 9, 9, 9 };
+			Safe->Solution = { 1, 4, 1, 2 };   // the fourteenth of the twelfth: the day, then the month
+			Safe->RewardDocuments = { TEXT("SafeFile014"), TEXT("Patient015") };
+		}
+		// The stopped clock (small), in the grand hall.
+		PropOr(TEXT("SM_WallClock"), FVector(1480, -350, 210), 180.0f, true, FVector(6, 36, 36), TEXT("MI_Brass"));
+		if (AKamraPuzzle* Clock = Puzzle(FVector(1462, -350, 215), EKamraPuzzleKind::Dials, TEXT("Clock"), LOCTEXT("PzClockT", "THE CLOCK"), LOCTEXT("PzClockP", "Set the clock"),
+			LOCTEXT("PzClockI", "A brass-cased wall clock. It has stopped at some hour nobody can agree on. The glass is open and the hands move if you push them."),
+			LOCTEXT("PzClockS", "The clock ticks once, loudly, and the whole case swings open on a hinge you had not seen. Tucked behind the face: a photograph."),
+			LOCTEXT("PzClockW", "It ticks twice, and stops again."), LOCTEXT("PzClockA", "Close the glass")))
+		{
+			Clock->DialLabels = { LOCTEXT("Hour", "Hour"), LOCTEXT("Minute", "Minute") };
+			Clock->DialMax = { 12, 59 };
+			Clock->Solution = { 3, 17 };
+			Clock->RewardDocuments = { TEXT("ClockPhoto") };
+		}
 	}
 
 	// ---------------------------------------------------------------- Creature routes

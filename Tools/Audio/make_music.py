@@ -5,6 +5,7 @@ Two pieces, each in a clean and a warped version:
   MUS_Hotel_Lounge_Warped_Loop the same, slowed, wow-and-flutter, half drowned (nights 3-5)
   MUS_Ballroom_Waltz_Loop      a 3/4 waltz on a scratchy gramophone (the ballroom, nights 1-2)
   MUS_Ballroom_Waltz_Warped_Loop the waltz, wrong: slower, sagging pitch, a skip in the record (nights 3-5)
+  SFX_Piano_Note_C..B          single notes for the piano puzzle
 
     python Tools/Audio/make_music.py      # writes SourceAssets/Generated/Audio/MUS_*.wav
 
@@ -207,6 +208,13 @@ def waltz():
     return buf
 
 
+def piano_notes(rnd):
+    """Single notes for the ballroom piano puzzle (C4..B4), on the same old upright."""
+    for n, k in zip(['C', 'D', 'E', 'F', 'G', 'A', 'B'], [60, 62, 64, 65, 67, 69, 71]):
+        x = reverb(lowpass(piano(midi(k), 2.2, 0.8), 4800), 1.4, 0.3)
+        write('SFX_Piano_Note_' + n, crackle(x, rnd, 0.0005, 0.08, 0.002))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     rnd = random.Random(1955)
@@ -221,6 +229,7 @@ def main():
     write('MUS_Ballroom_Waltz_Loop', loop_seamless(crackle(gramo, rnd, 0.004, 0.35, 0.02)))
     sick = reverb(highpass(lowpass(skip(warp(wa, 0.8, 0.025, 0.008), rnd, 8.0, 0.3), 3000), 300), 2.4, 0.5)
     write('MUS_Ballroom_Waltz_Warped_Loop', loop_seamless(crackle(sick, rnd, 0.006, 0.45, 0.025)))
+    piano_notes(random.Random(7))
 
 
 if __name__ == '__main__':

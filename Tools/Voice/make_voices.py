@@ -74,6 +74,12 @@ LINES = [
     # Set pieces
     (S, 'Dinner', 'chorus', "You left her outside."),
     (S, 'EastTurn', 'evelyn', "You promised you wouldn't leave me here."),
+    # The house telephone
+    ('KamraPuzzle', 'PhoneOperator', 'operator', "Operator. The manager's safe? Mister Voss always set it to the night it happened. The day, then the month. Will there be anything else?"),
+    ('KamraPuzzle', 'PhoneCharlotte', 'charlotte', "It's cold, Danny. Are you coming up?"),
+    ('KamraPuzzle', 'PhoneEvelyn', 'evelyn', "Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am."),
+    ('KamraPuzzle', 'PhoneVoss', 'voss_phone', "Ward C, nurses' station. Patient zero one four, is that you? You should be in your room, Daniel. We've been expecting your call."),
+    ('KamraPuzzle', 'PhoneHarrow', 'harrow', "Harrow? Harrow's still at the piano."),
     # Endings
     (K, 'AcceptTitle', 'daniel', "I'm sorry. I should have come back."),
     (K, 'ClosingTitle', 'daniel', "I remember now."),
@@ -92,6 +98,7 @@ SPEAKERS = {
     'charlotte':    dict(voice='Microsoft Zira Desktop',  rate=0, pitch=1.32, fx='child',     who='Charlotte (six)', direction='Small, cold, far away, patient.'),
     'waitress':     dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.86, fx='whisper',   who='The Waitress', direction='Whispered, from the next room.'),
     'daniel':       dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='inner',     who='Daniel Mercer', direction='Barely holding together.'),
+    'operator':     dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=0.98, fx='phone',     who='The hotel operator', direction='Bored, very far away, over the house line.'),
     'pa':           dict(voice='Microsoft David Desktop', rate=1, pitch=0.97, fx='pa',        who='The public address', direction='Institutional, flat, echoing down tiled corridors.'),
     'radio':        dict(voice='Microsoft David Desktop', rate=1,  pitch=1.0,  fx='radio',     who='The car radio', direction='An emergency broadcast breaking up into static.'),
     'chorus':       dict(voice='Microsoft David Desktop', rate=-2, pitch=0.9,  fx='chorus',    who='Fourteen voices at once', direction='Every guest at the table, together, flat.'),

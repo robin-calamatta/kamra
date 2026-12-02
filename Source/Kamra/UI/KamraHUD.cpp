@@ -291,25 +291,10 @@ void AKamraHUD::DrawHidingOverlay()
 	{
 		return;
 	}
-	const float W = Canvas->ClipX;
+	// No drawn-on louvres or bands: the camera is really inside the wardrobe / under the bed, so you see the real thing.
 	const float H = Canvas->ClipY;
-	if (Spot->SpotKind == TEXT("Wardrobe"))
-	{
-		// Looking out between louvres: dark slats with thin gaps.
-		const float Slat = H / 14.0f;
-		for (int32 Index = 0; Index < 14; ++Index)
-		{
-			DrawRect(FLinearColor(0.012f, 0.008f, 0.006f, 0.97f), 0.0f, Index * Slat, W, Slat * 0.72f);
-		}
-	}
-	else
-	{
-		// Under the bed: the frame and blanket close above, the floor ahead.
-		DrawRect(FLinearColor(0.01f, 0.008f, 0.006f, 0.98f), 0.0f, 0.0f, W, H * 0.58f);
-		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), 0.0f, H * 0.58f, W, H * 0.04f);
-	}
 	const FString Hint = bUsingGamepad ? TEXT("[X] Leave") : TEXT("[E] Leave");
-	DrawShadowedText(Hint, 40.0f, H - 60.0f, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.5f), H / 1080.0f);
+	DrawShadowedText(Hint, 40.0f, H - 60.0f * TextScale, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.5f), H / 1080.0f * TextScale);
 }
 
 void AKamraHUD::DrawStamina()
