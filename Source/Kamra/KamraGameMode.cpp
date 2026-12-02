@@ -14,6 +14,9 @@
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
 #include "Game/KamraRun.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyLight.h"
+#include "EngineUtils.h"
 #include "Debug/KamraAutoplay.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
@@ -132,6 +135,25 @@ void AKamraGameMode::HandleEnding(FName Ending)
 		HUD->FadeTo(1.0f, 4.0f);
 		if (bDeparture)
 		{
+			if (USoundBase* Doors = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Ending_DoorsOpen_Dawn.SFX_Ending_DoorsOpen_Dawn")))
+			{
+				UGameplayStatics::PlaySound2D(this, Doors);
+			}
+			// Step out onto the porch, facing the road, as the sky warms.
+			if (APawn* Pawn = PC ? PC->GetPawn() : nullptr)
+			{
+				Pawn->SetActorLocation(FVector(0, -900, 100), false, nullptr, ETeleportType::TeleportPhysics);
+				PC->SetControlRotation(FRotator(5, -90, 0));
+			}
+			for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+			{
+				It->GetLightComponent()->SetIntensity(1.6f);
+				It->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.78f, 0.7f));
+			}
+			HUD->FadeTo(0.0f, 0.1f);
+			FTimerHandle Fade;
+			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+			GetWorldTimerManager().SetTimer(Fade, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]() { if (WeakHUD.IsValid()) { WeakHUD->FadeTo(1.0f, 6.0f); } }), 6.0f, false);
 			HUD->ShowCard(LOCTEXT("DepartTitle", "DEPARTURE: this morning."),
 				LOCTEXT("DepartSub", "The doors open onto snow and a clear road. In the mirror, every window of the hotel is lit, and someone is waving."));
 		}

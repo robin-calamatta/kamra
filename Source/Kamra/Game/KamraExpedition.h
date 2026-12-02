@@ -22,7 +22,8 @@ enum class EKamraRoomTheme : uint8
 	Boiler,
 	Library,
 	Dining,
-	Corridor
+	Corridor,
+	Flooded
 };
 
 /** The abstract layout: a set of grid cells, their connections, and where things go. Pure data, unit-testable. */

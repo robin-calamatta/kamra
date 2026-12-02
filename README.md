@@ -64,6 +64,20 @@ listen to the walls. Take what you find, then get out through the front doors.
 The Stiltwalker hunts by sound and sight. Crouch to move quietly, break its line of sight, and hide in the wardrobe
 in 311 or under the bed in 310. Throw bottles to send it somewhere else.
 
+After Room 312 the hotel opens up. The night clerk hands out keys to six story rooms. Each room behind them is a
+different procedural night with one of five things in it:
+
+| Creature | How it hunts | How to survive |
+|---|---|---|
+| Stiltwalker | Sound and sight; long strides | Crouch, break line of sight, hide, throw bottles |
+| The Shear | Searches slowly, then lunges in bursts | Keep distance when it goes still |
+| Hollow Guests | Move only when nobody looks at them | Keep your eyes on them; back away |
+| The Choir | Mimics hotel sounds to lure you, then turns and lunges | Don't go to the sound; back out of its sight |
+| The Drowned | Listens to the water in flooded rooms | Cross the water at a walk and don't linger |
+
+Secure the evidence from each room on the board behind reception. Then check out, or sign the register.
+The title screen also offers Night Shift (one hard random night) and Endless Stay (as deep as you can go).
+
 Dying ends the night. You lose what you were carrying, but evidence you secured in the lobby and doors you opened
 stay that way.
 

@@ -37,11 +37,11 @@ const TArray<FKamraChapter>& UKamraRunSubsystem::Chapters()
 			LOCTEXT("Ch3Line", "Three-twenty. Housekeeping never finished. Something is still tidying."),
 			KamraTags::Item_Evidence_StaffBadge, LOCTEXT("Ev3", "Staff badge"),
 			LOCTEXT("Ev3Text", "Night clerk. The name has been scratched away so carefully that the brass shines."), TEXT("SM_Evidence_Badge"));
-		Add(323, 4323, EKamraCreatureKind::HollowGuests, 10, LOCTEXT("Ch4", "Room 323 - Long Exposure"),
+		Add(323, 4323, EKamraCreatureKind::Choir, 10, LOCTEXT("Ch4", "Room 323 - Long Exposure"),
 			LOCTEXT("Ch4Line", "Three-twenty-three. Bring something back for the board."),
 			KamraTags::Item_Evidence_Polaroid, LOCTEXT("Ev4", "Polaroid"),
 			LOCTEXT("Ev4Text", "An empty corridor. In the next one, someone is standing at the end of it. In the next, closer."), TEXT("SM_Evidence_Polaroid"));
-		Add(326, 5326, EKamraCreatureKind::Stiltwalker, 11, LOCTEXT("Ch5", "Room 326 - Room Service"),
+		Add(326, 5326, EKamraCreatureKind::Drowned, 11, LOCTEXT("Ch5", "Room 326 - Room Service"),
 			LOCTEXT("Ch5Line", "Three-twenty-six. Someone ordered for you."),
 			KamraTags::Item_Evidence_RoomServiceTicket, LOCTEXT("Ev5", "Room service ticket"),
 			LOCTEXT("Ev5Text", "One child's supper, Room 312. Delivered. Signed for in your hand."), TEXT("SM_Evidence_RoomServiceTicket"));
@@ -70,8 +70,7 @@ FKamraExpeditionSpec UKamraRunSubsystem::MakeSpec(int32 Seed, int32 Depth)
 	S.Depth = Depth;
 	S.Size = FMath::Clamp(6 + Depth * 2, 6, 16);
 	FRandomStream Stream(Seed);
-	const int32 Pick = Stream.RandRange(0, 2);
-	S.Creature = Pick == 0 ? EKamraCreatureKind::Stiltwalker : (Pick == 1 ? EKamraCreatureKind::Shear : EKamraCreatureKind::HollowGuests);
+	S.Creature = static_cast<EKamraCreatureKind>(Stream.RandRange(0, 4));
 	S.Chapter = -1;
 	return S;
 }

@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Gameplay/KamraNoiseSubsystem.h"
+#include "Misc/PackageName.h"
 #include "Components/PrimitiveComponent.h"
 #include "Materials/MaterialInterface.h"
 
@@ -59,6 +60,16 @@ void UKamraFootstepComponent::BeginPlay()
 		}
 	}
 
+	for (const TSoftObjectPtr<USoundBase>& Soft : WaterSounds)
+	{
+		if (!Soft.IsNull() && FPackageName::DoesPackageExist(Soft.ToSoftObjectPath().GetLongPackageName()))
+		{
+			if (USoundBase* Sound = Soft.LoadSynchronous())
+			{
+				LoadedWaterSounds.Add(Sound);
+			}
+		}
+	}
 	for (const TSoftObjectPtr<USoundBase>& Soft : HardFloorSounds)
 	{
 		if (USoundBase* Sound = Soft.LoadSynchronous())
@@ -126,7 +137,8 @@ bool UKamraFootstepComponent::IsOnHardFloor() const
 
 void UKamraFootstepComponent::PlayStep()
 {
-	const TArray<TObjectPtr<USoundBase>>& Set = (LoadedHardSounds.Num() > 0 && IsOnHardFloor()) ? LoadedHardSounds : LoadedSounds;
+	const TArray<TObjectPtr<USoundBase>>& Set = (bWading && LoadedWaterSounds.Num() > 0) ? LoadedWaterSounds
+		: ((LoadedHardSounds.Num() > 0 && IsOnHardFloor()) ? LoadedHardSounds : LoadedSounds);
 	LastIndex = PickVariation(Set.Num(), LastIndex % FMath::Max(1, Set.Num()), Random);
 	if (!Set.IsValidIndex(LastIndex))
 	{
@@ -142,6 +154,6 @@ void UKamraFootstepComponent::PlayStep()
 	UGameplayStatics::PlaySoundAtLocation(this, Set[LastIndex], Feet, StepVolume, Pitch);
 
 	// Creatures hear footsteps: quiet when crouched, loud when running.
-	const float Radius = bCrouched ? CrouchNoiseRadius : (Speed > LoudSpeed ? RunNoiseRadius : WalkNoiseRadius);
+	const float Radius = (bCrouched ? CrouchNoiseRadius : (Speed > LoudSpeed ? RunNoiseRadius : WalkNoiseRadius)) * (bWading ? 1.6f : 1.0f);
 	UKamraNoiseSubsystem::Report(this, Feet, Radius, GetOwner(), TEXT("Footstep"));
 }

@@ -6,6 +6,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "AI/KamraCreatures.h"
+#include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
 #include "Game/KamraRun.h"
 
@@ -109,6 +110,60 @@ bool FKamraShearTuning::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Faster lunge than the Stiltwalker's run"), Shear->ChaseSpeed > Stilt->ChaseSpeed);
 	TestTrue(TEXT("Slower patrol"), Shear->PatrolSpeed < Stilt->PatrolSpeed);
 	TestTrue(TEXT("Smaller"), Shear->BodyScale < 1.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraChoirMimics, "Kamra.Creature.ChoirMimicsVary", FullFlags)
+bool FKamraChoirMimics::RunTest(const FString& Parameters)
+{
+	TSet<FName> Seen;
+	for (int32 Index = 0; Index < 12; ++Index)
+	{
+		TestNotEqual(TEXT("Never the same lure twice in a row"), AKamraChoir::MimicName(Index), AKamraChoir::MimicName(Index + 1));
+		Seen.Add(AKamraChoir::MimicName(Index));
+	}
+	TestTrue(TEXT("Several different hotel sounds"), Seen.Num() >= 5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraDrownedListens, "Kamra.Creature.DrownedHearsWading", FullFlags)
+bool FKamraDrownedListens::RunTest(const FString& Parameters)
+{
+	TestTrue(TEXT("Running in water is loudest"), AKamraDrowned::Disturbance(500.0f) > AKamraDrowned::Disturbance(200.0f));
+	TestTrue(TEXT("Walking disturbs more than standing"), AKamraDrowned::Disturbance(200.0f) > AKamraDrowned::Disturbance(0.0f));
+	TestTrue(TEXT("Even standing still it notices, slowly"), AKamraDrowned::Disturbance(0.0f) > 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraFloodedLayouts, "Kamra.Expedition.FloodedButFinishable", FullFlags)
+bool FKamraFloodedLayouts::RunTest(const FString& Parameters)
+{
+	int32 FloodedTotal = 0;
+	for (int32 Seed = 1; Seed <= 100; ++Seed)
+	{
+		FKamraExpeditionSpec Spec = UKamraRunSubsystem::MakeSpec(Seed, 4);
+		Spec.Creature = EKamraCreatureKind::Drowned;
+		FString Why;
+		bool bOk = false;
+		FKamraExpeditionLayout Layout;
+		for (int32 Attempt = 0; Attempt < 20 && !bOk; ++Attempt)
+		{
+			Layout = AKamraExpedition::Generate(Spec);
+			bOk = AKamraExpedition::Validate(Layout, Why);
+			++Spec.Seed;
+		}
+		if (!TestTrue(FString::Printf(TEXT("Flooded seed %d finishable (%s)"), Seed, *Why), bOk))
+		{
+			return false;
+		}
+		TestNotEqual(TEXT("The start stays dry"), Layout.Themes[Layout.Start], EKamraRoomTheme::Flooded);
+		for (const int32 Hide : Layout.HideRooms)
+		{
+			TestNotEqual(TEXT("Hiding rooms stay dry"), Layout.Themes[Hide], EKamraRoomTheme::Flooded);
+		}
+		FloodedTotal += Layout.Themes.FilterByPredicate([](EKamraRoomTheme T) { return T == EKamraRoomTheme::Flooded; }).Num();
+	}
+	TestTrue(TEXT("Drowned expeditions are actually flooded"), FloodedTotal > 150);
 	return true;
 }
 

@@ -68,6 +68,11 @@ AKamraCharacter::AKamraCharacter()
 		FootstepComponent->FootstepSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(Path)));
 		const FString WoodPath = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/SFX_Footstep_Wood_%02d.SFX_Footstep_Wood_%02d"), Index, Index);
 		FootstepComponent->HardFloorSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(WoodPath)));
+		if (Index <= 3)
+		{
+			const FString WadePath = FString::Printf(TEXT("/Game/Kamra/Audio/SFX/SFX_Water_Wade_%02d.SFX_Water_Wade_%02d"), Index, Index);
+			FootstepComponent->WaterSounds.Add(TSoftObjectPtr<USoundBase>(FSoftObjectPath(WadePath)));
+		}
 	}
 
 	// Torch: off at the start; the dark is the point.
@@ -279,6 +284,15 @@ void AKamraCharacter::EnsureInteractionInput()
 	}
 }
 
+void AKamraCharacter::SetWading(bool bInWater)
+{
+	bWading = bInWater;
+	if (FootstepComponent)
+	{
+		FootstepComponent->bWading = bInWater;
+	}
+}
+
 bool AKamraCharacter::IsHiding() const
 {
 	return AKamraHidingSpot::FindSpotOf(this) != nullptr;
@@ -398,7 +412,7 @@ void AKamraCharacter::Tick(float DeltaSeconds)
 	}
 	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
-		Move->MaxWalkSpeed = bSprinting ? KamraSprintSpeed : KamraWalkSpeed;
+		Move->MaxWalkSpeed = (bSprinting ? KamraSprintSpeed : KamraWalkSpeed) * (bWading ? 0.55f : 1.0f);
 		Move->MaxWalkSpeedCrouched = KamraCrouchSpeed;
 	}
 }

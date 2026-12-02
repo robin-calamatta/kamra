@@ -31,6 +31,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps")
 	TArray<FString> HardFloorKeywords = { TEXT("Marble"), TEXT("Wood"), TEXT("Paint") };
 
+	/** Used while wading in flood water. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Footsteps")
+	TArray<TSoftObjectPtr<USoundBase>> WaterSounds;
+
+	/** Set by the character in water: water steps, and creatures hear them further. */
+	UPROPERTY(BlueprintReadWrite, Category = "Footsteps")
+	bool bWading = false;
+
 	/** True if the surface under the owner is a hard floor. */
 	bool IsOnHardFloor() const;
 
@@ -84,6 +92,9 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USoundBase>> LoadedHardSounds;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> LoadedWaterSounds;
 
 	float DistanceSinceStep = 0.0f;
 	int32 LastIndex = INDEX_NONE;
