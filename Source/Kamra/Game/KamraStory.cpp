@@ -175,6 +175,9 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 		LOCTEXT("D312", "A child's careful letters: THIS IS MY ROOM. DANNY HAS TO KNOCK."),
 		LOCTEXT("D312L", "Your own handwriting, pressed so hard the pencil tore through: DON'T GO TO ROOM 312."),
 		FVector(-400, 2290, 0));
+	Hub(TEXT("EastWingNames"), LOCTEXT("DEastT", "Card holders on the burnt doors, east wing"),
+		LOCTEXT("DEast", "Each door has a name card, browned by heat. HARROW, T. BELL, A. EVELYN. And, at the far end, where the smoke is thickest: MERCER, D. - the only card that is not burnt at all."),
+		FText::GetEmpty(), FVector(6300, 500, 0));
 	Hub(TEXT("VossLetter"), LOCTEXT("DVossT", "Letter from Dr. Voss to the trustees"),
 		LOCTEXT("DVoss", "The patient 014 continues to rebuild the event in new forms. Each winter he believes he is someone else: an inspector, a caretaker, a guest. Each winter we let him walk the building until he reaches the door. I have never once had to tell him where it is. - E.V."),
 		FText::GetEmpty(), FVector(-1050, 200, 0));

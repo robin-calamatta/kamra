@@ -87,7 +87,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	FKamraHotelWingResult Result;
 	const FKamraRuntimeKit& K = *B.Kit;
 
-	enum ERoom : int32 { GrandHall, Ballroom, Bar, Games, Dining, Kitchen, Service, Laundry, Boiler, WestGallery, Library, Study, GuestCorridor, Suite316, Linen321, GlassWalk, WinterGarden, RoomCount };
+	enum ERoom : int32 { GrandHall, Ballroom, Bar, Games, Dining, Kitchen, Service, Laundry, Boiler, WestGallery, Library, Study, GuestCorridor, Suite316, Linen321, GlassWalk, WinterGarden, EastWing, RoomCount };
 
 	const FRoomDef Rooms[RoomCount] = {
 		{ TEXT("GrandHall"),     FVector2D(600, -500),    FVector2D(1500, 500),   500.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Wallpaper_Cream"), TEXT("MI_Plaster_Cream") },
@@ -107,6 +107,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ TEXT("Linen321"),      FVector2D(3100, 2800),   FVector2D(3500, 3400),  280.0f, TEXT("MI_Wood_WalnutDark"), TEXT("MI_Paint_Cream"),     TEXT("MI_Plaster_Cream") },
 		{ TEXT("GlassWalk"),     FVector2D(950, -2000),   FVector2D(1150, -500),  320.0f, TEXT("MI_Marble_Cream"),    TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
 		{ TEXT("WinterGarden"),  FVector2D(100, -3600),   FVector2D(2300, -2000), 900.0f, TEXT("MI_Plaster_Cream"),   TEXT("MI_Glass_Night"),     TEXT("MI_Glass_Night") },
+		{ TEXT("EastWing"),      FVector2D(5300, 330),    FVector2D(7500, 670),   300.0f, TEXT("MI_Rubber_Black"),    TEXT("MI_Plastic_Black"),   TEXT("MI_Rubber_Black") },
 	};
 
 	TArray<FLink> Connections = {
@@ -128,6 +129,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		{ GuestCorridor, Linen321, ESide::N, 3300.0f, 110.0f, 226.0f, true, false },
 		{ GrandHall, GlassWalk, ESide::S, 1050.0f, 110.0f, 226.0f, true, false },
 		{ GlassWalk, WinterGarden, ESide::S, 1050.0f, 160.0f, 280.0f, false, false },
+		{ Boiler, EastWing, ESide::E, 500.0f, 110.0f, 226.0f, false, false },             // the door you were told not to open
 	};
 	// Guest doors along the long corridor: locked, with nothing (yet) behind them. These become expedition doors.
 	const float NorthDoors[] = { 500.0f, 900.0f, 2100.0f, 2500.0f, 2900.0f, 3700.0f };
@@ -598,6 +600,36 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		Lamp(FVector(1050, -1250, 300), 6.0f, Moon, 900.0f, true);
 		B.Ambient(K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")), FVector(1200, -2800, 300), 1000.0f, 600.0f, 0.8f, false);
 		Result.KnockLocations.Add(FVector(1200, -3500, 150));
+	}
+
+	// ---------------------------------------------------------------- The east wing (closed by order; burnt; Ward C's names on the doors)
+	if (AKamraDoor* EastDoor = B.Door(true, 5300.0f, 500.0f))
+	{
+		EastDoor->bLocked = true;
+		if (AKamraStoryLock* Lock = B.World->SpawnActor<AKamraStoryLock>(FVector(5300, 500, 100), FRotator::ZeroRotator))
+		{
+			Lock->Door = EastDoor;
+			Lock->OpensAtStage = 3;
+		}
+	}
+	{
+		const FLinearColor Embers(1.0f, 0.35f, 0.1f);
+		for (float X = 5700.0f; X <= 7300.0f; X += 400.0f)
+		{
+			Lamp(FVector(X, 500, 40), 3.0f, Embers, 380.0f, true); // embers along the skirting
+			// Ward C's doors, scorched shut, names on card holders.
+			PropOr(TEXT("SM_Door_Leaf"), FVector(X, 648, 0), -90.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
+			PropOr(TEXT("SM_Door_Leaf"), FVector(X + 200.0f, 352, 0), 90.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
+		}
+		for (float X = 5600.0f; X <= 7400.0f; X += 300.0f)
+		{
+			B.Box(FVector(X, 500, 299), FVector(120, 340, 2), K.Mat(TEXT("MI_Plastic_Black"))); // soot bands on the ceiling
+		}
+		B.Ambient(K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")) ? K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")) : K.Sound(TEXT("SFX_RoomTone_Corridor_Loop")), FVector(6400, 500, 150), 400.0f, 1200.0f, 0.7f, true);
+		if (AKamraEastWingEnd* End = B.World->SpawnActor<AKamraEastWingEnd>(FVector(7350, 500, 0), FRotator(0, -90, 0))) // her back to you
+		{
+			End->WakeSpot = FVector(-650, 2200, 100);
+		}
 	}
 
 	// ---------------------------------------------------------------- Creature routes

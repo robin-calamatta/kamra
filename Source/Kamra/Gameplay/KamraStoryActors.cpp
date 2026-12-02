@@ -9,6 +9,7 @@
 #include "Engine/StaticMesh.h"
 #include "Game/KamraStory.h"
 #include "Game/KamraRun.h"
+#include "Interaction/KamraDoor.h"
 #include "GameFramework/PlayerController.h"
 #include "KamraCameraManager.h"
 #include "KamraGameMode.h"
@@ -1012,7 +1013,7 @@ void AKamraRoom312Night::Tick(float DeltaSeconds)
 	else if (Beat == 1 && Timer > 9.0f)
 	{
 		Beat = 2;
-		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Promise", "Evelyn, very close behind you: \"You promised you wouldn't leave me here.\""));
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Promise", "Somewhere far below you, a woman is screaming. It is coming from the east wing."));
 		FKamraFractureFX::Pulse(this, 1.0f);
 	}
 	else if (Beat == 2 && Timer > 15.0f)
@@ -1021,6 +1022,114 @@ void AKamraRoom312Night::Tick(float DeltaSeconds)
 		if (Glow) { Glow->SetIntensity(0.0f); }
 		bActive = false;
 		if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("Room312Smoke")); }
+	}
+}
+
+// ------------------------------------------------------------------ The east wing
+
+void AKamraStoryLock::BeginPlay()
+{
+	Super::BeginPlay();
+	if (Door)
+	{
+		if (FKamraStory::Stage(this) >= OpensAtStage)
+		{
+			Door->Unlock();
+		}
+		else
+		{
+			Door->Lock();
+			Door->LockedMessage = LOCTEXT("EastLocked", "EAST WING - CLOSED BY ORDER OF THE DIRECTOR. The paint on the door is blistered, as if from heat.");
+		}
+	}
+}
+
+AKamraEastWingEnd::AKamraEastWingEnd()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.05f;
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	SetRootComponent(Figure);
+	Figure->SetStaticMesh(Cylinder.Get());
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Fire = CreateDefaultSubobject<UPointLightComponent>(TEXT("Fire"));
+	Fire->SetupAttachment(Figure);
+	Fire->SetRelativeLocation(FVector(0, 0, 120.0f));
+	Fire->SetIntensityUnits(ELightUnits::Candelas);
+	Fire->SetIntensity(0.0f);
+	Fire->SetLightColor(FLinearColor(1.0f, 0.38f, 0.1f));
+	Fire->SetAttenuationRadius(1400.0f);
+}
+
+void AKamraEastWingEnd::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMesh* Model = StoryMesh(TEXT("SM_HollowGuest_B")))
+	{
+		Figure->SetStaticMesh(Model);
+		Figure->SetRelativeScale3D(FVector(0.92f));
+		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+		if (UMaterialInterface* White = StorySurface(TEXT("MI_Linen_Ivory"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), White); }
+	}
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bReady = bForce || (Profile && FKamraStory::Stage(this) >= 3 && !Profile->HasDiscovery(TEXT("EastWingSeen")));
+	SetActorHiddenInGame(!bReady);
+	Beat = bReady ? 0 : -1;
+}
+
+void AKamraEastWingEnd::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Beat < 0 || !Pawn)
+	{
+		return;
+	}
+	const float Distance = FVector::Dist2D(Pawn->GetActorLocation(), GetActorLocation());
+	Timer += DeltaSeconds;
+	switch (Beat)
+	{
+	case 0:
+		if (Distance < 650.0f)
+		{
+			// She turns.
+			const FVector To = Pawn->GetActorLocation() - GetActorLocation();
+			SetActorRotation(FRotator(0, To.Rotation().Yaw + 90.0f, 0)); // the kit faces -Y
+			StoryPlayUI(this, TEXT("SFX_Scare_Sting_01"), 0.8f);
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("EastTurn", "She turns. It is Evelyn. \"You promised you wouldn't leave me here.\""));
+			FKamraFractureFX::Pulse(this, 1.0f);
+			Beat = 1;
+			Timer = 0.0f;
+		}
+		break;
+	case 1:
+		// The building shakes. The walls begin to burn.
+		Fire->SetIntensity(FMath::Min(60.0f, Timer * 22.0f) * (0.75f + 0.25f * FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 6.0f)));
+		if (FMath::Fmod(Timer, 0.6f) < DeltaSeconds) { FKamraFractureFX::Pulse(this, 0.8f); }
+		if (Timer > 3.2f)
+		{
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.4f); }
+			Beat = 2;
+			Timer = 0.0f;
+		}
+		break;
+	case 2:
+		if (Timer > 1.4f)
+		{
+			// You wake in your room. The paperwork says 1978. The reflection is smiling.
+			Pawn->SetActorLocation(WakeSpot, false, nullptr, ETeleportType::TeleportPhysics);
+			if (AController* C = Pawn->GetController()) { C->SetControlRotation(FRotator(0, WakeYaw, 0)); }
+			Fire->SetIntensity(0.0f);
+			SetActorHiddenInGame(true);
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(0.0f, 3.0f); }
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("EastWake", "You wake in Room 312. The paperwork on the dresser says December 14, 1978. In the mirror, your reflection is smiling. You are not."));
+			if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("EastWingSeen")); }
+			Beat = -1;
+		}
+		break;
+	default:
+		break;
 	}
 }
 
