@@ -1181,6 +1181,11 @@ namespace KamraDevMap
 			Bellman->SetActorLabel(TEXT("Bellman"));
 			Bellman->SetFolderPath(TEXT("Story"));
 		}
+		if (AKamraFootprints* Prints = B.World->SpawnActor<AKamraFootprints>(FVector(0, 0, 0), FRotator::ZeroRotator))
+		{
+			Prints->SetActorLabel(TEXT("Footprints"));
+			Prints->SetFolderPath(TEXT("Story"));
+		}
 		if (AKamraDinnerScene* Dinner = B.World->SpawnActor<AKamraDinnerScene>(FVector(2200, -1400, 0), FRotator::ZeroRotator))
 		{
 			Dinner->SetActorLabel(TEXT("DinnerScene"));

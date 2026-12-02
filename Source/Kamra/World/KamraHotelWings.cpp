@@ -14,6 +14,7 @@
 #include "Interaction/KamraDoor.h"
 #include "World/KamraRuntimeBuilder.h"
 #include "Gameplay/KamraSnowfall.h"
+#include "Gameplay/KamraStoryActors.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -416,13 +417,41 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		Sconce(FVector(X, bNorth ? 2780.0f : 2520.0f, 175.0f), bNorth ? -90.0f : 90.0f, bDead ? 0.0f : 13.0f);
 	}
 	PropOr(TEXT("SM_ElevatorDoors"), FVector(3980, 2650, 0), 180.0f, false, FVector(20, 140, 230), TEXT("MI_Brass"));
-	if (AKamraInteractProp* Lift = B.World->SpawnActor<AKamraInteractProp>(FVector(3960, 2650, 120), FRotator::ZeroRotator))
+	B.World->SpawnActor<AKamraLift>(FVector(3960, 2650, 120), FRotator::ZeroRotator); // from Night 3 it opens onto Ward C
+
+	// ---------------------------------------------------------------- Ward C, off the map: where the lift doors open
 	{
-		Lift->Volume->SetBoxExtent(FVector(15, 70, 110));
-		Lift->Prompt = LOCTEXT("CallLift", "Call the lift");
-		Lift->UseSound = K.Sound(TEXT("SFX_Elevator_Ding"));
-		Lift->EventName = TEXT("LiftCalled");
-		Lift->Lines = { LOCTEXT("Lift1", "Far above, something mechanical starts, then stops."), LOCTEXT("Lift2", "OUT OF SERVICE, says a card in the brass frame. The ink is wet.") };
+		const FVector W(0, 12000, 0);
+		UMaterialInterface* Lino = K.Mat(TEXT("MI_Plastic_Ivory"));
+		UMaterialInterface* Paint = K.Mat(TEXT("MI_Paint_Cream"));
+		B.Box(W + FVector(0, 0, -10), FVector(820, 620, 20), Lino);
+		B.Box(W + FVector(0, 0, 310), FVector(820, 620, 20), K.Mat(TEXT("MI_Plaster_Cream")));
+		B.Box(W + FVector(-410, 0, 150), FVector(20, 620, 300), Paint);
+		B.Box(W + FVector(410, 0, 150), FVector(20, 620, 300), Paint);
+		B.Box(W + FVector(0, 310, 150), FVector(820, 20, 300), Paint);
+		B.Box(W + FVector(0, -310, 150), FVector(820, 20, 300), K.Mat(TEXT("MI_Brass"))); // the inside of the lift doors, behind you
+		if (UStaticMesh* Tiles = K.Mesh(TEXT("SM_Bathroom_Tiles_Wall")))
+		{
+			const FVector Dado(0.95f, 1.0f, 0.42f);
+			B.Prop(Tiles, W + FVector(-200, 300, 0), -90.0f, false, Dado);
+			B.Prop(Tiles, W + FVector(200, 300, 0), -90.0f, false, Dado);
+			B.Prop(Tiles, W + FVector(-400, 0, 0), 0.0f, false, FVector(1.4f, 1.0f, 0.42f));
+			B.Prop(Tiles, W + FVector(400, 0, 0), 180.0f, false, FVector(1.4f, 1.0f, 0.42f));
+		}
+		PropOr(TEXT("SM_Bed_Single"), W + FVector(390, 120, 0), 180.0f, false, FVector(200, 100, 60), TEXT("MI_Linen_Ivory"));
+		PropOr(TEXT("SM_Bed_Single"), W + FVector(390, -120, 0), 180.0f, false, FVector(200, 100, 60), TEXT("MI_Linen_Ivory"));
+		PropOr(TEXT("SM_Desk_Writing"), W + FVector(-390, 150, 0), 0.0f, false, FVector(60, 120, 76), TEXT("MI_Wood_Walnut"));
+		// Someone in a gown, standing very still in the middle of the ward, facing the doors.
+		if (UStaticMesh* Patient = K.Mesh(TEXT("SM_HollowGuest_A")))
+		{
+			if (AStaticMeshActor* Figure = B.Prop(Patient, W + FVector(40, 160, 0), -90.0f, true))
+			{
+				if (UMaterialInterface* Porcelain = K.Mat(TEXT("MI_Porcelain"))) { Figure->GetStaticMeshComponent()->SetMaterialByName(TEXT("M_Porcelain"), Porcelain); }
+				if (UMaterialInterface* Gown = K.Mat(TEXT("MI_Linen_Ivory"))) { Figure->GetStaticMeshComponent()->SetMaterialByName(TEXT("M_Fabric_Black"), Gown); }
+			}
+		}
+		Lamp(W + FVector(0, 60, 290), 11.0f, Cold, 760.0f, true);
+		Lamp(W + FVector(0, -230, 260), 2.0f, Cold, 300.0f, false);
 	}
 	Result.KnockLocations.Add(FVector(3900, 2650, 150));
 

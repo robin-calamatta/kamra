@@ -55,6 +55,8 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("GlassWalk"),           FVector(1050, -600, 170), FVector(1050, -2000, 150) },
 		{ TEXT("WinterGarden"),        FVector(1050, -2100, 200), FVector(1300, -3300, 250) },
 		{ TEXT("WinterGarden_Fountain"), FVector(1700, -2300, 260), FVector(1200, -2800, 100) },
+		{ TEXT("WardC_ThroughTheLift"), FVector(0, 11760, 170), FVector(40, 12300, 140) },
+		{ TEXT("DiningRoom_Dinner"),   FVector(1600, -1100, 170), FVector(2300, -1450, 100) },
 	};
 }
 

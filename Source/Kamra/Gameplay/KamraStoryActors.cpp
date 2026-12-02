@@ -763,4 +763,170 @@ void AKamraBellman::Tick(float DeltaSeconds)
 	}
 }
 
+// ------------------------------------------------------------------ The lift
+
+AKamraLift::AKamraLift()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Volume = StoryVolume(this, FVector(15.0f, 70.0f, 110.0f));
+	SetRootComponent(Volume);
+}
+
+FText AKamraLift::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	return LOCTEXT("CallLift", "Call the lift");
+}
+
+void AKamraLift::Interact_Implementation(AActor* Interactor)
+{
+	StoryPlayUI(this, TEXT("SFX_Elevator_Ding"), 0.7f);
+	const int32 Stage = FKamraStory::Stage(this);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Stage < 2 || !Pawn)
+	{
+		static const TCHAR* Lines[] = {
+			TEXT("Far above, something mechanical starts, then stops."),
+			TEXT("OUT OF SERVICE, says a card in the brass frame. The ink is wet."),
+			TEXT("The indicator needle swings to a number that is not on the dial, and back."),
+		};
+		AKamraHUD::ShowMessageFor(this, FText::FromString(Lines[Calls++ % 3]), 4.0f);
+		return;
+	}
+	// The doors open onto the floor that was painted over.
+	bRiding = true;
+	StoryPlayUI(this, TEXT("SFX_Elevator_Doors"), 0.8f);
+	if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.6f); }
+	TWeakObjectPtr<AKamraLift> Weak(this);
+	FTimerHandle Open;
+	GetWorldTimerManager().SetTimer(Open, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+	{
+		AKamraLift* Self = Weak.Get();
+		APawn* P = Self ? UGameplayStatics::GetPlayerPawn(Self, 0) : nullptr;
+		if (!P) { return; }
+		P->SetActorLocation(Self->WardSpot, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Self->WardYaw, 0)); }
+		if (AKamraHUD* HUD = StoryHUD(Self)) { HUD->FadeTo(0.0f, 1.2f); }
+		AKamraHUD::ShowCaptionFor(Self, LOCTEXT("WardDoors", "The doors open on white tile and cold light. The indicator above them says 4. There is no fourth floor."));
+		FKamraFractureFX::Pulse(Self, 0.9f);
+	}), 0.7f, false);
+	FTimerHandle Close;
+	GetWorldTimerManager().SetTimer(Close, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+	{
+		AKamraLift* Self = Weak.Get();
+		if (!Self) { return; }
+		StoryPlayUI(Self, TEXT("SFX_Elevator_Ding"), 0.8f);
+		if (AKamraHUD* HUD = StoryHUD(Self)) { HUD->FadeTo(1.0f, 0.4f); }
+		FTimerHandle Back;
+		Self->GetWorldTimerManager().SetTimer(Back, FTimerDelegate::CreateWeakLambda(Self, [Weak]()
+		{
+			AKamraLift* Me = Weak.Get();
+			APawn* P = Me ? UGameplayStatics::GetPlayerPawn(Me, 0) : nullptr;
+			if (!P) { return; }
+			P->SetActorLocation(Me->ReturnSpot, false, nullptr, ETeleportType::TeleportPhysics);
+			if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Me->ReturnYaw, 0)); }
+			if (AKamraHUD* HUD = StoryHUD(Me)) { HUD->FadeTo(0.0f, 1.0f); }
+			AKamraHUD::ShowCaptionFor(Me, LOCTEXT("WardClose", "The doors close. OUT OF SERVICE, says the card. You are standing in the corridor, and your shoes are wet."));
+			Me->bRiding = false;
+		}), 0.5f, false);
+	}), 0.7f + SecondsOnTheWard, false);
+}
+
+// ------------------------------------------------------------------ Footprints
+
+AKamraFootprints::AKamraFootprints()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.1f;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+void AKamraFootprints::BeginPlay()
+{
+	Super::BeginPlay();
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	bActive = bForce || (Profile && Profile->GetProfile()->bCompletedSlice && FKamraStory::Stage(this) >= 1);
+	if (const UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+	{
+		bActive = bActive && !Run->bQAStoryAutoplay;
+	}
+	Next = bForce ? 8.0f : FMath::FRandRange(70.0f, 140.0f);
+}
+
+void AKamraFootprints::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!bActive)
+	{
+		return;
+	}
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Pawn)
+	{
+		return;
+	}
+	if (Clear >= 0.0f)
+	{
+		Clear -= DeltaSeconds;
+		if (Clear < 0.0f)
+		{
+			for (UStaticMeshComponent* Print : Prints) { if (Print) { Print->DestroyComponent(); } }
+			Prints.Reset();
+		}
+	}
+	// Remember where you have walked.
+	Sample -= DeltaSeconds;
+	if (Sample <= 0.0f && Pawn->GetVelocity().Size2D() > 60.0f)
+	{
+		Sample = 0.45f;
+		Path.Add(Pawn->GetActorLocation());
+		if (Path.Num() > 30) { Path.RemoveAt(0); }
+	}
+	Next -= DeltaSeconds;
+	if (Next <= 0.0f && Path.Num() >= 14 && Prints.Num() == 0)
+	{
+		LayTrail();
+		Next = FMath::FRandRange(90.0f, 170.0f);
+	}
+}
+
+void AKamraFootprints::LayTrail()
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Wet = StorySurface(TEXT("MI_Water_Dark"));
+	if (!Cube)
+	{
+		return;
+	}
+	FCollisionQueryParams Query(TEXT("Footprints"), false, UGameplayStatics::GetPlayerPawn(this, 0));
+	// The steps you took a few seconds ago - and someone else's, in them.
+	for (int32 Index = Path.Num() - 14; Index < Path.Num() - 3; ++Index)
+	{
+		const FVector A = Path[Index];
+		const FVector B = Path[Index + 1];
+		const FVector Dir = (B - A).GetSafeNormal2D();
+		const FVector Side = FVector(-Dir.Y, Dir.X, 0) * ((Index % 2 == 0) ? 11.0f : -11.0f);
+		FHitResult Down;
+		if (!GetWorld()->LineTraceSingleByChannel(Down, A + Side, A + Side - FVector(0, 0, 300.0f), ECC_Visibility, Query))
+		{
+			continue;
+		}
+		UStaticMeshComponent* Print = NewObject<UStaticMeshComponent>(this);
+		Print->SetupAttachment(GetRootComponent());
+		Print->RegisterComponent();
+		Print->SetStaticMesh(Cube);
+		if (Wet) { Print->SetMaterial(0, Wet); }
+		Print->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Print->SetWorldLocation(Down.ImpactPoint + FVector(0, 0, 0.6f));
+		Print->SetWorldRotation(FRotator(0, Dir.Rotation().Yaw, 0));
+		Print->SetWorldScale3D(FVector(0.29f, 0.11f, 0.006f)); // a man's shoe, size eleven
+		Prints.Add(Print);
+	}
+	if (Prints.Num() > 0 && !bCaptioned)
+	{
+		bCaptioned = true;
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Prints", "Wet footprints on the floor behind you, following your path. Men's, size eleven. Your size."));
+	}
+	Clear = 45.0f;
+}
+
 #undef LOCTEXT_NAMESPACE
