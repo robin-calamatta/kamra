@@ -173,7 +173,7 @@ void AKamraLiftCar::BeginPlay()
 		Panel->SetMaterial(0, Brass);
 	}
 	// The car waits, open, on the ground floor - once there is power (the fuse box in the service corridor).
-	SetDoors(Floor == EKamraFloor::Ground && AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")), true);
+	SetDoors(Floor == EKamraFloor::Ground, true);
 }
 
 FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
@@ -189,7 +189,11 @@ FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
 
 TArray<EKamraFloor> AKamraLiftCar::FloorsAvailable(const UObject* WorldContext)
 {
-	TArray<EKamraFloor> Out = { EKamraFloor::Ground, EKamraFloor::Third, EKamraFloor::Roof };
+	TArray<EKamraFloor> Out = { EKamraFloor::Ground, EKamraFloor::Third };
+	if (AKamraPuzzle::IsPuzzleSolved(WorldContext, TEXT("Power")))
+	{
+		Out.Add(EKamraFloor::Roof); // the roof motor only runs once the fuses are in
+	}
 	if (FKamraStory::Stage(WorldContext) >= 2 && FindCar(WorldContext, EKamraFloor::WardC))
 	{
 		Out.Add(EKamraFloor::WardC); // a button that was not there before
@@ -269,11 +273,6 @@ void AKamraLiftCar::Interact_Implementation(AActor* Interactor)
 		OpenPanel();
 		return;
 	}
-	if (!AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")))
-	{
-		AKamraHUD::ShowMessageFor(this, LOCTEXT("NoPower", "You press the call button. Nothing: the dial above the doors is dark. There is no power. Somewhere in the building there must be a fuse box."), 5.0f);
-		return;
-	}
 	// From the hall: the bell, and the doors.
 	LiftSound(this, TEXT("SFX_Elevator_Ding"), GetActorLocation() + FVector(0, 0, 220), 0.7f);
 	LiftSound(this, TEXT("SFX_Elevator_Doors"), GetActorLocation() + FVector(0, 0, 120), 0.8f);
@@ -295,7 +294,9 @@ void AKamraLiftCar::OpenPanel()
 	Page.Title = LOCTEXT("PanelTitle", "THE LIFT");
 	Page.Body = Floor == EKamraFloor::WardC
 		? LOCTEXT("PanelBody4", "Brass buttons in a walnut panel. The lit one says 4. There is no 4 on the panel downstairs.")
-		: LOCTEXT("PanelBody", "Brass buttons in a walnut panel. Above the doors, a needle on a dial.");
+		: (AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power"))
+			? LOCTEXT("PanelBody", "Brass buttons in a walnut panel. Above the doors, a needle on a dial.")
+			: LOCTEXT("PanelBodyNoRoof", "Brass buttons in a walnut panel. The R button is dead: a card under it says ROOF MOTOR - SEE FUSE BOX, SERVICE CORRIDOR."));
 	TWeakObjectPtr<AKamraLiftCar> Weak(this);
 	FKamraMenuItem Doors;
 	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "[ CLOSE DOORS ]") : LOCTEXT("OpenDoors", "[ OPEN DOORS ]");

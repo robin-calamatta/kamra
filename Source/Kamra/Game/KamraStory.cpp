@@ -209,6 +209,25 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	Reward(TEXT("ClockPhoto"), LOCTEXT("DClockPT", "The photograph behind the clock"),
 		LOCTEXT("DClockP", "Three people outside the Bellwether in the snow: a man, a nurse, and a small girl in a red hooded coat, holding the man's hand. All three are smiling. On the back: 'The last family photograph.'"));
 
+	// ---------------------------------------------------------------- One for each guest-room adventure (Chapter = 100 + room)
+	auto Own = [](int32 Room, const TCHAR* Id, const FText& Title, const FText& Body)
+	{
+		FKamraDocument D; D.Id = Id; D.Title = Title; D.Body = Body; D.Chapter = 100 + Room;
+		List.Add(D);
+	};
+	Own(313, TEXT("Adv313"), LOCTEXT("DA313T", "Bath-attendant's log"), LOCTEXT("DA313", "'Mrs. K. will not leave the bath. Water changed hourly at her request. She says if she gets out, she will have to go down to dinner, and he will be there.' The entries continue for nine days. The last: 'Water changed.'"));
+	Own(314, TEXT("Adv314"), LOCTEXT("DA314T", "A party favour, 1955"), LOCTEXT("DA314", "A paper crown from a cracker, still folded. Printed inside: THE BELLWETHER WINTER BALL - EVERYONE STAYS TILL MORNING. Someone has added, in pencil: 'We did.'"));
+	Own(315, TEXT("Adv315"), LOCTEXT("DA315T", "The bell captain's log"), LOCTEXT("DA315", "'0300: returned guest D.M. to his room. 0317: returned guest D.M. to his room. 0317: returned guest D.M. to his room.' The same line, the same time, to the bottom of the page and over the next."));
+	Own(318, TEXT("Adv318"), LOCTEXT("DA318T", "Room service order"), LOCTEXT("DA318", "'Table for two, in the room. He'll be back. He promised.' The order was taken by the night waitress, initialled E. The second place was never cleared."));
+	Own(320, TEXT("Adv320"), LOCTEXT("DA320T", "A child's drawing, folded small"), LOCTEXT("DA320", "A long building with lots of windows. A boy in one, a girl in another. A line of crayon joins them, with a door drawn in the middle of it, and a big black bolt on the door."));
+	Own(322, TEXT("Adv322"), LOCTEXT("DA322T", "A letter, never sent"), LOCTEXT("DA322", "'Dear T. - I am not coming down. I have changed my dress four times and each time the dinner bell rings again. Play something for me. I will hear it. - Your wife.'"));
+	Own(323, TEXT("Adv323"), LOCTEXT("DA323T", "A roll of film, developed"), LOCTEXT("DA323", "Thirty-six frames of the same corridor. In each one, a man in a grey coat is a little closer to the camera. In the last one he is holding it."));
+	Own(324, TEXT("Adv324"), LOCTEXT("DA324T", "Session transcript, 014"), LOCTEXT("DA324", "VOSS: 'Where is she, Daniel?' 014: 'In the room.' VOSS: 'Which room?' 014: 'The cold one. I'll go back for her after dinner.' VOSS: 'It has been after dinner for twenty-three years.'"));
+	Own(325, TEXT("Adv325"), LOCTEXT("DA325T", "Maintenance report"), LOCTEXT("DA325", "'Room 325: snow accumulating indoors, approx. 4 cm daily. Window sealed and painted shut. Source not found. Guest insists it is coming from \"the storage room, at the old house\".'"));
+	Own(326, TEXT("Adv326"), LOCTEXT("DA326T", "Note taped to the mirror"), LOCTEXT("DA326", "'Do not let him shave in front of this mirror. He stops, and waits, and the reflection finishes for him.' - nursing note, Ward C."));
+	Own(327, TEXT("Adv327"), LOCTEXT("DA327T", "Key tag: STORAGE"), LOCTEXT("DA327", "A brass key tag from a holiday house, not from the hotel: STORAGE - WINTER. On the back, scratched by a child: 'DANNY HAS THE KEY.'"));
+	Own(328, TEXT("Adv328"), LOCTEXT("DA328T", "A bill, slipped under the door"), LOCTEXT("DA328", "BELLWETHER HOTEL. Guest: Mercer, D. Nights: every one since 1999. Paid: no. 'The management regrets that it cannot let the patient leave without settling.'"));
+
 	// ---------------------------------------------------------------- In the story rooms
 	Room(TEXT("TV319"), 0, LOCTEXT("DTvT", "Note tucked behind the television"),
 		LOCTEXT("DTv", "The set only shows static. Someone has taped a note to the back: 'If you see her sitting on the bed, don't speak to her. She doesn't know she's here. Neither do you.' - A.B."),
@@ -271,6 +290,38 @@ const FKamraDocument* FKamraStory::FindDocument(FName Id)
 FText FKamraStory::DocumentText(const FKamraDocument& Doc, int32 Stage)
 {
 	return (Stage >= 3 && !Doc.Late.IsEmpty()) ? Doc.Late : Doc.Body;
+}
+
+const TArray<FKamraStory::FRoomAdventure>& FKamraStory::RoomAdventures()
+{
+	static TArray<FRoomAdventure> List;
+	if (List.Num() == 0)
+	{
+		auto Add = [](int32 Room, uint8 Creature, const FText& Title, const FText& Teaser)
+		{
+			FRoomAdventure A; A.Room = Room; A.Creature = Creature; A.Title = Title; A.Teaser = Teaser;
+			List.Add(A);
+		};
+		// Creature: 0 Stiltwalker (the Bellman), 1 Shear (the Groundskeeper), 2 Hollow Guests, 3 Choir (the Waitress), 4 Drowned
+		Add(313, 4, LOCTEXT("R313", "Room 313 - The Long Bath"), LOCTEXT("R313t", "The bathroom door is beaded with condensation on this side. The taps are running. They have been running since 1955."));
+		Add(314, 2, LOCTEXT("R314", "Room 314 - The Party That Never Ended"), LOCTEXT("R314t", "Behind the bathroom door: music, glasses, a crowd laughing at something. The door is very cold."));
+		Add(315, 0, LOCTEXT("R315", "Room 315 - The Night Porter"), LOCTEXT("R315t", "A service bell rings once on the other side of the door. Then, politely, again."));
+		Add(318, 3, LOCTEXT("R318", "Room 318 - Do Not Disturb"), LOCTEXT("R318t", "A card hangs on the inside of the bathroom door: DO NOT DISTURB. Someone behind it is whispering your name, very gently."));
+		Add(320, 1, LOCTEXT("R320", "Room 320 - The Children's Floor"), LOCTEXT("R320t", "Small handprints on the door, at the height of a six-year-old. The paint is still wet."));
+		Add(322, 2, LOCTEXT("R322", "Room 322 - The Second Honeymoon"), LOCTEXT("R322t", "A woman's evening gloves are draped over the handle. Mr. Harrow's wife went up to change for dinner."));
+		Add(323, 3, LOCTEXT("R323", "Room 323 - Long Exposure"), LOCTEXT("R323t", "A camera flash goes off behind the door. Then another. Then another, closer to the keyhole."));
+		Add(324, 4, LOCTEXT("R324", "Room 324 - The Treatment Room"), LOCTEXT("R324t", "Not a bathroom: a door with a wired-glass window, and white tile beyond it. Water on the floor."));
+		Add(325, 1, LOCTEXT("R325", "Room 325 - Snow Indoors"), LOCTEXT("R325t", "Snow is drifting out from under the door, onto the carpet. It does not melt."));
+		Add(326, 2, LOCTEXT("R326", "Room 326 - The Mirror Room"), LOCTEXT("R326t", "The door is a full-length mirror. Your reflection's hand is already on the handle."));
+		Add(327, 0, LOCTEXT("R327", "Room 327 - The Storage Room"), LOCTEXT("R327t", "This door has a bolt on the outside. Someone has drawn it. Very small knocking, low down."));
+		Add(328, 3, LOCTEXT("R328", "Room 328 - Last Check-Out"), LOCTEXT("R328t", "A bill has been slipped under the door from the other side. The total is the same as the room number."));
+	}
+	return List;
+}
+
+const FKamraStory::FRoomAdventure* FKamraStory::FindRoomAdventure(int32 Room)
+{
+	return RoomAdventures().FindByPredicate([Room](const FRoomAdventure& A) { return A.Room == Room; });
 }
 
 bool FKamraStory::AllDocumentsFound(const UObject* WorldContext)

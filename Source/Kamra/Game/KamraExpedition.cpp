@@ -274,6 +274,7 @@ void AKamraExpedition::BeginPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraDepth="), Value)) { const int32 Seed = Spec.Seed; Spec = UKamraRunSubsystem::MakeSpec(Seed, Value); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraCreature="), Value)) { Spec.Creature = static_cast<EKamraCreatureKind>(FMath::Clamp(Value, 0, 4)); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("KamraChapter="), Value)) { Spec.Chapter = FMath::Clamp(Value, -1, 5); } // the look and the papers of a story room
+		if (FParse::Value(FCommandLine::Get(), TEXT("KamraRoom="), Value)) { Spec.Room = Value; } // a guest room's adventure
 	}
 
 	// Generate and validate; a bad seed just moves on to the next one.
@@ -773,15 +774,19 @@ void AKamraExpedition::Build()
 		TArray<FName> Papers;
 		for (const FKamraDocument& Doc : FKamraStory::Documents())
 		{
-			if ((Spec.Chapter >= 0 && Doc.Chapter == Spec.Chapter) || (Spec.Chapter < 0 && Doc.Chapter == -2))
+			if ((Spec.Room > 0 && (Doc.Chapter == 100 + Spec.Room || Doc.Chapter == -2)) ||
+				(Spec.Room <= 0 && Spec.Chapter >= 0 && Doc.Chapter == Spec.Chapter) || (Spec.Room <= 0 && Spec.Chapter < 0 && Doc.Chapter == -2))
 			{
 				Papers.Add(Doc.Id);
 			}
 		}
 		if (Spec.Chapter < 0 && Papers.Num() > 1)
 		{
-			const FName Pick = Papers[R.RandRange(0, Papers.Num() - 1)];
-			Papers = { Pick };
+			// A guest room keeps its own document, plus one stray; a random room gets one stray.
+			TArray<FName> Own, Stray;
+			for (const FName& Id : Papers) { (FKamraStory::FindDocument(Id) && FKamraStory::FindDocument(Id)->Chapter >= 100 ? Own : Stray).Add(Id); }
+			Papers = Own;
+			if (Stray.Num() > 0) { Papers.Add(Stray[R.RandRange(0, Stray.Num() - 1)]); }
 		}
 		const TArray<int32> Dist = Layout.Distances(Layout.Start, true);
 		TArray<int32> Rooms;
@@ -826,7 +831,11 @@ void AKamraExpedition::Build()
 		Director->Heartbeat = Kit.Sound(TEXT("SFX_Heartbeat_Loop"));
 		Director->HideBreath = Kit.Sound(TEXT("SFX_Player_Breath_Hide_Loop"));
 		Director->FlickerSound = Kit.Sound(TEXT("SFX_Light_Flicker"));
-		if (UKamraRunSubsystem::Chapters().IsValidIndex(Spec.Chapter))
+		if (const FKamraStory::FRoomAdventure* Adventure = FKamraStory::FindRoomAdventure(Spec.Room))
+		{
+			Director->ArrivalTitle = Adventure->Title;
+		}
+		else if (UKamraRunSubsystem::Chapters().IsValidIndex(Spec.Chapter))
 		{
 			Director->ArrivalTitle = UKamraRunSubsystem::Chapters()[Spec.Chapter].Title;
 		}

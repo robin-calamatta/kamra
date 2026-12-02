@@ -3,6 +3,9 @@
 
 #include "KamraPlayerController.h"
 #include "Game/KamraStory.h"
+#include "TimerManager.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraLiftCar.h"
 #include "Kismet/GameplayStatics.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -195,6 +198,52 @@ void AKamraPlayerController::KamraSetStage(int32 Stage, int32 PhotoTour)
 	Profile->Save();
 	Run->bQAPhotoTourOnLoad = PhotoTour != 0;
 	UGameplayStatics::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
+}
+
+void AKamraPlayerController::KamraTestTravel(int32 QuitWhenDone)
+{
+	AKamraLiftCar* Ground = AKamraLiftCar::FindCar(this, EKamraFloor::Ground);
+	AKamraLiftCar* Third = AKamraLiftCar::FindCar(this, EKamraFloor::Third);
+	APawn* MyPawn = GetPawn();
+	if (!Ground || !Third || !MyPawn)
+	{
+		UE_LOG(LogKamra, Error, TEXT("KamraTravelTest: FAIL (no lifts or no pawn)"));
+		return;
+	}
+	// Into the ground-floor car, and up.
+	MyPawn->SetActorLocation(Ground->GetActorTransform().TransformPosition(FVector(110, 0, 100)), false, nullptr, ETeleportType::TeleportPhysics);
+	Ground->Ride(EKamraFloor::Third);
+	TWeakObjectPtr<AKamraPlayerController> Weak(this);
+	FTimerHandle CheckLift;
+	GetWorldTimerManager().SetTimer(CheckLift, FTimerDelegate::CreateWeakLambda(this, [Weak, QuitWhenDone]()
+	{
+		if (!Weak.IsValid()) { return; }
+		AKamraLiftCar* T = AKamraLiftCar::FindCar(Weak.Get(), EKamraFloor::Third);
+		APawn* P = Weak->GetPawn();
+		const bool bLift = T && P && T->IsInside(P);
+		UE_LOG(LogKamra, Display, TEXT("KamraTravelTest: lift G->3 %s"), bLift ? TEXT("PASS") : TEXT("FAIL"));
+		// Then the stairs, from the third floor down to the ground.
+		AKamraStairDoor* Up = AKamraStairDoor::FindLevel(Weak.Get(), 1);
+		AKamraStairDoor* Down = AKamraStairDoor::FindLevel(Weak.Get(), 0);
+		if (!Up || !Down)
+		{
+			UE_LOG(LogKamra, Display, TEXT("KamraTravelTest: stairs FAIL (missing stair doors)"));
+			if (QuitWhenDone) { Weak->ConsoleCommand(TEXT("quit")); }
+			return;
+		}
+		Up->Climb(0);
+		FTimerHandle CheckStairs;
+		Weak->GetWorldTimerManager().SetTimer(CheckStairs, FTimerDelegate::CreateWeakLambda(Weak.Get(), [Weak, QuitWhenDone, bLift]()
+		{
+			if (!Weak.IsValid()) { return; }
+			AKamraStairDoor* D = AKamraStairDoor::FindLevel(Weak.Get(), 0);
+			APawn* P2 = Weak->GetPawn();
+			const bool bStairs = D && P2 && FVector::Dist2D(P2->GetActorLocation(), D->ExitPoint) < 150.0f;
+			UE_LOG(LogKamra, Display, TEXT("KamraTravelTest: stairs 3->G %s"), bStairs ? TEXT("PASS") : TEXT("FAIL"));
+			UE_LOG(LogKamra, Display, TEXT("KamraTravelTest: %s"), (bLift && bStairs) ? TEXT("PASS") : TEXT("FAIL"));
+			if (QuitWhenDone) { Weak->ConsoleCommand(TEXT("quit")); }
+		}), 4.0f, false);
+	}), 6.5f, false);
 }
 
 bool AKamraPlayerController::ShouldUseTouchControls() const

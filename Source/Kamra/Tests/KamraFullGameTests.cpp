@@ -319,4 +319,36 @@ bool FKamraPuzzleDocuments::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKamraRoomAdventures, "Kamra.Story.EveryRoomIsAnAdventure", FullFlags)
+bool FKamraRoomAdventures::RunTest(const FString& Parameters)
+{
+	const TArray<FKamraStory::FRoomAdventure>& Rooms = FKamraStory::RoomAdventures();
+	TestEqual(TEXT("Twelve guest rooms, twelve adventures"), Rooms.Num(), 12);
+	TSet<int32> Seen;
+	for (const FKamraStory::FRoomAdventure& A : Rooms)
+	{
+		TestFalse(FString::Printf(TEXT("%d unique"), A.Room), Seen.Contains(A.Room));
+		Seen.Add(A.Room);
+		TestTrue(FString::Printf(TEXT("%d is not a story room or a named room"), A.Room), A.Room != 316 && A.Room != 317 && A.Room != 319 && A.Room != 321);
+		TestFalse(TEXT("Title"), A.Title.IsEmpty());
+		TestFalse(TEXT("Teaser"), A.Teaser.IsEmpty());
+		TestTrue(TEXT("Creature"), A.Creature <= 4);
+		const bool bOwnDoc = FKamraStory::Documents().ContainsByPredicate([&A](const FKamraDocument& D) { return D.Chapter == 100 + A.Room; });
+		TestTrue(FString::Printf(TEXT("Room %d has a document of its own"), A.Room), bOwnDoc);
+		const FKamraExpeditionSpec Spec = UKamraRunSubsystem::MakeSpec(A.Room * 101 + 7, 3);
+		FString Why;
+		FKamraExpeditionSpec Room = Spec;
+		Room.Creature = static_cast<EKamraCreatureKind>(A.Creature);
+		Room.Room = A.Room;
+		bool bOk = false;
+		for (int32 Try = 0; Try < 20 && !bOk; ++Try)
+		{
+			bOk = AKamraExpedition::Validate(AKamraExpedition::Generate(Room), Why);
+			++Room.Seed;
+		}
+		TestTrue(FString::Printf(TEXT("Room %d can be finished (%s)"), A.Room, *Why), bOk);
+	}
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

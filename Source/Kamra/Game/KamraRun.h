@@ -77,6 +77,8 @@ struct FKamraExpeditionSpec
 	UPROPERTY(BlueprintReadWrite, Category = "Expedition") EKamraCreatureKind Creature = EKamraCreatureKind::Stiltwalker;
 	/** -1 for a non-story run. */
 	UPROPERTY(BlueprintReadWrite, Category = "Expedition") int32 Chapter = -1;
+	/** A guest room's own adventure (313...), or 0. */
+	UPROPERTY(BlueprintReadWrite, Category = "Expedition") int32 Room = 0;
 };
 
 /** Owns the current run across level loads. */
@@ -128,6 +130,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Run") void StartEndless();
 	UFUNCTION(BlueprintCallable, Category = "Run") void EnterChapter(int32 Chapter);
 	UFUNCTION(BlueprintCallable, Category = "Run") void EnterRandomRoom();
+	/** Through the bathroom door of a guest room: that room's own adventure. */
+	UFUNCTION(BlueprintCallable, Category = "Run") void EnterRoomAdventure(int32 Room);
+	static FName AdventureKey(int32 Room) { return FName(*FString::Printf(TEXT("Adventure_%d"), Room)); }
 
 	/** The player walked out through the expedition's exit door. */
 	UFUNCTION(BlueprintCallable, Category = "Run") void ExpeditionSurvived();
