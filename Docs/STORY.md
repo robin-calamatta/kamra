@@ -83,15 +83,20 @@ About 37 documents. **20 lie in the hotel and grounds**: the lobby desk, the gra
 | C: The Fire | The boiler: "Open every valve" | You burn it down and escape into the snow. The hotel is still standing; there is no fire. A heart monitor, then silence. |
 | D: The Missing Patient (secret) | Find **every document**, then the register shows a second entry: "Turn around" | PATIENT 015: EVELYN MERCER. "You finally found me." |
 
-## Still to build (beyond this pass)
+## Set pieces in the game
 
-- The labyrinth and the ward as their own expedition looks:
-  - outdoor stone rows in snow, with lanterns;
-  - tiled cells with observation glass.
-- Set pieces:
-  - the 14-seat dinner that says "You left her outside";
-  - the mirror where the reflection keeps moving after you stop;
-  - the lift that opens onto Ward C;
-  - the wet footprints, size eleven.
-- The opening drive (the radio, the woman by the road, "Danny" crossed out) and the closing window shot.
-- The Bellman as his own creature: tall, in a bellhop cap, rings a bell, moves when unobserved.
+- **The opening drive** (first play only), over black: the engine and wipers, the emergency broadcast, the woman by the road, DANNY crossed out. Later, from behind you: "We've been expecting you."
+- **The Bellman** (Night 2-4): appears at the far end of your view and rings his bell. He moves only when unwatched and returns you to the front desk.
+- **The hotel's voices** (Night 2+): telephones with no line, the PA, a child at the glass, Evelyn and Daniel arguing about whether she is real.
+- **Footprints** (Night 2+): wet, size eleven, on the floor behind you, along your own path.
+- **Mirrors** (story-room bathrooms): the reflection lags, wears a gown, has someone tall behind it.
+- **The lift** (end of the third-floor corridor): out of service until Night 3, then it opens onto Ward C, a floor that isn't in the building.
+- **The dinner** (Night 4, once): fourteen silent guests and Charlotte's empty chair. They turn while you look away: "You left her outside."
+- **The closing shot** (after Acceptance): Evelyn, tea, "I remember now", and the Bellman in the window's reflection.
+
+## Still to build
+
+- Proper models for the Crawlers, the Groundskeeper and the Waitress. The Drowned, the Shear and the Choir stand in for them.
+- The east wing as a place you can enter, with the burnt corridor where Evelyn says "You promised you wouldn't leave me here".
+- Room 312 at Night 4: Daniel's bedroom, the wet bed and the peeling wallpaper.
+- Voice acting. Everything is captioned text for now.

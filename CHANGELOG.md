@@ -10,6 +10,13 @@
 - Added README, CHANGELOG, Docs/DECISIONS, ASSET_INVENTORY and ASSET_LICENSES.
 - QA framework: `Docs/QA/TEST_PLAN.md`, per-milestone checklists `Docs/QA/CHECKLISTS/M1–M7.md`, `Docs/QA/AUTOMATION_SPECS.md` (`Kamra.*` tests for the dev session), and `Tools/QA/check-repo.ps1` static checks. GitHub labels for bug severity, area and milestone.
 
+### Set pieces (feature/opening, feature/setpieces)
+- **The opening drive** over black on the first play: radio static, the woman by the road, DANNY crossed out. Then "We've been expecting you."
+- **The lift to Ward C** (Night 3+): a real ward room off the map, with a patient facing the doors.
+- **Wet footprints** that follow your path (Night 2+).
+- **Mirrors** whose reflection doesn't keep up.
+- **The closing window shot** after the Acceptance ending.
+
 ### The story: the Bellwether (feature/polish)
 - **Robin's story, adapted** (Docs/STORY.md). Daniel Mercer's five-night inspection of the Bellwether Hotel becomes the discovery of Patient 014, Dr. Voss, Evelyn and Charlotte. The reading stays ambiguous: psychological, supernatural or conspiracy.
 - **Five nights, set by the evidence on the board.** Each night opens with a title card.
