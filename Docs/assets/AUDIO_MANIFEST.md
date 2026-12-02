@@ -14,7 +14,7 @@ Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9
 
 Licence for every row: **original, generated** — synthesised from scratch by the script above for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). Owned by the project; no attribution required.
 
-Total size: 117.3 MB across 82 files.
+Total size: 129.1 MB across 96 files.
 
 | File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |
 |---|---|---|---|---|---|---|---|
@@ -100,6 +100,20 @@ Total size: 117.3 MB across 82 files.
 | `MUS_Piano_Motif.wav` | stereo | 40.48 | no | -6.0 | Music: sparse low piano motif (original), about 40 s; title screen after the first death. | `mus_piano_motif()` | original, generated |
 | `MUS_Ending_Departure.wav` | stereo | 66.96 | no | -6.0 | Music: escape ending (original), about 60 s; bittersweet piano and pad, giving way to open wind. | `mus_ending_departure()` | original, generated |
 | `MUS_Ending_Residency.wav` | stereo | 61.86 | no | -6.0 | Music: 'you stay' ending (original), about 60 s; a slow waltz on a piano drifting out of tune over a low drone. | `mus_ending_residency()` | original, generated |
+| `SFX_Choir_Breath_Loop.wav` | mono | 6.00 | yes | -12.0 | The Choir nearby: many overlapping breaths, very quiet. Spatialised, 6 s loop. | `choir_breath()` | original, generated |
+| `SFX_Choir_Reveal.wav` | mono | 4.17 | no | -3.0 | The Choir turns towards the player: a chord of hums that slides apart out of tune. | `choir_reveal()` | original, generated |
+| `SFX_Choir_Lunge.wav` | mono | 1.76 | no | -3.0 | The Choir attacks: hum cluster spikes into a rushing breath, wild vibrato, air whoosh. | `choir_lunge()` | original, generated |
+| `SFX_Water_Wade_01.wav` | mono | 1.37 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=1)` | original, generated |
+| `SFX_Water_Wade_02.wav` | mono | 1.25 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=2)` | original, generated |
+| `SFX_Water_Wade_03.wav` | mono | 1.33 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=3)` | original, generated |
+| `SFX_Drowned_Surface.wav` | mono | 3.09 | no | -3.0 | The Drowned: something large breaks the water's surface, sheets of water fall back. | `drowned_surface()` | original, generated |
+| `SFX_Drowned_Grab.wav` | mono | 2.13 | no | -3.0 | The Drowned seizes the player: sudden splash, wet slap of a grip, churning drag. | `drowned_grab()` | original, generated |
+| `SFX_Water_Drip_Loop.wav` | mono | 8.00 | yes | -3.0 | Dripping water point source (flooded areas, bathrooms). 8 s exactly circular loop. | `water_drip()` | original, generated |
+| `SFX_Amb_Flooded_Loop.wav` | stereo | 30.00 | yes | -12.0 | Flooded-room expedition: lapping water, gurgles, dripping pipes, a large wet room. | `amb_flooded()` | original, generated |
+| `SFX_Familiar_Footsteps.wav` | mono | 3.28 | no | -3.0 | The Familiar: the player's own carpet footsteps, but slightly too slow. About 3 s. | `familiar_footsteps()` | original, generated |
+| `SFX_Familiar_Vanish.wav` | mono | 1.97 | no | -3.0 | The Familiar disappears: a soft intake of air, slight pressure dip. | `familiar_vanish()` | original, generated |
+| `SFX_Ending_DoorsOpen_Dawn.wav` | stereo | 14.00 | no | -3.0 | Escape ending (2D): heavy front doors unlatch and swing open onto quiet snow at dawn, birds far off. | `ending_doors_dawn()` | original, generated |
+| `SFX_UI_Back.wav` | mono | 0.21 | no | -6.0 | Menu back / cancel: a soft paper slide. | `ui_back()` | original, generated |
 
 ## Notes for import (Milestone 4)
 

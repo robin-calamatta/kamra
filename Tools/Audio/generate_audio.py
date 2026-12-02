@@ -2051,6 +2051,275 @@ def mus_ending_residency(rng):
 
 
 # ---------------------------------------------------------------------------
+# Batch 5: The Choir, The Drowned, The Familiar, dawn ending, UI back
+# ---------------------------------------------------------------------------
+
+def _hum(rng, f, amp):
+    """Wordless closed-mouth hum: band-limited glottal-like source through a
+    nasal murmur filter. f and amp are per-sample arrays."""
+    n = len(f)
+    f = f * (1 + 0.004 * np.sin(2 * np.pi * rng.uniform(4.8, 5.6) * tvec(n)) + 0.002 * control(rng, n, 6, -1, 1))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    src = sum(np.sin(k * phase) / k ** 1.3 for k in range(1, 22))
+    b, a = signal.iirnotch(900, 2, fs=SR)
+    v = signal.lfilter(b, a, reson(src, 270, 3) + 0.08 * reson(src, 2300, 8) + 0.5 * lp(src, 400))
+    return lp(v, 1200) * amp
+
+
+def _breath(rng, dur, shift=1.0, inhale=False):
+    m = secs(dur)
+    b = fft_gauss(white(rng, m), [(600 * shift, 1), (1200 * shift, .7), (2500 * shift, .35)], 0.3)
+    env = glide(m, [(0, 0), (.3, 1), (.7, .8), (1, 0)]) ** (1.5 if inhale else 1.0)
+    return rmsn(lp(b, 3500)) * env
+
+
+@sound("SFX_Choir_Breath_Loop", loop=True, target_db=AMBIENCE_DB,
+       use="The Choir nearby: many overlapping breaths, very quiet. Spatialised, 6 s loop.")
+def choir_breath(rng):
+    L, F, W = secs(6), secs(0.8), secs(0.5)
+    n = L + F + W
+    buf = np.zeros(n)
+    for _ in range(9):  # each throat keeps its own slow pace
+        shift = rng.uniform(0.8, 1.25)
+        t = rng.uniform(-1.0, 0.5)
+        while t < n / SR:
+            d = rng.uniform(0.9, 1.6)
+            if t + d > 0:
+                b = _breath(rng, d, shift, inhale=rng.random() < 0.5)
+                s = max(0.0, t)
+                place(buf, b[secs(s - t):], s, rng.uniform(0.3, 0.7))
+            t += d + rng.uniform(0.4, 1.2)
+    out = reverb(buf, room_ir(rng, 0.9, hf=0.4), wet=0.3)
+    return loopify(out[W:], L, F)[0]
+
+
+@sound("SFX_Choir_Reveal", use="The Choir turns towards the player: a chord of hums that slides apart out of tune.")
+def choir_reveal(rng):
+    n = secs(3.2)
+    buf = np.zeros(n)
+    m = secs(3.0)
+    for name, cents, g in (("D3", 40, 1), ("F3", -60, .8), ("A3", 25, .7), ("D4", -90, .5), ("A2", -20, .6)):
+        f = hz(name) * 2 ** (glide(m, [(0, 0), (.3, 0), (1, cents)]) / 1200)
+        amp = glide(m, [(0, 0), (.12, .8), (.5, 1), (.85, .9), (1, 0)])
+        place(buf, nrm(_hum(rng, f, amp)), rng.uniform(0, 0.08), g)
+    return reverb(buf, room_ir(rng, 1.4, hf=0.4), wet=0.3)
+
+
+@sound("SFX_Choir_Lunge", use="The Choir attacks: hum cluster spikes into a rushing breath, wild vibrato, air whoosh.")
+def choir_lunge(rng):
+    n = secs(1.8)
+    buf = np.zeros(n)
+    m = secs(1.1)
+    for name, g in (("D3", 1), ("D#3", .8), ("G#3", .7), ("A3", .6)):
+        f = hz(name) * 2 ** (glide(m, [(0, 0), (1, 200)]) / 1200)
+        f *= 1 + 0.03 * np.sin(2 * np.pi * rng.uniform(9, 13) * tvec(m))
+        amp = glide(m, [(0, 0), (.08, 1), (.7, .8), (1, 0)])
+        place(buf, nrm(_hum(rng, f, amp)), 0.0, g)
+    dur = m / SR
+
+    def rush(f, t):
+        k = np.clip(t / dur, 0, 1)
+        return np.interp(k, [0, .3, 1], [0, 1, 0]) * gauss_band(f, 700 * 4 ** k, 0.6)
+
+    place(buf, nrm(stft_shape(white(rng, m), rush, 1024)), 0.05, 1.2)
+    return reverb(buf, room_ir(rng, 0.9, hf=0.4), wet=0.2)
+
+
+def _bubbles(rng, count, span, lo=300, hi=1500, g=1.0):
+    """A cluster of small bubble 'blips' (pitch rises as each bubble resonates)."""
+    buf = np.zeros(secs(span + 0.1))
+    for _ in range(count):
+        m = secs(0.05)
+        t = tvec(m)
+        f0 = rng.uniform(lo, hi)
+        f = f0 * (1 + 0.6 * np.minimum(t / 0.02, 1))
+        b = np.sin(2 * np.pi * np.cumsum(f) / SR) * decay_env(m, rng.uniform(0.015, 0.035), 0.0008)
+        place(buf, b, rng.uniform(0, span) ** 1.0, g * rng.uniform(0.2, 1.0))
+    return buf
+
+
+def _splash(rng, dur, cutoff=5000):
+    m = secs(dur)
+    s = lp(bp(white(rng, m), 300, 9000), cutoff) * decay_env(m, dur * 0.6, 0.004)
+    return s * (1 + 0.6 * control(rng, m, 70, -1, 1))
+
+
+@sound("SFX_Water_Wade_{v:02d}", variants=[1, 2, 3],
+       use="Player footstep in shin-deep water (flooded areas). Randomise among 01-03.")
+def water_wade(rng, variant):
+    buf = np.zeros(secs(1.2))
+    m = secs(0.45)
+    push = lp(pink(rng, m), 900) * glide(m, [(0, 0), (.4, 1), (1, 0)])  # leg drives through
+    place(buf, rmsn(push), 0.0, 0.25)
+    place(buf, nrm(_splash(rng, rng.uniform(0.18, 0.3))), 0.18, 0.8)
+    place(buf, nrm(_bubbles(rng, rng.integers(15, 30), 0.4)), 0.2, 0.5)
+    place(buf, nrm(lp(burst(rng, 0.05, 0.03), 200)), 0.2, 0.4)  # foot meets floor under water
+    return reverb(buf, room_ir(rng, 1.0, hf=0.6), wet=0.2)
+
+
+@sound("SFX_Drowned_Surface", use="The Drowned: something large breaks the water's surface, sheets of water fall back.")
+def drowned_surface(rng):
+    buf = np.zeros(secs(3.0))
+    m = secs(0.8)
+    place(buf, nrm(np.sin(2 * np.pi * 38 * tvec(m)) * hump(m, 2)), 0.0, 0.7)  # displacement
+    place(buf, nrm(_splash(rng, 0.5, 6000)), 0.15, 1.0)
+    place(buf, nrm(_bubbles(rng, 120, 1.0, 200, 1200)), 0.1, 0.6)
+    m = secs(1.4)
+    fall = lp(bp(white(rng, m), 400, 8000), 5000) * glide(m, [(0, 1), (.3, .7), (1, 0)])
+    fall *= 0.4 + 0.6 * control(rng, m, 25)  # broken streams
+    place(buf, rmsn(lp(fall, 3000)), 0.45, 0.25)
+    for _ in range(25):  # big drops
+        place(buf, nrm(_splash(rng, 0.04, 4000)), rng.uniform(0.6, 2.2), rng.uniform(.1, .35))
+    return reverb(buf, room_ir(rng, 1.8, hf=0.55), wet=0.3)
+
+
+@sound("SFX_Drowned_Grab", use="The Drowned seizes the player: sudden splash, wet slap of a grip, churning drag.")
+def drowned_grab(rng):
+    buf = np.zeros(secs(1.8))
+    place(buf, nrm(_splash(rng, 0.25, 7000)), 0.0, 1.0)
+    slap = mix(nrm(lp(burst(rng, 0.008, 0.003), 3000)), 0.6 * nrm(lp(burst(rng, 0.04, 0.02), 250)))
+    place(buf, slap, 0.06, 0.9)
+    m = secs(1.0)
+    churn = lp(pink(rng, m), 1200) * glide(m, [(0, 0), (.2, 1), (1, 0)]) * (1 + 0.6 * control(rng, m, 8, -1, 1))
+    place(buf, rmsn(churn), 0.15, 0.3)
+    place(buf, nrm(_bubbles(rng, 60, 0.9, 200, 900)), 0.15, 0.5)
+    return reverb(buf, room_ir(rng, 1.4, hf=0.55), wet=0.25)
+
+
+@sound("SFX_Water_Drip_Loop", loop=True,
+       use="Dripping water point source (flooded areas, bathrooms). 8 s exactly circular loop.")
+def water_drip(rng):
+    L = secs(8)
+
+    def events(buf):
+        for _ in range(3):
+            period = rng.uniform(0.9, 2.6)
+            t = rng.uniform(0, period)
+            while t < 8:
+                place(buf, _drip(rng), t, rng.uniform(.5, 1.0))
+                t += period * rng.uniform(0.9, 1.1)
+
+    ev = _events_loop(L, secs(0.5), events)[0]
+    ev = wrap_tail(reverb(ev, room_ir(rng, 1.2, hf=0.8), wet=0.4), L)
+    floor = fft_band(pink(rng, L), 200, 3000)
+    return ev + 0.004 * rmsn(floor) * np.max(np.abs(ev))
+
+
+@sound("SFX_Amb_Flooded_Loop", loop=True, stereo=True, target_db=AMBIENCE_DB,
+       use="Flooded-room expedition: lapping water, gurgles, dripping pipes, a large wet room.")
+def amb_flooded(rng):
+    T = 30
+    L, F, W = secs(T), secs(3), secs(2)
+    n = L + F + W
+    out = np.zeros((2, n))
+    for ch in range(2):
+        waves = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(0.35 + 0.15 * control(rng, n, 0.2)) / SR) ** 2
+        lap = lp(bp(white(rng, n), 150, 2500), 1500) * waves * (1 + 0.5 * control(rng, n, 10, -1, 1))
+        out[ch] = rmsn(lp(pink(rng, n), 300)) + db(-3) * rmsn(lap)
+    out = loopify(out[:, W:], L, F)
+    wet_room = room_ir(rng, 1.8, hf=0.6, stereo=True)
+
+    def events(buf):
+        for _ in range(3):
+            pan = rng.uniform(-.8, .8)
+            period = rng.uniform(1.2, 3.5)
+            t = rng.uniform(0, period)
+            while t < T:
+                place(buf, _drip(rng), t, rng.uniform(.4, .9), pan=pan)
+                t += period * rng.uniform(0.85, 1.15)
+        for _ in range(6):  # gurgles
+            place(buf, nrm(_bubbles(rng, rng.integers(8, 20), 0.4, 150, 700)), rng.uniform(0, T), 0.5,
+                  pan=rng.uniform(-.8, .8))
+        for _ in range(2):  # pipe knocks
+            c = strike(lp(burst(rng, 0.01, 0.004), 1200), metal(rng, rng.uniform(200, 300), 0.3), 1.0)
+            place(buf, nrm(c), rng.uniform(0, T), 0.4, pan=rng.uniform(-.6, .6))
+
+    ev = wrap_tail(reverb(_events_loop(L, secs(1), events), wet_room, wet=0.5), L)
+    return out + db(-5) * np.max(np.abs(out)) * nrm(ev)
+
+
+@sound("SFX_Familiar_Footsteps", use="The Familiar: the player's own carpet footsteps, but slightly too slow. About 3 s.")
+def familiar_footsteps(rng):
+    buf = np.zeros(secs(3.6))
+    cadence = 0.68  # the player's walk is about 0.5 s per step
+    for i in range(5):
+        v = i % 4 + 1
+        step = footstep_carpet(rng_for(f"SFX_Footstep_Carpet_{v:02d}"), v)  # identical to the player's
+        place(buf, nrm(step), 0.02 + i * cadence * rng.uniform(0.98, 1.02), 0.9 * rng.uniform(0.9, 1.0))
+    return buf
+
+
+@sound("SFX_Familiar_Vanish", use="The Familiar disappears: a soft intake of air, slight pressure dip.")
+def familiar_vanish(rng):
+    buf = np.zeros(secs(1.6))
+    m = secs(0.9)
+    dur = m / SR
+
+    def gain(f, t):
+        k = np.clip(t / dur, 0, 1)
+        return k ** 2 * np.clip((1 - k) / 0.08, 0, 1) * gauss_band(f, 500 * 3 ** k, 1.0)
+
+    place(buf, nrm(stft_shape(pink(rng, m), gain, 1024)), 0.02, 1.0)
+    m = secs(0.5)
+    place(buf, nrm(np.sin(2 * np.pi * 34 * tvec(m)) * hump(m, 2)), 0.7, 0.4)
+    return reverb(buf, room_ir(rng, 1.0, hf=0.4), wet=0.25)
+
+
+def _distant_bird(rng):
+    """A generic synthetic chirp phrase: FM sweeps, not modelled on any species."""
+    out = np.zeros(secs(1.2))
+    t = 0.0
+    base = rng.uniform(2800, 4200)
+    for _ in range(rng.integers(2, 5)):
+        m = secs(rng.uniform(0.05, 0.12))
+        f = base * glide(m, [(0, 1), (.5, rng.uniform(1.1, 1.4)), (1, rng.uniform(0.8, 1.0))])
+        f *= 1 + 0.03 * np.sin(2 * np.pi * rng.uniform(30, 60) * tvec(m))
+        place(out, np.sin(2 * np.pi * np.cumsum(f) / SR) * hump(m, 1.5), t, rng.uniform(.5, 1))
+        t += m / SR + rng.uniform(0.04, 0.12)
+    return out
+
+
+@sound("SFX_Ending_DoorsOpen_Dawn", stereo=True,
+       use="Escape ending (2D): heavy front doors unlatch and swing open onto quiet snow at dawn, birds far off.")
+def ending_doors_dawn(rng):
+    n = secs(14.0)
+    out = np.zeros((2, n))
+    for pan, t0 in ((-0.4, 0.3), (0.4, 0.45)):  # two door leaves
+        place(out, _latch(rng, 1400), t0, 0.7, pan=pan)
+        c = creak(rng, 1.8, glide(secs(1.8), [(0, 20), (.3, 60), (.7, 45), (1, 15)]),
+                  [(140, 4, .6), (300, 5, .5), (760, 12, 1), (1500, 14, .5)], jitter=0.25)
+        place(out, nrm(c), t0 + 0.2, 0.45, pan=pan)
+    m = n - secs(0.8)
+    k = glide(m, [(0, 0), (.25, 1), (1, 1)])  # outside opening up
+    for ch in range(2):
+        g = control(rng, m, 0.2)
+
+        def wind(f, t, g=g):
+            fc = 150 + 400 * at(g, t)
+            return (0.5 + 0.5 * at(g, t)) / np.sqrt(1 + (f / fc) ** 4) * (f > 25)
+
+        w = rmsn(stft_shape(pink(rng, m), wind))
+        snow = rmsn(lp(bp(white(rng, m), 3000, 9000), 6000)) * 0.03
+        out[ch, secs(0.8):] += 0.2 * (w + snow) * k
+    for _ in range(9):
+        b = lp(_distant_bird(rng), 5000)
+        place(out, 0.04 * nrm(b), rng.uniform(3.5, 12.5), pan=rng.uniform(-.9, .9))
+    out = reverb(out, room_ir(rng, 1.5, hf=0.5, stereo=True), wet=0.2)[:, :n]
+    fo = secs(1.5)
+    out[:, -fo:] *= np.cos(0.5 * np.pi * np.linspace(0, 1, fo))
+    return out
+
+
+@sound("SFX_UI_Back", target_db=-6.0, use="Menu back / cancel: a soft paper slide.")
+def ui_back(rng):
+    buf = np.zeros(secs(0.3))
+    m = secs(0.13)
+    place(buf, nrm(bp(white(rng, m), 1500, 7000) * glide(m, [(0, 0), (.3, 1), (1, 0)])), 0.003, 1.0)
+    place(buf, nrm(lp(burst(rng, 0.01, 0.004), 1500)), 0.12, 0.25)
+    return buf
+
+
+# ---------------------------------------------------------------------------
 # Finishing, checks, output
 # ---------------------------------------------------------------------------
 
@@ -2151,6 +2420,10 @@ def main(argv=None):
 
 
 AUDITION_GROUPS = [
+    ("The Choir", ("Choir",)),
+    ("The Drowned", ("Water_", "Drowned", "Flooded")),
+    ("The Familiar", ("Familiar",)),
+    ("Endings", ("Ending_Doors",)),
     ("The Shear", ("Shear",)),
     ("Hollow Guests & Attendant", ("Hollow", "Attendant")),
     ("Hub", ("Elevator", "EvidenceBoard", "Register", "Key_Handover")),
