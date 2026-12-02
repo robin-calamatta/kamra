@@ -9,6 +9,9 @@
 #include "Engine/StaticMesh.h"
 #include "Game/KamraStory.h"
 #include "Game/KamraRun.h"
+#include "EngineUtils.h"
+#include "Debug/KamraPhotoTour.h"
+#include "Interaction/KamraDoor.h"
 #include "GameFramework/PlayerController.h"
 #include "KamraCameraManager.h"
 #include "KamraGameMode.h"
@@ -662,6 +665,10 @@ void AKamraBellman::Vanish()
 
 bool AKamraBellman::TryAppear(APawn* Pawn)
 {
+	for (TActorIterator<AKamraPhotoTour> It(GetWorld()); It; ++It)
+	{
+		return false; // not while the QA camera is touring the building
+	}
 	// At the far end of where you are looking: a corridor end, the other side of a hall.
 	const FVector Eye = Pawn->GetActorLocation() + FVector(0, 0, 60.0f);
 	const float BaseYaw = Pawn->GetControlRotation().Yaw;
@@ -774,29 +781,44 @@ AKamraLift::AKamraLift()
 
 FText AKamraLift::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
-	return LOCTEXT("CallLift", "Call the lift");
+	return bGoingDown ? LOCTEXT("LiftDown", "Call the lift (ground floor)") : LOCTEXT("LiftUp", "Call the lift (third floor)");
 }
 
 void AKamraLift::Interact_Implementation(AActor* Interactor)
 {
-	StoryPlayUI(this, TEXT("SFX_Elevator_Ding"), 0.7f);
-	const int32 Stage = FKamraStory::Stage(this);
 	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
-	if (Stage < 2 || !Pawn)
+	if (!Pawn)
 	{
-		static const TCHAR* Lines[] = {
-			TEXT("Far above, something mechanical starts, then stops."),
-			TEXT("OUT OF SERVICE, says a card in the brass frame. The ink is wet."),
-			TEXT("The indicator needle swings to a number that is not on the dial, and back."),
-		};
-		AKamraHUD::ShowMessageFor(this, FText::FromString(Lines[Calls++ % 3]), 4.0f);
+		return;
+	}
+	// A real lift: doors, the ride, the other floor. From Night 3 it stops somewhere first.
+	bRiding = true;
+	StoryPlayUI(this, TEXT("SFX_Elevator_Ding"), 0.7f);
+	StoryPlayUI(this, TEXT("SFX_Elevator_Doors"), 0.8f);
+	if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.6f); }
+	const bool bWard = FKamraStory::Stage(this) >= 2;
+	TWeakObjectPtr<AKamraLift> Weak(this);
+	auto Arrive = [Weak]()
+	{
+		AKamraLift* Me = Weak.Get();
+		APawn* P = Me ? UGameplayStatics::GetPlayerPawn(Me, 0) : nullptr;
+		if (!P) { return; }
+		P->SetActorLocation(Me->ReturnSpot, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Me->ReturnYaw, 0)); }
+		StoryPlayUI(Me, TEXT("SFX_Elevator_Ding"), 0.8f);
+		if (AKamraHUD* HUD = StoryHUD(Me)) { HUD->FadeTo(0.0f, 1.0f); }
+		Me->bRiding = false;
+	};
+	if (!bWard)
+	{
+		StoryPlayUI(this, TEXT("SFX_Elevator_Travel_Loop"), 0.5f);
+		AKamraHUD::ShowCaptionFor(this, bGoingDown ? LOCTEXT("RideDown", "The lift sinks, slowly. The needle passes 2, then 1, then G.")
+		                                            : LOCTEXT("RideUp", "The lift climbs. The needle passes 1, then 2, then 3, and wavers a moment past it."));
+		FTimerHandle Ride;
+		GetWorldTimerManager().SetTimer(Ride, FTimerDelegate::CreateWeakLambda(this, Arrive), 2.6f, false);
 		return;
 	}
 	// The doors open onto the floor that was painted over.
-	bRiding = true;
-	StoryPlayUI(this, TEXT("SFX_Elevator_Doors"), 0.8f);
-	if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.6f); }
-	TWeakObjectPtr<AKamraLift> Weak(this);
 	FTimerHandle Open;
 	GetWorldTimerManager().SetTimer(Open, FTimerDelegate::CreateWeakLambda(this, [Weak]()
 	{
@@ -810,23 +832,20 @@ void AKamraLift::Interact_Implementation(AActor* Interactor)
 		FKamraFractureFX::Pulse(Self, 0.9f);
 	}), 0.7f, false);
 	FTimerHandle Close;
-	GetWorldTimerManager().SetTimer(Close, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+	GetWorldTimerManager().SetTimer(Close, FTimerDelegate::CreateWeakLambda(this, [Weak, Arrive]()
 	{
 		AKamraLift* Self = Weak.Get();
 		if (!Self) { return; }
 		StoryPlayUI(Self, TEXT("SFX_Elevator_Ding"), 0.8f);
 		if (AKamraHUD* HUD = StoryHUD(Self)) { HUD->FadeTo(1.0f, 0.4f); }
 		FTimerHandle Back;
-		Self->GetWorldTimerManager().SetTimer(Back, FTimerDelegate::CreateWeakLambda(Self, [Weak]()
+		Self->GetWorldTimerManager().SetTimer(Back, FTimerDelegate::CreateWeakLambda(Self, [Weak, Arrive]()
 		{
-			AKamraLift* Me = Weak.Get();
-			APawn* P = Me ? UGameplayStatics::GetPlayerPawn(Me, 0) : nullptr;
-			if (!P) { return; }
-			P->SetActorLocation(Me->ReturnSpot, false, nullptr, ETeleportType::TeleportPhysics);
-			if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, Me->ReturnYaw, 0)); }
-			if (AKamraHUD* HUD = StoryHUD(Me)) { HUD->FadeTo(0.0f, 1.0f); }
-			AKamraHUD::ShowCaptionFor(Me, LOCTEXT("WardClose", "The doors close. OUT OF SERVICE, says the card. You are standing in the corridor, and your shoes are wet."));
-			Me->bRiding = false;
+			Arrive();
+			if (Weak.IsValid())
+			{
+				AKamraHUD::ShowCaptionFor(Weak.Get(), LOCTEXT("WardClose", "The doors close, and open again on the floor you asked for. Your shoes are wet."));
+			}
 		}), 0.5f, false);
 	}), 0.7f + SecondsOnTheWard, false);
 }
@@ -1012,7 +1031,7 @@ void AKamraRoom312Night::Tick(float DeltaSeconds)
 	else if (Beat == 1 && Timer > 9.0f)
 	{
 		Beat = 2;
-		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Promise", "Evelyn, very close behind you: \"You promised you wouldn't leave me here.\""));
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Promise", "Somewhere far below you, a woman is screaming. It is coming from the east wing."));
 		FKamraFractureFX::Pulse(this, 1.0f);
 	}
 	else if (Beat == 2 && Timer > 15.0f)
@@ -1021,6 +1040,114 @@ void AKamraRoom312Night::Tick(float DeltaSeconds)
 		if (Glow) { Glow->SetIntensity(0.0f); }
 		bActive = false;
 		if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("Room312Smoke")); }
+	}
+}
+
+// ------------------------------------------------------------------ The east wing
+
+void AKamraStoryLock::BeginPlay()
+{
+	Super::BeginPlay();
+	if (Door)
+	{
+		if (FKamraStory::Stage(this) >= OpensAtStage)
+		{
+			Door->Unlock();
+		}
+		else
+		{
+			Door->Lock();
+			Door->LockedMessage = LOCTEXT("EastLocked", "EAST WING - CLOSED BY ORDER OF THE DIRECTOR. The paint on the door is blistered, as if from heat.");
+		}
+	}
+}
+
+AKamraEastWingEnd::AKamraEastWingEnd()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.05f;
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	SetRootComponent(Figure);
+	Figure->SetStaticMesh(Cylinder.Get());
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Fire = CreateDefaultSubobject<UPointLightComponent>(TEXT("Fire"));
+	Fire->SetupAttachment(Figure);
+	Fire->SetRelativeLocation(FVector(0, 0, 120.0f));
+	Fire->SetIntensityUnits(ELightUnits::Candelas);
+	Fire->SetIntensity(0.0f);
+	Fire->SetLightColor(FLinearColor(1.0f, 0.38f, 0.1f));
+	Fire->SetAttenuationRadius(1400.0f);
+}
+
+void AKamraEastWingEnd::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMesh* Model = StoryMesh(TEXT("SM_HollowGuest_B")))
+	{
+		Figure->SetStaticMesh(Model);
+		Figure->SetRelativeScale3D(FVector(0.92f));
+		if (UMaterialInterface* Shadow = StorySurface(TEXT("MI_Skin_Shadow"))) { Figure->SetMaterialByName(TEXT("M_Porcelain"), Shadow); }
+		if (UMaterialInterface* White = StorySurface(TEXT("MI_Linen_Ivory"))) { Figure->SetMaterialByName(TEXT("M_Fabric_ForestGreen"), White); }
+	}
+	UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+	const bool bReady = bForce || (Profile && FKamraStory::Stage(this) >= 3 && !Profile->HasDiscovery(TEXT("EastWingSeen")));
+	SetActorHiddenInGame(!bReady);
+	Beat = bReady ? 0 : -1;
+}
+
+void AKamraEastWingEnd::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Beat < 0 || !Pawn)
+	{
+		return;
+	}
+	const float Distance = FVector::Dist2D(Pawn->GetActorLocation(), GetActorLocation());
+	Timer += DeltaSeconds;
+	switch (Beat)
+	{
+	case 0:
+		if (Distance < 650.0f)
+		{
+			// She turns.
+			const FVector To = Pawn->GetActorLocation() - GetActorLocation();
+			SetActorRotation(FRotator(0, To.Rotation().Yaw + 90.0f, 0)); // the kit faces -Y
+			StoryPlayUI(this, TEXT("SFX_Scare_Sting_01"), 0.8f);
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("EastTurn", "She turns. It is Evelyn. \"You promised you wouldn't leave me here.\""));
+			FKamraFractureFX::Pulse(this, 1.0f);
+			Beat = 1;
+			Timer = 0.0f;
+		}
+		break;
+	case 1:
+		// The building shakes. The walls begin to burn.
+		Fire->SetIntensity(FMath::Min(60.0f, Timer * 22.0f) * (0.75f + 0.25f * FMath::PerlinNoise1D(GetWorld()->GetTimeSeconds() * 6.0f)));
+		if (FMath::Fmod(Timer, 0.6f) < DeltaSeconds) { FKamraFractureFX::Pulse(this, 0.8f); }
+		if (Timer > 3.2f)
+		{
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(1.0f, 0.4f); }
+			Beat = 2;
+			Timer = 0.0f;
+		}
+		break;
+	case 2:
+		if (Timer > 1.4f)
+		{
+			// You wake in your room. The paperwork says 1978. The reflection is smiling.
+			Pawn->SetActorLocation(WakeSpot, false, nullptr, ETeleportType::TeleportPhysics);
+			if (AController* C = Pawn->GetController()) { C->SetControlRotation(FRotator(0, WakeYaw, 0)); }
+			Fire->SetIntensity(0.0f);
+			SetActorHiddenInGame(true);
+			if (AKamraHUD* HUD = StoryHUD(this)) { HUD->FadeTo(0.0f, 3.0f); }
+			AKamraHUD::ShowCaptionFor(this, LOCTEXT("EastWake", "You wake in Room 312. The paperwork on the dresser says December 14, 1978. In the mirror, your reflection is smiling. You are not."));
+			if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this)) { Profile->RecordDiscovery(TEXT("EastWingSeen")); }
+			Beat = -1;
+		}
+		break;
+	default:
+		break;
 	}
 }
 

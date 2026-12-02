@@ -228,6 +228,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") FVector ReturnSpot = FVector(3850, 2650, 100);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float ReturnYaw = 180.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") float SecondsOnTheWard = 9.0f;
+	/** For the floor announcement. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lift") bool bGoingDown = true;
 
 	virtual bool CanInteract_Implementation(AActor* Interactor) const override { return !bRiding; }
 	virtual void Interact_Implementation(AActor* Interactor) override;
@@ -265,8 +267,8 @@ private:
 
 /**
  * Room 312, Night 4 ("Return to Room 312." / "Don't go to Room 312."). It smells of smoke; the cot is soaked;
- * firelight flickers under the door from a corridor that is not on fire; Evelyn, from behind you:
- * "You promised you wouldn't leave me here." Once.
+ * firelight flickers under the door from a corridor that is not on fire; then, far below, a woman screaming in the
+ * east wing. Once.
  */
 UCLASS()
 class KAMRA_API AKamraRoom312Night : public AActor
@@ -291,4 +293,46 @@ private:
 	int32 Beat = -1;
 	float Timer = 0.0f;
 	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Glow;
+};
+
+/** Keeps a door locked until the story reaches a night (the east wing: "Do not enter", until Night 4). */
+UCLASS()
+class KAMRA_API AKamraStoryLock : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock") TObjectPtr<class AKamraDoor> Door;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lock") int32 OpensAtStage = 3;
+
+protected:
+	virtual void BeginPlay() override;
+};
+
+/**
+ * The end of the east wing, Night 4 (once). A woman at the far end of the smoke, her back to you. Close enough, she
+ * turns: Evelyn. "You promised you wouldn't leave me here." The walls start to burn; black; you wake in Room 312.
+ */
+UCLASS()
+class KAMRA_API AKamraEastWingEnd : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraEastWingEnd();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "EastWing") TObjectPtr<UStaticMeshComponent> Figure;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "EastWing") TObjectPtr<class UPointLightComponent> Fire;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EastWing") FVector WakeSpot = FVector(-650, 2200, 100);
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EastWing") float WakeYaw = 180.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "EastWing") bool bForce = false;
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	int32 Beat = -1;
+	float Timer = 0.0f;
 };

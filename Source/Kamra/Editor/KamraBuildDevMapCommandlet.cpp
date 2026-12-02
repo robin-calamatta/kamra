@@ -1130,7 +1130,7 @@ namespace KamraDevMap
 		// ---- The story (Docs/STORY.md): the people, the papers, the voices, and where it can end
 		struct FResidentSpot { int32 Who; FVector At; float Yaw; FVector Ghost; };
 		const FResidentSpot Residents[] = {
-			{ 0, FVector(3200, -870, 95), -90.0f, FVector(-200, -270, 95) },  // Mr. Harrow, at the ballroom piano, his back to you
+			{ 0, FVector(2650, -875, 95), -90.0f, FVector(-200, -270, 95) },  // Mr. Harrow, at the ballroom piano, his back to you
 			{ 1, FVector(4600, 300, 95), 180.0f, FVector(-200, -170, 95) },   // Arthur Bell, by the boiler
 			{ 2, FVector(-2650, -500, 95), 0.0f, FVector(-200, -70, 95) },    // Evelyn, by the library fire
 		};
@@ -1355,6 +1355,7 @@ namespace KamraDevMap
 		Builder.PropCounter = 0;
 
 		Build(Builder);
+		KamraValidateLayout(World);
 
 		MapPackage->MarkPackageDirty();
 		const bool bSaved = SaveAssetPackage(MapPackage, World, FPackageName::GetMapPackageExtension());
