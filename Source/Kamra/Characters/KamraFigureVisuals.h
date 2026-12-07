@@ -114,5 +114,6 @@ private:
 	TMap<FName, TSubclassOf<AActor>> LoadedClasses;
 	FDelegateHandle SpawnHandle;
 	float SweepTimer = 0.0f;
+	bool bWarnedCap = false;
 	FRandomStream Random;
 };

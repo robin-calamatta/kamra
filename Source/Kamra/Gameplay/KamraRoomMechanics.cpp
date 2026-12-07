@@ -522,7 +522,7 @@ void AKamraRoomChain::PartUsed(AKamraChainPart* Part)
 		else
 		{
 			OrderProgress = 0;
-			Play2D(this, TEXT("SFX_Door_Locked_Rattle"), 0.6f);
+			KamraChainLocal::Play2D(this, TEXT("SFX_Door_Locked_Rattle"), 0.6f);
 			AKamraFearDirector::Startle(this, 0.25f);
 			Say(this, bTooSoon ? LOCTEXT("TooSoon", "Too soon. It's ruined. Start again, and count this time.") : LOCTEXT("WrongOrder", "Wrong. Everything goes back the way it was, and something in the room laughs."), 4.0f);
 		}
@@ -571,7 +571,7 @@ void AKamraRoomChain::SolveStage()
 	const FKamraStageDef* S = Current();
 	if (!S) { return; }
 	Say(this, S->Done, 8.0f);
-	Play2D(this, TEXT("SFX_Door_Unlock"), 0.8f);
+	KamraChainLocal::Play2D(this, TEXT("SFX_Door_Unlock"), 0.8f);
 	for (AKamraChainPart* P : Parts) { if (P && P->StageIndex == Stage) { P->bDone = true; } }
 	const FKamraChainDef* D = Def();
 	if (D && Stage + 1 < D->Stages.Num())
@@ -599,7 +599,7 @@ void AKamraRoomChain::Remember()
 	{
 		if (AKamraHUD* HUD = Cast<AKamraHUD>(PC->GetHUD())) { HUD->FadeTo(0.85f, 1.2f); }
 	}
-	Play2D(this, TEXT("SFX_Whispers_Loop"), 0.5f);
+	KamraChainLocal::Play2D(this, TEXT("SFX_Whispers_Loop"), 0.5f);
 	if (Pawn)
 	{
 		for (int32 I = 0; I < D->Tableau.Num(); ++I)
@@ -644,7 +644,7 @@ void AKamraRoomChain::Remember()
 				Inventory->AddItem(Memory);
 			}
 		}
-		Play2D(this, TEXT("SFX_Death_Sting"), 0.7f);
+		KamraChainLocal::Play2D(this, TEXT("SFX_Death_Sting"), 0.7f);
 		AKamraFearDirector::Startle(this, 0.9f);
 		Say(this, LOCTEXT("Wakes", "Something in the room wakes up. The way out is open. Run."), 6.0f);
 		for (TActorIterator<AKamraStiltwalker> It(GetWorld()); It; ++It) { It->Hunt(); }
@@ -678,7 +678,7 @@ void AKamraRoomChain::Tick(float DeltaSeconds)
 		{
 			WaitSpoken = Said;
 			AKamraHUD::ShowCaptionFor(this, FText::Format(LOCTEXT("WaitCount", "...{0}..."), Said));
-			if (Said == 12) { AKamraFearDirector::Startle(this, 0.3f); Play2D(this, TEXT("SFX_Creature_Step_02"), 0.6f); }
+			if (Said == 12) { AKamraFearDirector::Startle(this, 0.3f); KamraChainLocal::Play2D(this, TEXT("SFX_Creature_Step_02"), 0.6f); }
 		}
 		if (WaitLeft <= 0.0f) { WaitLeft = -1.0f; SolveStage(); }
 	}

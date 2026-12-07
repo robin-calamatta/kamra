@@ -141,6 +141,11 @@ void UKamraFigureVisualsSubsystem::ConsiderComponent(UStaticMeshComponent* Compo
 		{
 			Apply(Component, MeshName, *Visual);
 		}
+		else if (!bWarnedCap)
+		{
+			bWarnedCap = true;
+			UE_LOG(LogKamraFigures, Log, TEXT("Figure cap (%d) reached; %s stays a placeholder."), Data->MaxLiveFigures, *MeshName.ToString());
+		}
 	}
 }
 
@@ -173,6 +178,7 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	AActor* Replacement = GetWorld()->SpawnActor<AActor>(Class, Component->GetComponentTransform(), Params);
 	if (!Replacement)
 	{
+		UE_LOG(LogKamraFigures, Warning, TEXT("Figure %s: could not spawn %s."), *MeshName.ToString(), *Class->GetName());
 		return;
 	}
 	Replacement->Tags.Add(TEXT("KamraFigureReplacement"));
@@ -235,6 +241,8 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 
 	SyncVisibility(Component, Replacement);
 	Applied.Add(Component, Entry);
+	UE_LOG(LogKamraFigures, Log, TEXT("Figure %s on %s -> %s at %s (%d live)."), *MeshName.ToString(), *GetNameSafe(Component->GetOwner()),
+		*Class->GetName(), *Replacement->GetActorLocation().ToCompactString(), Applied.Num());
 }
 
 void UKamraFigureVisualsSubsystem::Remove(UStaticMeshComponent* Component, FApplied& Entry, bool bRestorePlaceholder)
