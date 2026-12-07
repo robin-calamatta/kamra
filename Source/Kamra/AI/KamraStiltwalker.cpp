@@ -516,6 +516,31 @@ bool AKamraStiltwalker::MoveAlongPath(float Speed, float DeltaSeconds)
 		return true;
 	}
 	const FVector Next = PathPoints[PathIndex];
+	// A link to another floor: it goes by the service stairs - out of sight for a few seconds, then out of the stair
+	// door on the other floor (you hear it climbing).
+	const float FeetZ = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (FMath::Abs(Next.Z - FeetZ) > 200.0f)
+	{
+		if (StairTimer < 0.0f)
+		{
+			StairTimer = 3.5f;
+			SetActorHiddenInGame(true);
+			SetActorEnableCollision(false);
+			PlaySoftSound(ChargeSound, GetActorLocation(), 0.5f);
+		}
+		StairTimer -= DeltaSeconds;
+		if (StairTimer > 0.0f)
+		{
+			return false;
+		}
+		StairTimer = -1.0f;
+		SetActorLocation(Next + FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 5.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorHiddenInGame(false);
+		SetActorEnableCollision(true);
+		++PathIndex;
+		StuckTimer = 0.0f;
+		return !PathPoints.IsValidIndex(PathIndex);
+	}
 	const float Dist2D = FVector::Dist2D(Next, GetActorLocation());
 	const bool bLast = PathIndex == PathPoints.Num() - 1;
 	if (Dist2D < (bLast ? 70.0f : 85.0f))

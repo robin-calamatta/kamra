@@ -4,6 +4,7 @@
 
 #include "Camera/CameraActor.h"
 #include "Components/SpotLightComponent.h"
+#include "GameFramework/HUD.h"
 #include "Gameplay/KamraHidingSpot.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -88,6 +89,8 @@ TArray<FKamraPhotoView> AKamraPhotoTour::DevMapViews()
 		{ TEXT("Grounds_Labyrinth"),   FVector(2200, 3700, 180), FVector(2200, 4700, 150) },
 		{ TEXT("Grounds_ServiceYard"), FVector(6000, -3500, 200), FVector(6800, -2600, 120) },
 		{ TEXT("Grounds_East"),        FVector(8400, -4800, 250), FVector(6000, 0, 300) },
+		{ TEXT("Stairwell_Up"),        FVector(-8900, -2780, 1240), FVector(-8500, -2780, 1700) },
+		{ TEXT("Stairwell_Landing"),   FVector(-8600, -2680, 1260), FVector(-9000, -2780, 1240) },
 	};
 }
 
@@ -134,6 +137,27 @@ void AKamraPhotoTour::BeginPlay()
 		else if (!bTitleMode)
 		{
 			Views = DevMapViews();
+			// Each chalk outline, as the police photographer saw it: from a few metres off, looking down.
+			int32 N = 0;
+			for (TActorIterator<AKamraChalkOutline> It(GetWorld()); It; ++It)
+			{
+				// Stand where there is room: of eight bearings, the one with the longest clear sight line to the outline.
+				const FVector C = It->GetActorLocation();
+				FCollisionQueryParams Q(TEXT("ChalkShot"), false, *It);
+				FVector Best = C + FVector(0, 0, 300.0f);
+				float BestLen = -1.0f;
+				for (int32 K = 0; K < 8; ++K)
+				{
+					const FVector Want = C + FRotator(0, 35.0f + 45.0f * K, 0).Vector() * 330.0f + FVector(0, 0, 190.0f);
+					const FVector Eye = C + FVector(0, 0, 40.0f);
+					FHitResult Hit;
+					const bool bHit = GetWorld()->LineTraceSingleByChannel(Hit, Eye, Want, ECC_Visibility, Q);
+					const FVector Got = bHit ? Eye + (Hit.Location - Eye) * 0.85f : Want;
+					const float Len = FVector::Dist(Eye, Got);
+					if (Len > BestLen) { BestLen = Len; Best = Got; }
+				}
+				Views.Add({ FString::Printf(TEXT("Chalk_%d"), ++N), Best, C });
+			}
 		}
 		if (!bTitleMode)
 		{
@@ -175,6 +199,10 @@ void AKamraPhotoTour::BeginPlay()
 			Pawn->SetActorHiddenInGame(true);
 		}
 		PC->SetViewTarget(Camera);
+		if (FParse::Param(FCommandLine::Get(), TEXT("KamraCleanShots")) && PC->GetHUD())
+		{
+			PC->GetHUD()->bShowHUD = false;
+		}
 	}
 	UE_LOG(LogKamra, Display, TEXT("Photo tour: %d views."), Views.Num());
 }
@@ -184,10 +212,12 @@ void AKamraPhotoTour::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 #if WITH_EDITOR
-	if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling())
+	if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling() && ShaderWait < 60.0f)
 	{
-		return; // wait until materials are real, not the default fallback
+		ShaderWait += DeltaSeconds;
+		return; // wait until materials are real, not the default fallback (but never forever)
 	}
+	if (!(GShaderCompilingManager && GShaderCompilingManager->IsCompiling())) { ShaderWait = 0.0f; }
 #endif
 
 	if (Current == INDEX_NONE)
@@ -252,6 +282,21 @@ void AKamraPhotoTour::ShowView(int32 Index)
 			TourTorch->RegisterComponent();
 		}
 		TourTorch->SetIntensity(View.Name.StartsWith(TEXT("Nightmare_")) ? 70.0f : 0.0f);
+		// The reflection shot: you stand in front of the mirror; the camera looks over your shoulder at it.
+		if (APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0))
+		{
+			const bool bReflection = View.Name == TEXT("Nightmare_Mirror");
+			Me->SetActorHiddenInGame(!bReflection);
+			if (bReflection)
+			{
+				const FVector Glass = View.LookAt;
+				const FVector Out = (View.Location - Glass).GetSafeNormal2D();
+				Me->SetActorLocation(FVector(Glass.X, Glass.Y, Me->GetActorLocation().Z) + Out * 120.0f + FVector(0, 0, 0), false, nullptr, ETeleportType::TeleportPhysics);
+				Me->SetActorRotation(FRotator(0, (-Out).Rotation().Yaw, 0));
+				Camera->SetActorLocationAndRotation(FVector(Glass.X, Glass.Y, Glass.Z) + Out * 260.0f + FRotator(0, (-Out).Rotation().Yaw + 90.0f, 0).Vector() * 45.0f + FVector(0, 0, 15.0f),
+					UKismetMathLibrary::FindLookAtRotation(FVector(Glass.X, Glass.Y, Glass.Z) + Out * 260.0f, Glass));
+			}
+		}
 	}
 }
 

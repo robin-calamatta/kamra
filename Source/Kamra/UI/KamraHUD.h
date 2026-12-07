@@ -96,6 +96,8 @@ private:
 	void DrawHidingOverlay();
 	void DrawFadeAndCard();
 	void DrawStamina();
+	void DrawFear();
+	float FearPhase = 0.0f;
 
 	float FadeAlpha = 0.0f;
 	float FadeFrom = 0.0f;

@@ -11,13 +11,13 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraStory_V0` | Mister Mercer. We've been expecting you. The keys you need are all here. Take your time. Everybody does. |
+| `VO_KamraStory_V0` | Mister Mercer. We've been expecting you. Your keys are all here. Take your time. Everyone does. |
 | `VO_KamraStory_V1` | You keep asking what happened here. ... You've never once asked what you did. |
-| `VO_KamraStory_V2` | The labyrinth will be cold tonight. Dress warmly. And when you reach the little door, this time, open it. |
-| `VO_KamraStory_V3` | You know who I am. You have always known. Sit down, Daniel, and tell me about your sister. |
-| `VO_KamraStory_V4` | You shouldn't have come up. ... There is only one room left on the board. You know which one. Your room is ready, Mister Mercer. |
+| `VO_KamraStory_V2` | It'll be cold in the labyrinth tonight. Dress warm. And when you get to the little door - this time, open it. |
+| `VO_KamraStory_V3` | You know who I am. You always have. Sit down, Daniel. Tell me about your sister. |
+| `VO_KamraStory_V4` | You shouldn't have come up. ... There's one room left on the board. You know which. Your room's ready, Mister Mercer. |
 | `VO_Kamra_WhatAnswer` | You keep asking what happened here. You've never once asked what you did. |
-| `VO_Kamra_VossAnswer` | I am the only person who ever understood you, Daniel. And I am the reason you are still here. Both of those are true. Decide which one you can live with. |
+| `VO_Kamra_VossAnswer` | I'm the only one who ever understood you, Daniel. I'm also the reason you're still here. Both are true. Pick the one you can live with. |
 | `VO_KamraAdventure_328Intro` | Mister Mercer. Checking out? ... I'm afraid there's the matter of the bill. There is always the matter of the bill. |
 | `VO_KamraAdventure_328Escape` | The ledger closes by itself. Across your name, a red stamp: SETTLED. Underneath, in Voss's small neat hand: For tonight. |
 | `VO_KamraAdventure_328F1` | The Bellwether Hotel, closed since the fire of December 1955, sold to Dr. E. Voss for use as a private clinic. Clause seven: the third floor to remain exactly as found. Clause eight: the bell captain's cap to remain on the front desk. |
@@ -38,8 +38,8 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraStory_W4` | He's standing by the desk now. He's looking at the telephone. Don't turn round, Daniel. |
-| `VO_KamraPuzzle_PhoneVoss` | Ward C, nurses' station. Patient zero one four, is that you? You should be in your room, Daniel. We've been expecting your call. |
+| `VO_KamraStory_W4` | He's by the desk now. He's looking at the phone. Don't turn round, Daniel. |
+| `VO_KamraPuzzle_PhoneVoss` | Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call. |
 | `VO_Kamra_LoopTitle` | Welcome back, Mister Mercer. |
 
 ## Mr. Harrow
@@ -48,14 +48,14 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraStory_H0a` | Harrow. A guest, yes. I'm waiting for my wife. She went up to change for dinner. When did I check in? Oh, I never checked out, old man. Not quite the same thing. |
-| `VO_KamraStory_H0b` | Marvellous place. Do you know the east wing? Quiet hours. They're very strict about the quiet hours. |
-| `VO_KamraStory_H1a` | My wife? Still changing for dinner. Since 1955, I suppose, if you want to be tiresome about it. You've been here before, haven't you? You sat just there. You liked this tune. |
-| `VO_KamraStory_H1b` | The fire? There wasn't a fire. There was a storm, and the doctor, and the doors were locked from outside. Fire is what they wrote down afterwards. |
-| `VO_KamraStory_H2a` | I don't believe we've been introduced. Are you staff? You have the look of staff. No. Of a patient. It's the hands. |
-| `VO_KamraStory_H2b` | Doctor Voss used to sit where you're standing and listen to me play. He said music was a corridor you could walk back down. I don't care for corridors. |
-| `VO_KamraStory_H3a` | She's not coming down, is she. My wife. I've known for years. It's easier to wait. You know that better than anyone, Danny. |
-| `VO_KamraStory_H3b` | Everyone at the table tonight is someone you've met. Don't sit at the head. That chair isn't for you. |
+| `VO_KamraStory_H0a` | Harrow. Guest, yes. I'm waiting on my wife, she's gone up to change for dinner. When'd I check in? Oh, I never checked out, old man. Not quite the same thing, is it. |
+| `VO_KamraStory_H0b` | Marvellous place. You know the east wing? Quiet hours. They're awfully strict about the quiet hours. |
+| `VO_KamraStory_H1a` | My wife? Still changing. Since nineteen fifty-five, if you want to be tiresome about it. You've been here before, haven't you. You sat right there. You liked this one. |
+| `VO_KamraStory_H1b` | The fire? There wasn't a fire. There was a storm, and the doctor, and the doors locked from outside. Fire's just what they wrote down after. |
+| `VO_KamraStory_H2a` | Sorry, have we met? You staff? You've got the look of staff. No... a patient. It's the hands. |
+| `VO_KamraStory_H2b` | Voss used to sit right where you are and listen to me play. Said music was a corridor you could walk back down. Never cared for corridors, myself. |
+| `VO_KamraStory_H3a` | She's not coming down, is she. My wife. I've known for years. It's just easier to wait. You'd know, Danny. |
+| `VO_KamraStory_H3b` | Everyone at the table tonight, you've met. Don't sit at the head. That chair's not for you. |
 | `VO_KamraPuzzle_PhoneHarrow` | Harrow? Harrow's still at the piano. |
 
 ## Arthur Bell
@@ -64,14 +64,14 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraStory_A0a` | You're the new man. Inspection, is it? They told me I'd abandoned the place. I'm still here, aren't I. Somebody has to keep the boiler lit. |
-| `VO_KamraStory_A0b` | It changes at night. Not much. A door here and there. Keep to the rooms you know, and don't go in the labyrinth after dark. And don't go in the east wing. You'll want to. Don't. |
-| `VO_KamraStory_A1a` | Have we met? You've got a face I know. From the valley, maybe. From before. |
-| `VO_KamraStory_A1b` | Someone walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and there's just the roof, and the snow, and the footsteps carry on under me. |
-| `VO_KamraStory_A2a` | You always come back here, Danny. Every winter. Every single time. Inspector this year, is it? Last year you were a guest. The year before, you said you were the doctor. |
-| `VO_KamraStory_A2b` | I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door, and you'd cry, and you'd never once open it. |
-| `VO_KamraStory_A3a` | I'm not the caretaker. I was never the caretaker. I was on nights on Ward C. You knew that. You gave me the name off a mailbox in the valley. |
-| `VO_KamraStory_A3b` | You had the lighter. Nobody knows how you got the lighter. I got Evelyn as far as the stairs. I couldn't get her any further. |
+| `VO_KamraStory_A0a` | You're the new man, then. Inspection? They told me I'd walked out on the place. I'm still here, aren't I? Somebody's got to keep the boiler going. |
+| `VO_KamraStory_A0b` | It changes at night. Not much. A door here, a door there. Stick to the rooms you know. Stay out of the labyrinth after dark. And the east wing. You'll want to go in. Don't. |
+| `VO_KamraStory_A1a` | Have we met? I know your face. From down the valley, maybe. From before. |
+| `VO_KamraStory_A1b` | Something walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and it's just the roof, and the snow, and the footsteps keep going underneath me. |
+| `VO_KamraStory_A2a` | You always come back, Danny. Every winter. Every time. Inspector this year, is it? Last year you were a guest. Year before that you said you were the doctor. |
+| `VO_KamraStory_A2b` | I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door and cry, and you never once opened it. |
+| `VO_KamraStory_A3a` | I'm not the caretaker. Never was. I did nights on Ward C. You knew that. You got my name off a mailbox down in the valley. |
+| `VO_KamraStory_A3b` | You had the lighter. Nobody knows how you got hold of it. I got Evelyn as far as the stairs. Couldn't get her any further. |
 
 ## Evelyn
 
@@ -79,14 +79,14 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraStory_E0a` | Daniel. You came. I knew you'd come. ... You remember that much, then. |
+| `VO_KamraStory_E0a` | Daniel. You came. I knew you would. ... So you remember that much. |
 | `VO_KamraStory_E0b` | It's warm in here. Stay in the warm, Daniel. Don't go out to the labyrinth. Please. Not this time. |
-| `VO_KamraStory_E1a` | Do I know you? ... I'm sorry. Are you a guest? Are you meant to be in this part of the building? |
-| `VO_KamraStory_E1b` | The east wing is closed. There was an accident. I'm not supposed to talk about it. ... You're not supposed to be out of your room. |
-| `VO_KamraStory_E2a` | You think I was your wife. ... I sat with you for three years, Daniel. I held your hand when you couldn't sleep. That's not nothing. But it isn't that. |
-| `VO_KamraStory_E2b` | Voss thinks if you walk the room enough times you'll remember. I think every time you walk it, you build a new room. You're very good at rooms. |
-| `VO_KamraStory_E3a` | You promised you wouldn't leave me here. ... You left Charlotte. And then you left me. You're very good at leaving, Danny. |
-| `VO_KamraStory_E3b` | There's smoke in the corridor. Can you smell it? You can always smell it. It's December the fourteenth. It's always December the fourteenth. |
+| `VO_KamraStory_E1a` | Do I know you? ... Sorry. Are you a guest? Should you be in this part of the building? |
+| `VO_KamraStory_E1b` | The east wing's closed. There was an accident. I'm not meant to talk about it. ... You're not meant to be out of your room. |
+| `VO_KamraStory_E2a` | You think I was your wife. ... I sat with you three years, Daniel. Held your hand when you couldn't sleep. That's not nothing. But it's not that. |
+| `VO_KamraStory_E2b` | Voss thinks if you walk the room enough times you'll remember. I think every time you walk it, you build a new one. You're good at rooms. |
+| `VO_KamraStory_E3a` | You promised you wouldn't leave me here. ... You left Charlotte. Then you left me. You're good at leaving, Danny. |
+| `VO_KamraStory_E3b` | There's smoke in the corridor. Can you smell it? You always can. It's the fourteenth of December. It's always the fourteenth. |
 | `VO_KamraStory_EastTurn` | You promised you wouldn't leave me here. |
 | `VO_KamraPuzzle_PhoneEvelyn` | Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am. |
 | `VO_Kamra_SecretTitle` | You finally found me. |
@@ -105,6 +105,7 @@ using the same names, then run the importer.
 | `VO_KamraAdventure_327F1` | Danny says this is the best hiding place in the whole house and he will count to a hundred and then come and find me. I am being very very quiet. I can hear him going in to dinner. |
 | `VO_KamraAdventure_327F2` | my fingers dont work for crayons very well now. I knocked a lot. Danny has to knock first, thats the rule, but I knocked anyway. it is so cold. I think its after dinner now. |
 | `VO_KamraAdventure_327F3` | Fourteenth of December. I bolted it as a joke. Just for a minute. Then Mum called us in and it was pie and I forgot. I forgot. I remembered in bed. I didn't go. I was scared they'd know it was me. I didn't go. I didn't go. I didn't go. |
+| `VO_KamraRooms_327S1D` | Thank you," says the cupboard. "Now find where you dropped it. You dropped it, Danny. Under the floor. |
 
 ## The Waitress
 
@@ -130,7 +131,7 @@ using the same names, then run the importer.
 
 | File | Line |
 |---|---|
-| `VO_KamraPuzzle_PhoneOperator` | Operator. The manager's safe? Mister Voss always set it to the night it happened. The day, then the month. Will there be anything else? |
+| `VO_KamraPuzzle_PhoneOperator` | Operator. The manager's safe? Mister Voss always set it to the night it happened. Day, then month. Anything else? |
 
 ## The public address
 
@@ -253,6 +254,116 @@ using the same names, then run the importer.
 | `VO_KamraAdventure_327LockI` | A heavy bolt on the outside of a plank door, and on it a padlock with three wheels. Very low down on the door, on the inside, something is knocking. Knock. Knock. Then a long wait. |
 | `VO_KamraAdventure_327AltarI` | A child's red hooded coat on a dressmaker's stand, stiff with frost. Three of its buttons are missing. The thread is still there, pulled tight, as if small cold fingers had been twisting them. |
 | `VO_KamraAdventure_328AltarI` | The guest register on its brass stand, open at your name. Every line under it says MERCER, D. Every line is unpaid. A pen lies across the page, waiting for you to settle three of them. |
+| `VO_KamraRooms_M313` | Steam. A radio in the next room. Agnes in the bath, humming, and a knock at the door: two, then one. Gerald's knock. She calls out that it is open. It is not Gerald who comes in. |
+| `VO_KamraRooms_313S1O` | Drain the bath: set the four valves on the pipe the way the tiles say |
+| `VO_KamraRooms_313S1I` | The water is up to your knees and still rising. Along the wall, four valves on a copper pipe, and on the tiles in front of them, letters scratched through the grout. |
+| `VO_KamraRooms_313S1D` | The pipe knocks, and coughs, and the water goes out of the room with a long sucking breath, all at once, towards the drain in the middle of the floor. |
+| `VO_KamraRooms_313S2O` | Reach into the drain |
+| `VO_KamraRooms_313S2I` | Something glints in the drain. A ring, caught in the grille. |
+| `VO_KamraRooms_313Grab` | You get two fingers round the ring and something in the pipe closes on your wrist, cold and very strong, and holds on. Then it lets go. The ring is in your hand: GERALD - AGNES - 1938. |
+| `VO_KamraRooms_313S2D` | From the door of the room, a knock. Two, then one. |
+| `VO_KamraRooms_313S3O` | Answer the door the way Gerald knocked |
+| `VO_KamraRooms_313S3I` | Somebody is knocking on the inside of the bathroom door. On the high panel, then the low. Listen to it, and knock it back. |
+| `VO_KamraRooms_313S3D` | On the other side of the door, Agnes laughs, the way you laugh when someone you love comes home late. |
+| `VO_KamraRooms_M314` | The ballroom full. Lorna in silver, counting her guests. The band starts the last waltz and every couple turns at once, and in the middle of the floor a boy in a dressing gown is standing still, holding a lighter, watching them. |
+| `VO_KamraRooms_314S1O` | Find Lorna's dance card |
+| `VO_KamraRooms_314S1I` | The party has been laid out for you: the tables, the glasses, the gramophone with four records stacked beside it. On one of the tables, a dance card. |
+| `VO_KamraRooms_314CardL` | Lorna's dance card, the pencil still tied to it. 1. THE BLUE ROOM. 2. SLEIGH BELLS. 3. A FOXTROT FOR FRANK. 4. THE LAST WALTZ. Someone has underlined the last one so hard the pencil went through. |
+| `VO_KamraRooms_314S1D` | The records beside the gramophone have names on their sleeves. |
+| `VO_KamraRooms_314S2O` | Play the four records in the order on the dance card |
+| `VO_KamraRooms_314S2I` | Play them in the order she danced them. |
+| `VO_KamraRooms_314S2D` | The last waltz starts on its own, very far away, and the chairs round the tables turn to face the floor. |
+| `VO_KamraRooms_314S3O` | Dance the last waltz: step where the floor lights, in the same order |
+| `VO_KamraRooms_314S3I` | Four places on the floor glow in turn, one, two, three, the way somebody danced them. Dance it back. |
+| `VO_KamraRooms_314S3D` | Everybody in the room claps at once. Then the lights go out, the way they went out that night. |
+| `VO_KamraRooms_M315` | The board lighting up, every bell on it ringing at once, every room calling down. Orme with the master keys, going along the corridor, turning each key, very calmly, because the doctor told him to. Then the smoke. |
+| `VO_KamraRooms_315S1O` | Answer the call bells in the order they rang |
+| `VO_KamraRooms_315S1I` | The bell board on the wall: five rooms, five little brass bells. Somebody is ringing down. Answer them as they rang. |
+| `VO_KamraRooms_315S1D` | The bells stop together. Behind you, three suitcases have been set down by the door. |
+| `VO_KamraRooms_315S2O` | Tag the three suitcases for the rooms that rang twice, once and last |
+| `VO_KamraRooms_315S2I` | Three cases, three blank tags. The rooms that rang: twice, once, and last of all. |
+| `VO_KamraRooms_315S2D` | The key rack on the wall swings open like a cupboard. |
+| `VO_KamraRooms_315S3O` | Hang the master keys back where Orme kept them |
+| `VO_KamraRooms_315S3I` | Four hooks, four keys on a ring. A note pinned above them in a careful hand. |
+| `VO_KamraRooms_315S3D` | Every door in the corridor outside locks at once, a long row of clicks going away from you. |
+| `VO_KamraRooms_M318` | June outside 312 with the tray, a boiled egg, toast, warm milk for the little girl. She knocks. A boy opens the door, smiles at her very politely, and says his sister isn't hungry any more. |
+| `VO_KamraRooms_318S1O` | Read the order tickets on the spike |
+| `VO_KamraRooms_318S1I` | Room service. A trolley, four covered dishes, and the order spike by the hatch. |
+| `VO_KamraRooms_318SpikeL` | Four tickets, newest on top. 312: EGG, TOAST, WARM MILK. 314: CHAMPAGNE. 316: SOUP. 313: TEA. Under them all, a fifth, in a child's capitals: NOTHING FOR CHARLOTTE. |
+| `VO_KamraRooms_318S2O` | Load the trolley in the order the tickets were taken (oldest first) |
+| `VO_KamraRooms_318S2I` | Oldest at the back. That was how June always did it. |
+| `VO_KamraRooms_318S2D` | The trolley rolls a little way by itself, towards the doors. |
+| `VO_KamraRooms_318S3O` | Take the last tray to the right door |
+| `VO_KamraRooms_318S3I` | Five doors along the wall where there was one. None of them have numbers. One of them is knocking back. |
+| `VO_KamraRooms_318Wrong` | Nobody. Then, from all the other doors at once: "Wrong room. |
+| `VO_KamraRooms_318S3D` | The door opens a crack. A boy's hand comes out for the tray. |
+| `VO_KamraRooms_M320` | Tommy inside the wall, knees to his chin, grinning, the best hiding place in the whole hotel. Counting. Waiting. He can smell smoke. He stays very still, because if you come out you lose. |
+| `VO_KamraRooms_320S1O` | Stand at the clock, face the wall, and count to twenty |
+| `VO_KamraRooms_320S2O` | Find which panel he is behind: listen |
+| `VO_KamraRooms_320S2I` | Six panels in the walls. Somewhere a boy is trying very hard not to laugh. |
+| `VO_KamraRooms_320Empty` | Empty. Dust, and a toy soldier, and the giggle somewhere else now. |
+| `VO_KamraRooms_M322` | Margaret at the vanity, the green gown, pinning her hat. She smiles at herself. In the mirror, over her shoulder, a boy is standing in the wardrobe with the door a little open, watching her, and she does not see him. |
+| `VO_KamraRooms_322S1O` | Dress the form the way Margaret dressed for dinner |
+| `VO_KamraRooms_322S1I` | A dress form in the middle of the room, and her things laid out on the bed. Her portrait hangs by the door. |
+| `VO_KamraRooms_322S1D` | The vanity lamp comes on by itself and throws the dress form's shadow up the wall like a woman leaning over you. |
+| `VO_KamraRooms_322S2O` | Turn the vanity lamp until the shadow points at the hour she went down |
+| `VO_KamraRooms_322S2I` | Turn the lamp and the shadow swings round the wall like the hand of a clock. Dinner was at eight. |
+| `VO_KamraRooms_322S2D` | Eight. Somewhere below, a gong. Her clock on the mantel starts, and stops at the wrong time. |
+| `VO_KamraRooms_322S3O` | Set her clock to the time on her last letter |
+| `VO_KamraRooms_322S3I` | A letter on the vanity, never sent: '...and I shall come down at a quarter to eight, my darling, so you shan't see me dressed until you see me dressed.' |
+| `VO_KamraRooms_322S3D` | The clock chimes a quarter to the hour, and the wardrobe door, very slowly, opens a little. |
+| `VO_KamraRooms_M323` | Paul on the third-floor landing in 1983, the camera up, everybody posed for the anniversary picture, smiling. The flash. In the instant of it, every one of them is standing in a different place, much closer to the camera. |
+| `VO_KamraRooms_323S1O` | Develop the film: developer, stop bath, fixer - wait between each |
+| `VO_KamraRooms_323S1I` | Three trays under the red light, and a roll of film nobody ever developed. Too quick from one tray to the next and you lose it. |
+| `VO_KamraRooms_323S1D` | The print comes up out of the white very slowly. The third-floor landing. A crowd of guests. And you, at the front, holding the camera. |
+| `VO_KamraRooms_323S2O` | Hang the print where it was taken from |
+| `VO_KamraRooms_323S2I` | Three places it could have been taken from. Hold the print up and compare. |
+| `VO_KamraRooms_323No` | No. The angle is wrong, and in the print, now, one of the guests has turned round. |
+| `VO_KamraRooms_323No2` | No. In the print, the guest nearest the camera is closer than before. |
+| `VO_KamraRooms_323S2D` | You hold the print up in the doorway and it matches exactly, except that in the room, now, the guests are here. |
+| `VO_KamraRooms_M324` | Ruth at the bed in the treatment room, the syringe ready, Voss in the doorway nodding. The boy in the bed is twenty-three and asking for his sister. She does what she was told. She has never stopped doing it. |
+| `VO_KamraRooms_324S1O` | Read the patient's chart |
+| `VO_KamraRooms_324S1I` | A treatment room, tiled to the ceiling. A bed with straps. A chart on a clipboard hanging from the foot of it. |
+| `VO_KamraRooms_324ChartL` | PATIENT 014 - MERCER, D. Every night: the white tablets, then the brown bottle, then the injection. NOTE: one bottle on the trolley is not what its label says. Weigh them. |
+| `VO_KamraRooms_324S2O` | Weigh the bottles and take away the wrong one |
+| `VO_KamraRooms_324S2I` | Three brown bottles, the same label on each. A brass scale. |
+| `VO_KamraRooms_324S2D` | Sixty-one grams, and it is not syrup in it. You put it in your pocket. In the bed, under the sheet, something sits up. |
+| `VO_KamraRooms_324S3O` | Give the patient his round in the order on the chart |
+| `VO_KamraRooms_324S3I` | He is waiting for his round. He always waits. |
+| `VO_KamraRooms_324S3D` | He lies down again. "Thank you, nurse," he says, in your voice. |
+| `VO_KamraRooms_M325` | The kitchen in the valley, the stove going, Ellen at the window with the curtain held back. The car's lights going down the drive into the snow, a boy in the back seat looking at her through the glass. She calls his name. She keeps calling it after the lights have gone. |
+| `VO_KamraRooms_325S1O` | Light the stove: paper, kindling, logs, then the match |
+| `VO_KamraRooms_325S1I` | It is freezing in the old kitchen. The stove is cold. The things to light it are by the door. |
+| `VO_KamraRooms_325S1D` | The stove takes. The window over the sink steams up, and somebody has already written in the steam: 9 . 40 |
+| `VO_KamraRooms_325S2O` | Set the kitchen clock to the time in the steam |
+| `VO_KamraRooms_325S2I` | The kitchen clock has stopped. She stopped it. |
+| `VO_KamraRooms_325S2D` | Headlights go across the ceiling, the way they did. |
+| `VO_KamraRooms_M326` | A bathroom in the valley. A boy of twelve at the mirror, practising a sad face for when they ask him about the fire. He gets it right. He keeps it on, to see how long he can hold it. He is still holding it. |
+| `VO_KamraRooms_326S1O` | Type what the reflection writes on the glass |
+| `VO_KamraRooms_326S1I` | A typewriter on the vanity. In the mirror, your reflection is writing on the glass with its finger, slowly, backwards, so that you can read it. |
+| `VO_KamraRooms_326S1D` | The carriage returns by itself. In the mirror, your reflection nods, and steps back from the glass to let you in. |
+| `VO_KamraRooms_326S2O` | Step through the mirror |
+| `VO_KamraRooms_326S2I` | The mirror has no glass in it any more. |
+| `VO_KamraRooms_326Through` | You step through. It is the same room, the other way round, and the boy in it is very pleased to see you. |
+| `VO_KamraRooms_M327` | The storage room. Charlotte in the cupboard, playing house with her blocks, because her brother told her it was the best hiding place in the world. The smell of the lighter. The door, and the key turning, and his voice through it, very kind, saying count to a hundred. |
+| `VO_KamraRooms_327S1O` | Give Charlotte back her toys in the order she lost them |
+| `VO_KamraRooms_327S1I` | Her toys are all over the room. On the cupboard door, in a six-year-old's writing, a list. |
+| `VO_KamraRooms_327S2O` | Find the lighter under the floorboards (listen for the click) |
+| `VO_KamraRooms_327S2I` | Five loose boards. Under one of them, something goes click, click, the way a lighter does when the flint is worn. |
+| `VO_KamraRooms_327Nothing` | Mouse droppings, a hair ribbon, cold. Behind you, the cupboard door opens a little further. |
+| `VO_KamraRooms_327S2D` | A silver lighter, engraved D.M. It is warm. |
+| `VO_KamraRooms_M328` | The front desk in daylight, 1976. A policeman with his hand on a boy's shoulder. Voss turns the register round and holds out the pen, and the boy signs it without being asked, very neatly, as if he had practised. |
+| `VO_KamraRooms_328S1O` | Hang each guest's key on their room's hook |
+| `VO_KamraRooms_328S1I` | The key rack behind the desk, and the register open beside it. Every guest is in the register. None of the keys are on the hooks. |
+| `VO_KamraRooms_328S1D` | One hook is still empty. 312. The register turns its own page. |
+| `VO_KamraRooms_328S2O` | Sign the register |
+| `VO_KamraRooms_328S2I` | The register is open at a blank line. The pen is waiting. |
+| `VO_KamraRooms_328Signed` | You sign it. Daniel Mercer. The ink is already dry. It always was. |
+| `VO_KamraRooms_TooSoon` | Too soon. It's ruined. Start again, and count this time. |
+| `VO_KamraRooms_WrongOrder` | Wrong. Everything goes back the way it was, and something in the room laughs. |
+| `VO_KamraRooms_WrongPick` | Not this one. And now it knows where you are. |
+| `VO_KamraRooms_Wakes` | Something in the room wakes up. The way out is open. Run. |
+| `VO_KamraRooms_WaitMoved` | You moved! Cheater. Start again. |
 
 ## Agnes Kell (Room 313, 1955)
 
@@ -313,6 +424,9 @@ using the same names, then run the importer.
 | `VO_KamraAdventure_320F1` | Leave the little ones with us during the Winter Ball! Games, songs, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain. |
 | `VO_KamraAdventure_320F2` | the tall man is it. he is very good at it. he found sally and he found peter and he took them somewhere to wait. I am hiding in the wall. I am the best at hiding. I am going to win. |
 | `VO_KamraAdventure_320F3` | SEARCH ENDS AT MOUNTAIN HOTEL. The search for three children missing since the Bellwether fire has been called off. Staff say the children were heard playing in the walls as late as Christmas Day. |
+| `VO_KamraRooms_320S1I` | You're it," says a boy's voice from everywhere. "Face the clock and count to twenty. No peeking. And don't move. |
+| `VO_KamraRooms_320S1D` | Coming, ready or not!" you hear yourself say, in a boy's voice. |
+| `VO_KamraRooms_320S2D` | Found me," he whispers. "Now you hide. Hide properly. It's coming. |
 
 ## Margaret Harrow
 

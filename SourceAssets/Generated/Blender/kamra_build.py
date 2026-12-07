@@ -1450,7 +1450,7 @@ FBK, FBU, PORC, SHAD = 'M_Fabric_Black', 'M_Fabric_Burgundy', 'M_Porcelain', 'M_
 SKN, EYE, LIP = 'M_Skin_Human', 'M_Eye_White', 'M_Lips'
 
 
-def face_at(b, M, rx, ry, rz, skin, hair=None, hair_mat=None, lips=None, closed=False, brows=True):
+def face_at(b, M, rx, ry, rz, skin, hair=None, hair_mat=None, lips=None, closed=False, brows=True, iris=None):
     """Human features on an ellipsoid head (radii rx, ry, rz) whose centre is M's origin; the face looks along -Y.
     Eyes (white, iris, upper lid), brows, nose, lips, ears; optional hair: 'short', 'bob', 'bun', 'long'."""
     hair_mat = hair_mat or 'M_Fabric_Black'
@@ -1469,7 +1469,9 @@ def face_at(b, M, rx, ry, rz, skin, hair=None, hair_mat=None, lips=None, closed=
             b.sphere((0, 0, 0), 0.15 * ry, skin, 10, 6, M @ Tr(ex, ey - 0.01 * ry, ez) @ D(1.3, 0.55, 0.7))
         else:
             b.sphere((0, 0, 0), 0.14 * ry, EYE, 10, 6, M @ Tr(ex, ey, ez) @ D(1.3, 0.55, 0.8))
-            b.sphere((0, 0, 0), 0.07 * ry, 'M_Plastic_Black', 8, 5, M @ Tr(ex, ey - 0.065 * ry, ez) @ D(1.0, 0.45, 1.0))
+            if iris:
+                b.sphere((0, 0, 0), 0.105 * ry, iris, 10, 6, M @ Tr(ex, ey - 0.055 * ry, ez) @ D(1.0, 0.4, 1.0))       # the iris
+            b.sphere((0, 0, 0), 0.07 * ry if not iris else 0.05 * ry, 'M_Plastic_Black', 8, 5, M @ Tr(ex, ey - 0.07 * ry, ez) @ D(1.0, 0.45, 1.0))
             b.sphere((0, 0, 0), 0.155 * ry, skin, 10, 6, M @ Tr(ex, ey + 0.0 * ry, ez + 0.075 * rz) @ D(1.35, 0.6, 0.42))   # upper lid
         if brows:
             yb = surf(ex, ez + 0.24 * rz, 0.008 * ry)
@@ -1478,6 +1480,9 @@ def face_at(b, M, rx, ry, rz, skin, hair=None, hair_mat=None, lips=None, closed=
     yn = surf(0, ez - 0.22 * rz)
     b.hull([(0, yn + 0.03 * ry, ez - 0.02 * rz), (0, yn - 0.2 * ry, ez - 0.44 * rz), (-0.13 * rx, yn - 0.02 * ry, ez - 0.48 * rz),
             (0.13 * rx, yn - 0.02 * ry, ez - 0.48 * rz), (0, yn + 0.03 * ry, ez - 0.5 * rz)], skin, M)             # nose
+    for sx in (-1, 1):
+        b.sphere((0, 0, 0), 0.035 * ry, 'M_Skin_Shadow', 6, 4, M @ Tr(sx * 0.055 * rx, yn - 0.1 * ry, ez - 0.49 * rz) @ D(1.2, 0.6, 0.6))   # nostrils
+        b.sphere((0, 0, 0), 0.075 * ry, skin, 6, 4, M @ Tr(sx * 0.1 * rx, yn - 0.06 * ry, ez - 0.45 * rz) @ D(1.0, 0.8, 0.8))            # the wings of the nose
     ym = surf(0, ez - 0.7 * rz)
     b.sphere((0, 0, 0), 0.17 * rx, lips, 10, 6, M @ Tr(0, ym + 0.012 * ry, ez - 0.7 * rz) @ D(1.0, 0.32, 0.3))       # lips
     b.box((-0.15 * rx, -0.005 * ry, -0.006 * rz), (0.15 * rx, 0.005 * ry, 0.006 * rz), 'M_Plastic_Black',
@@ -3758,7 +3763,7 @@ def person(spec):
     _loft_sections(b, secs, top, n=18)
     z_crotch, z_sh, z_neck = secs[0][2], S['sh'] * H, secs[-1][2]
     # ---- neck and head
-    neck_top = z_neck + 0.08 * H / 1.7
+    neck_top = z_neck + 0.08 * H / 1.7 * spec.get('neck', 1.0)
     _limb(b, [(0, 0.008, z_neck - 0.04), (0, 0.0, neck_top)], [0.062 * H / 1.7, 0.054 * H / 1.7], skin)
     hr = 0.106 * H / 1.7 * (1.15 if spec.get('sex') == 'c' else 1.0)
     tilt = spec.get('head_tilt', 0.0)
@@ -3769,11 +3774,20 @@ def person(spec):
     face = spec.get('face', 'calm')
     if face != 'none':
         FM = HM @ Tr(0, 0, 0.02 * hr)
-        face_at(b, FM, hr * 0.8, hr * 0.98, hr * 1.12, skin, hair=None, lips=spec.get('lips', LIP), closed=face in ('shut', 'drowned'))
+        face_at(b, FM, hr * 0.8, hr * 0.98, hr * 1.12, skin, hair=None, lips=spec.get('lips', LIP), closed=face in ('shut', 'drowned'),
+                iris=spec.get('iris', 'M_Wood_Walnut'))
+        if spec.get('old'):
+            for k in range(3):   # the lines of a long life
+                line = [tuple(FM @ Vector(q)) for q in bez((-0.45 * hr, -0.92 * hr, (0.55 + 0.1 * k) * hr), (0, -0.99 * hr, (0.6 + 0.1 * k) * hr), (0.45 * hr, -0.92 * hr, (0.55 + 0.1 * k) * hr), 8)]
+                sweep(b, line, flat_bar(0.0016, 0.0016), 'M_Skin_Shadow')
         if face in ('hollow', 'smile', 'drowned'):
             # the sockets: sunken, dark, too deep
             for sx in (-1, 1):
                 b.sphere((0, 0, 0), 0.2 * hr, SHAD, 10, 6, FM @ Tr(sx * 0.29 * hr, -0.86 * hr, 0.1 * hr) @ Matrix.Diagonal(Vector((1.2, 0.5, 1.0, 1.0))))
+        if spec.get('mouth_open'):
+            # the mouth hangs open, much too far: a dark hollow, and the jaw dropped with it
+            b.sphere((0, 0, 0), 0.22 * hr, SHAD, 12, 8, FM @ Tr(0, -0.9 * hr, -0.78 * hr) @ Matrix.Diagonal(Vector((0.8, 0.45, 1.6, 1.0))))
+            b.sphere((0, 0, 0), 0.3 * hr, skin, 10, 6, FM @ Tr(0, -0.62 * hr, -1.25 * hr) @ Matrix.Diagonal(Vector((1.2, 0.8, 0.55, 1.0))))
         if face == 'smile':
             # a mouth that goes on too far, with teeth
             sweep(b, bez((-0.55 * hr, -0.78 * hr, -0.52 * hr), (0, -1.0 * hr, -0.78 * hr), (0.55 * hr, -0.78 * hr, -0.52 * hr), 10),
@@ -3801,15 +3815,22 @@ def person(spec):
         if hs == 'bun':
             b.sphere((0, 0, 0), 0.42 * hr, hm, 12, 7, HM @ Tr(0, 0.85 * hr, 0.55 * hr))
         if hs in ('long', 'wet'):
-            n = 46 if hs == 'long' else 60
+            n = 46 if hs == 'long' else 84
             for s in range(n):
                 u = rnd.uniform(-1, 1)
-                front = hs == 'wet' and s % 3 == 0           # wet hair: strands hang over the face
+                front = hs == 'wet' and s % 2 == 0           # wet hair: half the strands hang over the face
                 p0 = Vector((u * 0.85 * hr, (-0.6 if front else 0.4) * hr, 0.7 * hr))
                 p1 = Vector((u * 1.0 * hr, (-1.05 if front else 1.0) * hr, 0.0))
-                drop = rnd.uniform(1.9, 3.2) * hr if hs == 'long' else rnd.uniform(1.4, 2.6) * hr
+                drop = rnd.uniform(1.9, 3.2) * hr if hs == 'long' else rnd.uniform(3.0, 4.8) * hr   # wet hair hangs to the chest
                 p2 = Vector((u * 1.1 * hr + rnd.uniform(-0.02, 0.02), (-0.95 if front else 1.15) * hr + rnd.uniform(-0.01, 0.03), -drop))
-                pts3 = [tuple(HM @ Vector(p)) for p in bez(tuple(p0), tuple(p1), tuple(p2), 8)]
+                # hair hangs with gravity, whatever the head is doing
+                w0 = HM @ p0
+                w1 = HM @ p1
+                out = (w1 - w0)
+                out.z = 0.0
+                w2 = w0 + out * 1.2 + Vector((0, 0, -drop))
+                w1b = w0 + out * 1.0 + Vector((0, 0, -drop * 0.25))
+                pts3 = [tuple(v) for v in bez(tuple(w0), tuple(w1b), tuple(w2), 8)]
                 w = rnd.uniform(0.010, 0.017)
                 sweep(b, pts3, lambda i, nn, w=w: [(-w * (1 - 0.6 * i / (nn - 1)), 0), (0, 0.004), (w * (1 - 0.6 * i / (nn - 1)), 0), (0, -0.004)], hm)
     # ---- legs (hidden under long skirts, but always built)
@@ -3830,7 +3851,14 @@ def person(spec):
     for sx in (-1, 1):
         sh = (sx * (secs[-2][3] - 0.03 * H / 1.7), 0.005, z_sh - 0.045 * H / 1.7)
         a, f = S['arm'] * H / S['H'] * S['H'] / 1.7 * 1.0, S['fore'] * H / 1.7
-        if pose == 'forward':
+        if pose == 'raised':
+            # the hands come up, claws spread, as if to take hold of your face
+            elbow = (sh[0] * 1.35, -0.12, sh[2] + a * 0.05)
+            wrist = (sh[0] * 0.85, -0.3, sh[2] + a * 0.35)
+        elif pose == 'reach':
+            elbow = (sh[0] * 0.95, -0.22, sh[2] - a * 0.35)
+            wrist = (sh[0] * 0.75, -0.22 - f * 0.95, elbow[2] - f * 0.1)
+        elif pose == 'forward':
             elbow = (sh[0] * 1.02, -0.12, sh[2] - a * 0.85)
             wrist = (sh[0] * 0.95, -0.12 - f * 0.9, elbow[2] - f * 0.25)
         elif pose == 'clasped':
@@ -3856,6 +3884,10 @@ def person(spec):
             L = (0.075 - 0.01 * abs(fi - 1.2)) * hs_ * fingers
             mid = base + d * L * 0.55 + Vector((0, -0.012, 0)) * hs_
             tip = base + d * L + Vector((0, -0.02, 0)) * hs_
+            if pose == 'raised':
+                spread = (fi - 1.5) * 0.012 * hs_
+                mid = mid + side * spread
+                tip = tip + side * spread * 2.2 + Vector((0, -0.03, 0)) * hs_
             mid = mid - side * 0.006 * hs_
             tip = tip - side * 0.012 * hs_ + Vector((0, 0.01, 0)) * hs_   # curled in towards the body
             _limb(b, [tuple(base), tuple(mid), tuple(tip)], [0.0072 * hs_, 0.0064 * hs_, 0.0052 * hs_], skin, n=6)
@@ -3985,46 +4017,74 @@ def fp_arm(name, holds_torch):
         p.use_smooth = True
 
 
+PEOPLE = [
+    # name, spec, use, notes, category, has a raised-hands twin
+    ('SM_BathGhost', dict(name='agnes', sex='f', height=1.96, skin=SKIN_DEAD, top=GOWN_W, legs=SKIN_DEAD, shoes=SKIN_DEAD,
+        sleeves='none', skirt=(GOWN_W, 0.14, 0.05, 11), hair=('wet', HAIR_D), face='drowned', mouth_open=True, neck=1.9, head_tilt=-38, head_nod=22,
+        lean=-7, fingers=1.9, arms='reach', lips='M_Drowned_Skin', iris='M_Paint_Teal'),
+        'Agnes Kell, Room 313: a drowned woman in a soaked white slip, neck too long and bent, mouth hanging open, reaching',
+        'Female ghost, ~1.96 m. Water-grey skin, slip clinging, black hair plastered over the face, broken neck, very long fingers.', 'Creatures3', True),
+    ('SM_BathGhost_B', dict(name='agnes2', sex='f', height=2.05, skin=SKIN_DEAD, top=GOWN_W, legs=SKIN_DEAD, shoes=SKIN_DEAD,
+        sleeves='none', skirt=(GOWN_W, 0.12, 0.04, 9), hair=('wet', HAIR_D), face='drowned', mouth_open=True, neck=2.2, head_tilt=44, head_nod=-10,
+        lean=5, fingers=2.1, arms='down', lips='M_Drowned_Skin', iris='M_Paint_Teal'),
+        'Agnes Kell, Room 313 (second form): taller, head fallen sideways on a long neck, arms hanging to the knees',
+        'Female ghost, ~2.05 m. The head lolls on a neck far too long; the fingers hang past the knees.', 'Creatures3', True),
+    ('SM_Waitress', dict(name='waitress', sex='f', height=1.68, skin='M_Choir_Skin', top=FBK, legs=FBK, sleeves='long',
+        skirt=(FBK, 0.24, 0.05, 7), apron=True, collar=LIN, hair=('long', HAIR_D), face='smile', head_tilt=11, fingers=1.25),
+        'The Waitress: a female apparition in a 1950s black waitress uniform and white apron',
+        'Long dark hair, a smile that does not stop where a smile should.', 'Creatures3', True),
+    ('SM_Res_Evelyn', dict(name='evelyn', sex='f', height=1.66, skin='M_Porcelain', top='M_Fabric_Sage', legs=SKN,
+        sleeves='long', skirt=('M_Fabric_Sage', 0.3, 0.05, 6), collar=LIN, hair=('long', 'M_Wood_Walnut'), face='calm', head_tilt=6, arms='clasped',
+        iris='M_Fabric_ForestGreen'),
+        'Evelyn: a woman in a sage cardigan dress, long auburn hair, hands folded', 'Skin slot M_Porcelain (living / ghost swap).', 'Creatures3', False),
+    ('SM_Res_Harrow', dict(name='harrow', sex='m', height=1.76, skin='M_Porcelain', top=FBK, legs=FBK, sleeves='long',
+        tie=True, hair=('white', 'M_Linen_Ivory'), face='hollow', head_nod=12, lean=3, old=True, iris='M_Stone_Grey'),
+        'Mr. Harrow: an old gentleman in a 1950s dinner suit, white hair, eyes too deep', 'Skin slot M_Porcelain (living / ghost swap).', 'Creatures3', False),
+    ('SM_Res_Arthur', dict(name='arthur', sex='m', height=1.8, skin='M_Porcelain', top='M_Fabric_ForestGreen', legs='M_Fabric_Black',
+        sleeves='long', coat=('M_Fabric_ForestGreen', 0.36), cap='M_Fabric_Black', hair=('short', 'M_Wood_WalnutDark'), face='calm', widen=1.06),
+        'Arthur Bell: a big tired man in a work coat and cap', 'Skin slot M_Porcelain (living / ghost swap).', 'Creatures3', False),
+    ('SM_HollowGuest_A', dict(name='hollowA', sex='m', height=1.9, skin=PORC, top=FBK, legs=FBK, sleeves='long', tie=True,
+        hair=('short', FBK), face='smile', head_tilt=-8, head_nod=14, fingers=1.6, lean=4, iris='M_Plastic_Black'),
+        'Former guest of the Winter Ball in a dinner suit (porcelain)', 'Elongated, porcelain, sunken eyes and a wide toothed smile.', 'Characters', True),
+    ('SM_HollowGuest_B', dict(name='hollowB', sex='f', height=1.78, skin=PORC, top='M_Fabric_ForestGreen', legs=PORC, sleeves='none',
+        skirt=('M_Fabric_ForestGreen', 0.0, 0.16, 10), hair=('bun', 'M_Wood_WalnutDark'), face='hollow', head_tilt=16, fingers=1.5),
+        'Former guest of the Winter Ball in an evening gown (porcelain)', 'Forest-green ball gown, bare porcelain arms, head tilted, eyes too deep.', 'Characters', True),
+    ('SM_Charlotte', dict(name='charlotte', sex='c', height=1.12, skin=SKN, top=FBU, legs='M_Fabric_Black', sleeves='long',
+        coat=(FBU, 0.22), hair=('bob', 'M_Wood_Walnut'), face='shut', head_nod=-4, scarf=LIN, shoes=BLK),
+        'Charlotte: a six-year-old girl in a red winter coat, eyes closed', 'Red duffle coat, cream scarf, eyes shut as if counting.', 'Creatures3', True),
+    ('SM_Familiar', dict(name='daniel', sex='m', height=1.8, skin=SKN, top='M_Fabric_Black', legs=FBK, sleeves='long',
+        coat=('M_Paint_Olive', 0.3), scarf=FBU, hair=('short', 'M_Wood_WalnutDark'), face='calm'),
+        'Daniel Mercer: a man of about forty in a grey wool overcoat and burgundy scarf (the reflection, the Familiar)',
+        'Grey overcoat to the knee, burgundy scarf, dark hair. Reads as "you".', 'Creatures2', True),
+]
+
+
+def daniel_head():
+    """Daniel's head and neck only, for the animated reflection (attached to the body's head bone). Pivot: the base of the neck."""
+    spec = dict(PEOPLE[-1][1])
+    b = person(spec)
+    S = BODY['m']
+    H = spec['height']
+    z_neck = S['secs'][-1][0] * H
+    cut = z_neck - 0.02
+    gone = [v for v in b.bm.verts if v.co.z < cut]
+    bmesh.ops.delete(b.bm, geom=gone, context='VERTS')
+    for v in b.bm.verts:
+        v.co.z -= z_neck
+    ob = finish('SM_Daniel_Head', b, 'Creatures2', 'Daniel\'s head for the mirror (on the animated body)', 'base of the neck; face -Y',
+                ucx_boxes=[((-0.12, -0.14, 0), (0.12, 0.14, 0.32))], notes='Head, hair, scarf top and collar only.')
+    tag('Creatures2', 'box')
+
+
 def build_people():
     fp_arm('SM_FP_Arm_Torch', True)
     fp_arm('SM_FP_Arm_Hand', False)
-    # The bath: Agnes Kell, 313. She has been in the water since 1955.
-    finish_person('SM_BathGhost', person(dict(name='agnes', sex='f', height=1.64, skin=SKIN_DEAD, top=GOWN_W, legs=SKIN_DEAD, shoes=SKIN_DEAD,
-        sleeves='none', skirt=(GOWN_W, 0.18, 0.06, 9), hair=('wet', HAIR_D), face='drowned', head_tilt=-14, head_nod=16, lean=-4,
-        fingers=1.35, arms='down', lips='M_Drowned_Skin')),
-        'Agnes Kell, Room 313: a woman in a soaked white slip, grey skin, wet black hair hanging over her face',
-        'Female ghost. Water-grey skin, slip clinging, hair plastered over the face, fingers a little too long. Watches from bathrooms.')
-    # The Waitress (the Choir): a woman in a black uniform, white apron, hair down her back. Her face is wrong when you see it.
-    finish_person('SM_Waitress', person(dict(name='waitress', sex='f', height=1.68, skin='M_Choir_Skin', top=FBK, legs=FBK, sleeves='long',
-        skirt=(FBK, 0.24, 0.05, 7), apron=True, collar=LIN, hair=('long', HAIR_D), face='smile', head_tilt=11, fingers=1.25)),
-        'The Waitress: a female apparition in a 1950s black waitress uniform and white apron',
-        'Long dark hair, a smile that does not stop where a smile should. Usually seen from behind.')
-    # The residents
-    finish_person('SM_Res_Evelyn', person(dict(name='evelyn', sex='f', height=1.66, skin='M_Porcelain', top='M_Fabric_Sage', legs=SKN,
-        sleeves='long', skirt=('M_Fabric_Sage', 0.3, 0.05, 6), collar=LIN, hair=('long', 'M_Wood_Walnut'), face='calm', head_tilt=6, arms='clasped')),
-        'Evelyn: a woman in a sage cardigan dress, long auburn hair, hands folded', 'Skin slot M_Porcelain (living / ghost swap).')
-    finish_person('SM_Res_Harrow', person(dict(name='harrow', sex='m', height=1.76, skin='M_Porcelain', top=FBK, legs=FBK, sleeves='long',
-        tie=True, hair=('white', 'M_Linen_Ivory'), face='hollow', head_nod=12, lean=3)),
-        'Mr. Harrow: an old gentleman in a 1950s dinner suit, white hair, eyes too deep', 'Skin slot M_Porcelain (living / ghost swap).')
-    finish_person('SM_Res_Arthur', person(dict(name='arthur', sex='m', height=1.8, skin='M_Porcelain', top='M_Fabric_ForestGreen', legs='M_Fabric_Black',
-        sleeves='long', coat=('M_Fabric_ForestGreen', 0.36), cap='M_Fabric_Black', hair=('short', 'M_Wood_WalnutDark'), face='calm', widen=1.06)),
-        'Arthur Bell: a big tired man in a work coat and cap', 'Skin slot M_Porcelain (living / ghost swap).')
-    # The hollow guests, rebuilt: the Winter Ball, still dressed for dinner. Porcelain, sockets, the smile.
-    finish_person('SM_HollowGuest_A', person(dict(name='hollowA', sex='m', height=1.9, skin=PORC, top=FBK, legs=FBK, sleeves='long', tie=True,
-        hair=('short', FBK), face='smile', head_tilt=-8, head_nod=14, fingers=1.6, lean=4)),
-        'Former guest of the Winter Ball in a dinner suit (porcelain)', 'Elongated, porcelain, sunken eyes and a wide toothed smile; fingers too long.', cat='Characters')
-    finish_person('SM_HollowGuest_B', person(dict(name='hollowB', sex='f', height=1.78, skin=PORC, top='M_Fabric_ForestGreen', legs=PORC, sleeves='none',
-        skirt=('M_Fabric_ForestGreen', 0.0, 0.16, 10), hair=('bun', 'M_Wood_WalnutDark'), face='hollow', head_tilt=16, fingers=1.5)),
-        'Former guest of the Winter Ball in an evening gown (porcelain)', 'Forest-green ball gown to the floor, bare porcelain arms, head tilted, eyes too deep.', cat='Characters')
-    # Charlotte, the red coat
-    finish_person('SM_Charlotte', person(dict(name='charlotte', sex='c', height=1.12, skin=SKN, top=FBU, legs='M_Fabric_Black', sleeves='long',
-        coat=(FBU, 0.22), hair=('bob', 'M_Wood_Walnut'), face='shut', head_nod=-4, scarf=LIN, shoes=BLK)),
-        'Charlotte: a six-year-old girl in a red winter coat, eyes closed', 'Red duffle coat, cream scarf, eyes shut as if counting.')
-    # You: Daniel Mercer in a grey overcoat (the Familiar, and your own reflection)
-    finish_person('SM_Familiar', person(dict(name='daniel', sex='m', height=1.8, skin=SKN, top='M_Fabric_Black', legs=FBK, sleeves='long',
-        coat=('M_Paint_Olive', 0.3), scarf=FBU, hair=('short', 'M_Wood_WalnutDark'), face='calm')),
-        'Daniel Mercer: a man of about forty in a grey wool overcoat and burgundy scarf (the reflection, the Familiar)',
-        'Grey overcoat to the knee, burgundy scarf, dark hair. Reads as "you".', cat='Creatures2')
+    for name, spec, use, notes, cat, raise_twin in PEOPLE:
+        finish_person(name, person(spec), use, notes, cat=cat)
+        if raise_twin:
+            up = dict(spec, arms='raised', mouth_open=True, fingers=spec.get('fingers', 1.0) * 1.25, name=spec['name'] + '_up')
+            finish_person(name + '_Raised', person(up), use + ' (startled: hands raised, reaching for you)', notes, cat=cat)
+    daniel_head()
 
 def build_creatures3():
     bellman()

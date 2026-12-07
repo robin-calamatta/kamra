@@ -1,6 +1,7 @@
 // KAMRA — the nightmare dressing (see the header).
 
 #include "Gameplay/KamraNightmareFX.h"
+#include "Gameplay/KamraFear.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
@@ -13,7 +14,9 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Game/KamraStory.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
@@ -175,7 +178,6 @@ void AKamraWatchingPortrait::BeginPlay()
 	UMaterialInterface* Skin = N::Mat(*SkinMaterial.ToString()) ? N::Mat(*SkinMaterial.ToString()) : N::Mat(TEXT("MI_Skin_Human"));
 	UMaterialInterface* Blood = N::Mat(TEXT("MI_Blood"));
 	USceneComponent* Root = GetRootComponent();
-	Volume->SetRelativeLocation(FVector::ZeroVector);
 
 	// Frame and canvas (the actor is on the wall face, the painting centre, facing +X).
 	N::Part(this, Root, Cube, Gilt, FVector(2.5f, 0, 46), FVector(0.05f, 0.82f, 0.08f));
@@ -234,6 +236,13 @@ void AKamraWatchingPortrait::BeginPlay()
 
 void AKamraWatchingPortrait::Tick(float DeltaSeconds)
 {
+	if (bOnlyInMirrors && !bMirrorOnlyApplied)
+	{
+		bMirrorOnlyApplied = true;
+		TArray<UPrimitiveComponent*> Parts;
+		GetComponents<UPrimitiveComponent>(Parts);
+		for (UPrimitiveComponent* P : Parts) { if (P != Volume) { P->SetVisibleInSceneCaptureOnly(true); } }
+	}
 	Super::Tick(DeltaSeconds);
 	FVector Eye; FRotator View;
 	if (!FKamraNightmare::PlayerView(this, Eye, View))
@@ -290,6 +299,10 @@ void AKamraWatchingPortrait::Tick(float DeltaSeconds)
 
 FText AKamraWatchingPortrait::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
+	if (bOnlyInMirrors)
+	{
+		return LOCTEXT("BareWall", "Touch the bare wall");
+	}
 	return LOCTEXT("PortraitPrompt", "Touch the portrait");
 }
 
@@ -349,7 +362,8 @@ void AKamraBleedingWall::Tick(float DeltaSeconds)
 		}
 		if (Run.Length < Run.Max)
 		{
-			Run.Length = FMath::Min(Run.Max, Run.Length + Run.Speed * DeltaSeconds * (0.6f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 1.7f + Run.Width)));
+			const float Terror = 1.0f + 3.5f * AKamraFearDirector::Level(this);
+			Run.Length = FMath::Min(Run.Max, Run.Length + Run.Speed * Terror * DeltaSeconds * (0.6f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 1.7f + Run.Width)));
 			const float Top = FCString::Atof(*Run.Mesh->ComponentTags[0].ToString());
 			Run.Mesh->SetRelativeLocation(FVector(0.4f, Run.Mesh->GetRelativeLocation().Y, Top - Run.Length * 0.5f));
 			Run.Mesh->SetRelativeScale3D(FVector(0.006f, Run.Width / 100.0f * (1.0f - 0.3f * Run.Length / FMath::Max(Run.Max, 1.0f)), Run.Length / 100.0f));
@@ -382,19 +396,88 @@ AKamraBloodWriting::AKamraBloodWriting()
 	Text->SetWorldSize(28.0f);
 }
 
-void AKamraBloodWriting::SetWords(const FText& Words, float Size)
+int32 AKamraBloodWriting::GlyphIndex(TCHAR C)
 {
-	Text->SetText(Words);
+	static const FString Chars = TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'.,-?!:");
+	int32 Index = INDEX_NONE;
+	Chars.FindChar(FChar::ToUpper(C), Index);
+	return Index;
+}
+
+void AKamraBloodWriting::SetWords(const FText& InWords, float Size)
+{
+	Words = InWords;
+	LetterSize = Size;
+	Text->SetText(InWords);
 	Text->SetWorldSize(Size);
+	if (HasActorBegunPlay())
+	{
+		BuildLetters();
+	}
+}
+
+void AKamraBloodWriting::BuildLetters()
+{
+	for (UStaticMeshComponent* L : Letters) { if (L) { L->DestroyComponent(); } }
+	Letters.Reset();
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kamra/Materials/Surfaces/M_BloodGlyph.M_BloodGlyph"));
+	UStaticMesh* Quad = FKamraNightmare::Shape(TEXT("Plane"));
+	if (!Base || !Quad || Words.IsEmpty())
+	{
+		Text->SetHiddenInGame(false);
+		return; // no font: the plain text stays
+	}
+	Text->SetHiddenInGame(true);
+	TArray<FString> Lines;
+	Words.ToString().ParseIntoArray(Lines, TEXT("\n"), false);
+	const float Advance = LetterSize * 0.78f, LineH = LetterSize * 1.35f;
+	const float Top = (Lines.Num() - 1) * LineH * 0.5f;
+	FRandomStream R(GetTypeHash(Words.ToString()));
+	for (int32 Row = 0; Row < Lines.Num(); ++Row)
+	{
+		const FString& Line = Lines[Row];
+		const float Left = -(Line.Len() - 1) * Advance * 0.5f;
+		for (int32 Col = 0; Col < Line.Len(); ++Col)
+		{
+			const int32 Glyph = GlyphIndex(Line[Col]);
+			if (Glyph == INDEX_NONE)
+			{
+				continue;
+			}
+			// Each letter painted by hand: a little off the line, a little too big or too small, a little tilted.
+			const FVector At(0.3f + Col * 0.01f, Left + Col * Advance + R.FRandRange(-0.06f, 0.06f) * LetterSize, Top - Row * LineH + R.FRandRange(-0.08f, 0.08f) * LetterSize);
+			const float Scale = LetterSize * 1.25f / 100.0f * R.FRandRange(0.92f, 1.1f);
+			UStaticMeshComponent* Letter = FKamraNightmare::Part(this, GetRootComponent(), Quad, nullptr, At, FVector(Scale), FRotator(-90.0f, 0.0f, R.FRandRange(-7.0f, 7.0f)));
+			if (!Letter)
+			{
+				continue;
+			}
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Letter);
+			M->SetScalarParameterValue(TEXT("GlyphIndex"), (float)Glyph);
+			M->SetScalarParameterValue(TEXT("SwapUV"), GlyphSwapUV);
+			M->SetScalarParameterValue(TEXT("FlipU"), GlyphFlipU);
+			M->SetScalarParameterValue(TEXT("FlipV"), GlyphFlipV);
+			Letter->SetMaterial(0, M);
+			Letter->SetCastShadow(false);
+			Letter->SetVisibility(Text->IsVisible());
+			Letters.Add(Letter);
+		}
+	}
+}
+
+void AKamraBloodWriting::ShowForFlash(bool bOn)
+{
+	Text->SetVisibility(bOn, true);
 }
 
 void AKamraBloodWriting::BeginPlay()
 {
 	Super::BeginPlay();
-	if (bAppearsUnseen)
+	if (bAppearsUnseen || bFlashOnly)
 	{
-		Text->SetVisibility(false);
+		Text->SetVisibility(false, true);
 	}
+	BuildLetters();
 }
 
 void AKamraBloodWriting::Tick(float DeltaSeconds)
@@ -417,7 +500,7 @@ void AKamraBloodWriting::Tick(float DeltaSeconds)
 		if (Distance < 800.0f && !bSees && !FKamraNightmare::PlayerSees(this, GetActorLocation(), 0.0f, 1200.0f))
 		{
 			bShown = true; // written while your back was turned
-			Text->SetVisibility(true);
+			Text->SetVisibility(true, true);
 		}
 	}
 	else if (bSees && Seen <= 0.0f)
@@ -453,9 +536,30 @@ void AKamraWatcher::SetMesh(UStaticMesh* Mesh, UMaterialInterface* Override)
 	}
 }
 
+void AKamraWatcher::Startle(const FVector& Towards)
+{
+	const FVector Flat(Towards.X - GetActorLocation().X, Towards.Y - GetActorLocation().Y, 0.0f);
+	SetActorRotation(FRotator(0, Flat.Rotation().Yaw, 0));
+	if (!RestMesh) { RestMesh = Body->GetStaticMesh(); }
+	if (RestMesh)
+	{
+		if (UStaticMesh* Up = FKamraNightmare::KitMesh(*(RestMesh->GetName() + TEXT("_Raised"))))
+		{
+			Body->SetStaticMesh(Up);
+		}
+	}
+	Raised = 2.5f;
+	Cooldown = 3.0f;
+}
+
 void AKamraWatcher::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (Raised > 0.0f)
+	{
+		Raised -= DeltaSeconds;
+		if (Raised <= 0.0f && RestMesh) { Body->SetStaticMesh(RestMesh); }
+	}
 	FVector Eye; FRotator View;
 	if (!FKamraNightmare::PlayerView(this, Eye, View))
 	{
@@ -510,6 +614,56 @@ void AKamraWatcher::Tick(float DeltaSeconds)
 	}
 }
 
+// ------------------------------------------------------------------ Chalk outlines
+
+AKamraChalkOutline::AKamraChalkOutline()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+}
+
+void AKamraChalkOutline::BeginPlay()
+{
+	Super::BeginPlay();
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kamra/Materials/Surfaces/M_Chalk.M_Chalk"));
+	const FString TexName = FString::Printf(TEXT("T_ChalkOutline_%02d"), FMath::Clamp(Variant, 1, 3));
+	UTexture* Tex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Kamra/Textures/%s.%s"), *TexName, *TexName));
+	if (!Base || !Tex)
+	{
+		return;
+	}
+	// Painted on the floor: a flat quad a whisker above it, never in the way.
+	if (UStaticMeshComponent* Quad = FKamraNightmare::Part(this, GetRootComponent(), FKamraNightmare::Shape(TEXT("Plane")), nullptr, FVector(0, 0, 0.6f), FVector(Size / 100.0f)))
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, Quad);
+		M->SetTextureParameterValue(TEXT("Chalk"), Tex);
+		Quad->SetMaterial(0, M);
+		Quad->SetCastShadow(false);
+	}
+	// The little numbered markers the police left: folded white cards beside the outline.
+	FRandomStream R(GetTypeHash(GetActorLocation()));
+	UStaticMesh* Cube = FKamraNightmare::Shape(TEXT("Cube"));
+	UMaterialInterface* Card = FKamraNightmare::Mat(TEXT("MI_Paper_Cream"));
+	for (int32 K = 0; K < 3; ++K)
+	{
+		const float A = R.FRandRange(0.0f, 2.0f * PI);
+		const FVector At(FMath::Cos(A) * Size * 0.42f, FMath::Sin(A) * Size * 0.42f, 0.0f);
+		const FRotator Turn(0, R.FRandRange(0, 360), 0);
+		FKamraNightmare::Part(this, GetRootComponent(), Cube, Card, At + FVector(0, 0, 4.5f), FVector(0.08f, 0.1f, 0.09f), Turn + FRotator(0, 0, 18.0f));
+		UTextRenderComponent* Num = NewObject<UTextRenderComponent>(this);
+		Num->SetupAttachment(GetRootComponent());
+		Num->SetRelativeLocationAndRotation(At + Turn.RotateVector(FVector(4.6f, 0, 4.0f)), Turn);
+		Num->SetText(FText::AsNumber(FirstMarker + K));
+		Num->SetTextRenderColor(FColor(20, 20, 20));
+		Num->SetWorldSize(6.0f);
+		Num->SetHorizontalAlignment(EHTA_Center);
+		Num->SetVerticalAlignment(EVRTA_TextCenter);
+		Num->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Num->RegisterComponent();
+		AddInstanceComponent(Num);
+	}
+}
+
 // ------------------------------------------------------------------ Flash
 
 AKamraFlashBulb::AKamraFlashBulb()
@@ -549,6 +703,7 @@ void AKamraFlashBulb::Tick(float DeltaSeconds)
 		if (Lit <= 0.0f)
 		{
 			Flash->SetIntensity(0.0f);
+			for (TActorIterator<AKamraBloodWriting> It(GetWorld()); It; ++It) { if (It->bFlashOnly) { It->ShowForFlash(false); } }
 			if (Figure) { Figure->SetVisibility(false); }
 		}
 		return;
@@ -573,7 +728,8 @@ void AKamraFlashBulb::Tick(float DeltaSeconds)
 		return;
 	}
 	Next = FMath::FRandRange(7.0f, 14.0f);
-	Lit = 0.12f;
+	Lit = 0.22f;
+	for (TActorIterator<AKamraBloodWriting> It(GetWorld()); It; ++It) { if (It->bFlashOnly) { It->ShowForFlash(true); } }
 	Flash->SetWorldLocation(Eye + View.Vector() * 120.0f + FVector(0, 0, 30));
 	Flash->SetIntensity(3500.0f);
 	// In the flash, a man in a grey coat. Closer every frame.
@@ -781,7 +937,11 @@ void AKamraMirror::SetLive(bool bOn)
 			// You see yourself: the reflection body, not the first-person arms or the template mannequin.
 			if (ACharacter* Player = Cast<ACharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
 			{
-				Capture->HideComponent(Player->GetMesh());
+				// The animated body (dressed as Daniel) is the reflection; without one, the statue body is.
+				if (!Player->GetMesh() || !Player->GetMesh()->GetSkeletalMeshAsset())
+				{
+					Capture->HideComponent(Player->GetMesh());
+				}
 			}
 			LiveMaterial = UMaterialInstanceDynamic::Create(Base, this);
 			LiveMaterial->SetTextureParameterValue(TEXT("Capture"), Target);

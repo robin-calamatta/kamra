@@ -682,20 +682,23 @@ static void BuildGrounds(const FKamraRuntimeBuilder& B, FKamraHotelWingResult& R
 		for (const float Side : { -1.0f, 1.0f })
 		{
 			B.Box(FVector(LabX + Side * 330.0f, Y - 60.0f, 140.0f), FVector(200, 80, 280), Stone);
-			B.Box(FVector(LabX + Side * 330.0f, Y + 300.0f, 140.0f), FVector(60, 600, 280), Stone); // the first rows, beyond
+			// (the rows beyond are the hedge maze: KamraBuildHedgeMaze)
 		}
-		for (float X = LabX - 220.0f; X < LabX + 230.0f; X += 15.0f) { Cyl(FVector(X, Y - 40.0f, 0), 2.0f, 280.0f, Iron, FRotator::ZeroRotator, false); }
-		if (AStaticMeshActor* Shut = B.Box(FVector(LabX, Y - 40.0f, 400.0f), FVector(460, 40, 800), nullptr)) { Shut->SetActorHiddenInGame(true); }
-		B.Box(FVector(LabX, Y + 500.0f, -12.0f), FVector(1200, 1200, 20), Snow);
-		B.Box(FVector(LabX, Y + 650.0f, 140.0f), FVector(560, 60, 280), Stone);  // a row turning away
-		B.Light(FVector(LabX + 180.0f, Y + 700.0f, 120.0f), 5.0f, Tungsten, 450.0f); // a lantern, somewhere in the rows
-		if (AKamraInteractProp* Gate = World->SpawnActor<AKamraInteractProp>(FVector(LabX, Y - 90.0f, 140.0f), FRotator::ZeroRotator))
+			// The gate stands open, both leaves frozen back against the hedge: the Memory Walk (the hedge maze) is through it.
+		for (const float Side : { -1.0f, 1.0f })
 		{
-			Gate->Volume->SetBoxExtent(FVector(230, 30, 140));
-			Gate->Prompt = LOCTEXT("LabPrompt", "Try the gate in the hedge");
-			Gate->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
-			Gate->Lines = { LOCTEXT("Lab0", "A plaque on the gate: THE MEMORY WALK - PATIENTS ACCOMPANIED AT ALL TIMES. It is frozen shut. Through the bars, rows of dry stone, and snow, and a lantern that moves, and stops, and moves."),
-				LOCTEXT("Lab1", "The lantern is closer than it was. Whoever is carrying it is very tall, and is not walking in the rows. It is walking over them.") };
+			for (float D = 10.0f; D < 220.0f; D += 15.0f)
+			{
+				Cyl(FVector(LabX + Side * 230.0f, Y - 40.0f - D, 0), 2.0f, 280.0f, Iron, FRotator::ZeroRotator, false);
+			}
+		}
+		if (AKamraInteractProp* Plaque = World->SpawnActor<AKamraInteractProp>(FVector(LabX - 300.0f, Y - 110.0f, 160.0f), FRotator::ZeroRotator))
+		{
+			Plaque->Volume->SetBoxExtent(FVector(60, 30, 60));
+			Plaque->Prompt = LOCTEXT("LabPrompt", "Read the plaque on the gatepost");
+			Plaque->NoiseRadius = 0.0f;
+			Plaque->Lines = { LOCTEXT("Lab0", "THE MEMORY WALK. PATIENTS ACCOMPANIED AT ALL TIMES. Under it, scratched into the brass: the middle is where you left it."),
+				LOCTEXT("Lab1", "Somewhere in the rows a lantern moves, and stops, and moves. Whoever is carrying it is very tall, and is not walking in the rows. It is walking over them.") };
 		}
 	}
 
@@ -1128,7 +1131,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	Chandelier(FVector2D(2200, -1400), 450.0f, false, 40.0f);
 	for (const float X : { 1900.0f, 2500.0f })
 	{
-		PropOr(TEXT("SM_DiningTable_Long"), FVector(X, -1400, 0), 0.0f, true, FVector(400, 110, 76), TEXT("MI_Linen_Ivory"));
+		// Facing +Y: the table's long side runs along X, the same way as the row of chairs either side of it.
+		PropOr(TEXT("SM_DiningTable_Long"), FVector(X, -1400, 0), 90.0f, true, FVector(110, 400, 76), TEXT("MI_Linen_Ivory"));
 		for (int32 Seat = 0; Seat < 4; ++Seat)
 		{
 			const float SX = X - 150.0f + Seat * 100.0f;
@@ -1737,19 +1741,202 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	{
 		Graph.Link(Links.CorridorEndNode, Corr0);
 	}
-	// The pictures watch you; the mirrors show you. Then the grounds, now everything inside is built.
-	HauntTheWalls(B);
+	// ---------------------------------------------------------------- The service stairs: a real stairwell you climb
+	// Off the map (west of the grounds). Every hotel stair door opens onto its landing here; every landing door opens
+	// back onto its floor. Basement (Ward C, chained until Night 3), ground, two closed floors, the third floor, the roof.
 	{
-		const TArray<FBox2D> Glass = { FBox2D(Rooms[GlassWalk].Min, Rooms[GlassWalk].Max), FBox2D(Rooms[WinterGarden].Min, Rooms[WinterGarden].Max) };
-		const TArray<KamraGrounds::FDoorGap> Gaps = {
-			{ FVector2D(0.0f, -500.0f), false, 230.0f },     // the front doors
-			{ FVector2D(-2900.0f, -1000.0f), true, 130.0f }, // library
-			{ FVector2D(3400.0f, -1800.0f), false, 130.0f }, // kitchen
-			{ FVector2D(5300.0f, -850.0f), true, 130.0f },   // laundry
-		};
-		BuildGrounds(B, Result, Glass, Gaps);
+		const FVector S0(-9000.0f, -3000.0f, 0.0f);
+		const float Rise = 360.0f, Step = 18.0f, Tread = 28.0f;
+		const int32 StepsPerFlight = 10;            // 10 x 18 cm = half a storey; two flights per storey
+		const float FlightRun = StepsPerFlight * Tread; // 280 cm
+		const float LandW = 170.0f, ShaftW = 2.0f * LandW + FlightRun, ShaftD = 440.0f;
+		UMaterialInterface* Concrete = K.Mat(TEXT("MI_Paint_Olive"));
+		UMaterialInterface* Floor = K.Mat(TEXT("MI_Stone_Grey"));
+		UMaterialInterface* Rail = K.Mat(TEXT("MI_Iron"));
+		struct FLanding { float Z; const TCHAR* Mark; int32 Level; };
+		const FLanding Landings[] = { { -Rise, TEXT("B"), 3 }, { 0.0f, TEXT("G"), 0 }, { Rise, TEXT("1"), 4 }, { 2 * Rise, TEXT("2"), 5 }, { 3 * Rise, TEXT("3"), 1 }, { 4 * Rise, TEXT("R"), 2 } };
+		const float ZBottom = -Rise - 20.0f, ZTop = 4 * Rise + 320.0f;
+		// The shaft
+		B.Box(S0 + FVector(ShaftW * 0.5f, -10.0f, (ZBottom + ZTop) * 0.5f), FVector(ShaftW + 40.0f, 20.0f, ZTop - ZBottom), Concrete);
+		B.Box(S0 + FVector(ShaftW * 0.5f, ShaftD + 10.0f, (ZBottom + ZTop) * 0.5f), FVector(ShaftW + 40.0f, 20.0f, ZTop - ZBottom), Concrete);
+		B.Box(S0 + FVector(-10.0f, ShaftD * 0.5f, (ZBottom + ZTop) * 0.5f), FVector(20.0f, ShaftD, ZTop - ZBottom), Concrete);
+		B.Box(S0 + FVector(ShaftW + 10.0f, ShaftD * 0.5f, (ZBottom + ZTop) * 0.5f), FVector(20.0f, ShaftD, ZTop - ZBottom), Concrete);
+		B.Box(S0 + FVector(ShaftW * 0.5f, ShaftD * 0.5f, ZTop + 10.0f), FVector(ShaftW, ShaftD, 20.0f), Concrete);
+		// The well's bottom: solid floor across the whole shaft at the basement landing (nothing to fall through).
+		B.Box(S0 + FVector(ShaftW * 0.5f, ShaftD * 0.5f, -Rise - 10.0f), FVector(ShaftW + 40.0f, ShaftD + 40.0f, 20.0f), Floor);
+		for (int32 L = 0; L < UE_ARRAY_COUNT(Landings); ++L)
+		{
+			const FLanding& Land = Landings[L];
+			const float Z = Land.Z;
+			// Floor landing (west end, full depth)
+			B.Box(S0 + FVector(LandW * 0.5f, ShaftD * 0.5f, Z - 10.0f), FVector(LandW, ShaftD, 20.0f), Floor);
+			// The door out, in the west wall, with its floor painted beside it
+			PropOr(TEXT("SM_Door_Leaf"), S0 + FVector(2.0f, ShaftD * 0.5f + 55.0f, Z), 0.0f, false, FVector(6, 100, 220), TEXT("MI_Wood_WalnutDark"));
+			if (AKamraBloodWriting* Mark = B.World->SpawnActor<AKamraBloodWriting>(S0 + FVector(2.0f, ShaftD * 0.5f - 120.0f, Z + 170.0f), FRotator::ZeroRotator))
+			{
+				Mark->bAppearsUnseen = false;
+				Mark->SetWords(FText::FromString(Land.Mark), 70.0f);
+			}
+			if (Land.Level >= 0)
+			{
+				if (AKamraStairDoor* Door = B.World->SpawnActor<AKamraStairDoor>(S0 + FVector(30.0f, ShaftD * 0.5f, Z + 110.0f), FRotator::ZeroRotator))
+				{
+					Door->Level = Land.Level;
+					Door->bInStairwell = true;
+					Door->OpensAtStage = Land.Level == 3 ? 2 : 0;
+					Door->ExitPoint = S0 + FVector(110.0f, ShaftD * 0.5f, Z + 100.0f);
+					Door->ExitYaw = 0.0f;
+				}
+			}
+			else if (AKamraInteractProp* Shut = B.World->SpawnActor<AKamraInteractProp>(S0 + FVector(30.0f, ShaftD * 0.5f, Z + 110.0f), FRotator::ZeroRotator))
+			{
+				Shut->Volume->SetBoxExtent(FVector(20, 60, 110));
+				Shut->Prompt = LOCTEXT("ClosedFloorP", "Try the door");
+				Shut->UseSound = K.Sound(TEXT("SFX_Door_Locked_Rattle"));
+				Shut->Lines = { FText::Format(LOCTEXT("ClosedFloor", "Chained from the other side. A card in the wire glass: {0} FLOOR - CLOSED FOR THE SEASON. Through it, dust sheets over everything, and one of them is standing up."),
+					FText::FromString(Land.Level == -1 && FString(Land.Mark) == TEXT("1") ? TEXT("FIRST") : TEXT("SECOND"))) };
+			}
+			// One bulb per landing, in a wire cage; some of them are failing.
+			B.Box(S0 + FVector(LandW * 0.5f, ShaftD * 0.5f, Z + 300.0f), FVector(14, 14, 18), K.Mat(TEXT("MI_Emissive_Bulb")));
+			Lamp(S0 + FVector(LandW * 0.5f, ShaftD * 0.5f, Z + 285.0f), 5.0f, Tungsten, 520.0f, L % 2 == 1);
+			if (L == UE_ARRAY_COUNT(Landings) - 1)
+			{
+				break; // the roof landing is the top
+			}
+			// Flight A: south side, west to east, up half a storey; the half landing at the east end; flight B back.
+			for (int32 I = 0; I < StepsPerFlight; ++I)
+			{
+				const float Top = Z + (I + 1) * Step;
+				const float X = LandW + I * Tread + Tread * 0.5f;
+				B.Box(S0 + FVector(X, ShaftD * 0.25f, Top - 20.0f), FVector(Tread, ShaftD * 0.5f - 10.0f, 40.0f), Floor);   // slab steps: headroom under the flight above
+			}
+			const float Half = Z + Rise * 0.5f;
+			B.Box(S0 + FVector(ShaftW - LandW * 0.5f, ShaftD * 0.5f, Half - 10.0f), FVector(LandW, ShaftD, 20.0f), Floor);
+			Lamp(S0 + FVector(ShaftW - LandW * 0.5f, ShaftD * 0.5f, Half + 270.0f), 2.5f, Tungsten, 400.0f, true);
+			for (int32 I = 0; I < StepsPerFlight; ++I)
+			{
+				const float Top = Half + (I + 1) * Step;
+				const float X = ShaftW - LandW - I * Tread - Tread * 0.5f;
+				B.Box(S0 + FVector(X, ShaftD * 0.75f, Top - 20.0f), FVector(Tread, ShaftD * 0.5f - 10.0f, 40.0f), Floor);
+			}
+			// The well between the flights, and a handrail down the middle
+			B.Box(S0 + FVector(LandW + FlightRun * 0.5f, ShaftD * 0.5f, Z + Rise * 0.5f), FVector(FlightRun, 12.0f, Rise), Concrete);
+			B.Box(S0 + FVector(LandW + FlightRun * 0.5f, ShaftD * 0.5f - 12.0f, Z + Rise * 0.25f + 95.0f), FVector(FlightRun + 10.0f, 5.0f, 5.0f), Rail, FRotator(-FMath::RadiansToDegrees(FMath::Atan2(Rise * 0.5f, FlightRun)), 0, 0));
+		}
+		// Somebody is standing on the landing above you. Always the one above.
+		if (UStaticMesh* Somebody = K.Mesh(TEXT("SM_Familiar")))
+		{
+			if (AKamraWatcher* W = B.World->SpawnActor<AKamraWatcher>(S0 + FVector(ShaftW - LandW * 0.5f, ShaftD * 0.5f, 2 * Rise + Rise * 0.5f), FRotator(0, 180, 0)))
+			{
+				W->SetMesh(Somebody, K.Mat(TEXT("MI_Skin_Shadow")));
+				W->Home = FBox(W->GetActorLocation() - FVector(1, 1, 0), W->GetActorLocation() + FVector(1, 1, 0));
+			}
+		}
+		B.Ambient(K.Sound(TEXT("SFX_Wind_Interior_Gusts_Loop")), S0 + FVector(ShaftW * 0.5f, ShaftD * 0.5f, 2 * Rise), 600.0f, 1800.0f, 0.5f, true);
 	}
+	// Ward C's own door to the stairs (opens on Night 3).
+	if (AKamraStairDoor* WardDoor = B.World->SpawnActor<AKamraStairDoor>(FVector(-385.0f, 12000.0f - 150.0f, 110.0f), FRotator::ZeroRotator))
+	{
+		WardDoor->Level = 3;
+		WardDoor->OpensAtStage = 2;
+		WardDoor->ExitPoint = FVector(-280.0f, 12000.0f - 150.0f, 100.0f);
+		WardDoor->ExitYaw = 0.0f;
+		PropOr(TEXT("SM_Door_Leaf"), FVector(-398.0f, 12000.0f - 95.0f, 0), 0.0f, false, FVector(6, 100, 220), TEXT("MI_Paint_Cream"));
+	}
+
+	// The pictures watch you; the mirrors show you. (The grounds come last: KamraBuildEstate, once the tower stands.)
+	HauntTheWalls(B);
 	return Result;
+}
+
+TArray<APointLight*> KamraBuildEstate(const FKamraRuntimeBuilder& B, const TArray<FBox2D>& NoShell)
+{
+	FKamraHotelWingResult Result;
+	// The glass rooms keep their glass; the guest tower has its own stone walls and real windows.
+	TArray<FBox2D> Glass = { FBox2D(FVector2D(950, -2000), FVector2D(1150, -500)), FBox2D(FVector2D(100, -3600), FVector2D(2300, -2000)) };
+	Glass.Append(NoShell);
+	const TArray<KamraGrounds::FDoorGap> Gaps = {
+		{ FVector2D(0.0f, -500.0f), false, 230.0f },     // the front doors
+		{ FVector2D(-2900.0f, -1000.0f), true, 130.0f }, // library
+		{ FVector2D(3400.0f, -1800.0f), false, 130.0f }, // kitchen
+		{ FVector2D(5300.0f, -850.0f), true, 130.0f },   // laundry
+	};
+	BuildGrounds(B, Result, Glass, Gaps);
+	return Result.FlickerLights;
+}
+
+int32 KamraPlaceChalkOutlines(UWorld* World)
+{
+	// Everything that stands on the floor (or bounds a room) is in the way; floors, rugs and ceilings are not.
+	TArray<FBox> Obstacles;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (It->IsA<AKamraChalkOutline>() || It->IsA<APointLight>())
+		{
+			continue;
+		}
+		const FBox Box = It->GetComponentsBoundingBox(true);
+		if (!Box.IsValid) { continue; }
+		const FVector S = Box.GetSize();
+		// Rugs and runners lie on the floor (bottom at about 0, top just above it) and would cover the chalk: they count.
+		// Floor slabs (thick, top at 0) and anything only overhead do not.
+		if (Box.Min.Z > 160.0f || Box.Max.Z < 0.4f || (S.X > 1500.0f && S.Y > 1500.0f)) { continue; }
+		if (Box.Min.Z < -2.0f && Box.Max.Z < 3.0f) { continue; }
+		Obstacles.Add(Box);
+	}
+	// The indoor floor slabs (their tops at 0): an outline goes down only where all of it is on one of them.
+	TArray<FBox> Floors;
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		const FBox Box = It->GetComponentsBoundingBox();
+		if (FMath::Abs(Box.Max.Z) < 3.0f && Box.GetSize().Z <= 40.0f && Box.GetSize().X >= 200.0f && Box.GetSize().Y >= 200.0f && Box.GetSize().X < 3000.0f)
+		{
+			Floors.Add(Box);
+		}
+	}
+	struct FWant { FVector2D Centre; int32 Variant; };
+	const FWant Wants[] = { { FVector2D(1050, 0), 1 }, { FVector2D(2500, 100), 2 }, { FVector2D(-2200, -400), 3 }, { FVector2D(2200, -1400), 1 },
+		{ FVector2D(0, 1500), 2 }, { FVector2D(2000, 2650), 3 }, { FVector2D(3400, -1400), 2 }, { FVector2D(0, 150), 1 } };
+	const float Half = 112.0f; // a 2 m outline plus its markers, turned any way
+	int32 Placed = 0, Marker = 1;
+	for (const FWant& W : Wants)
+	{
+		bool bDone = false;
+		for (float Ring = 0.0f; Ring <= 450.0f && !bDone; Ring += 25.0f)
+		{
+			const int32 Steps = Ring <= 0.0f ? 1 : FMath::Max(8, (int32)(Ring / 20.0f));
+			for (int32 K = 0; K < Steps && !bDone; ++K)
+			{
+				const float A = 2.0f * PI * K / Steps;
+				const FVector2D P = W.Centre + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Ring;
+				const FBox Spot(FVector(P.X - Half, P.Y - Half, 1.0f), FVector(P.X + Half, P.Y + Half, 150.0f));
+				bool bClear = true;
+				for (const FBox& O : Obstacles) { if (O.Intersect(Spot)) { bClear = false; break; } }
+				// and there has to be floor under every corner of it
+				for (const FVector2D& Corner : { FVector2D(-Half, -Half), FVector2D(Half, -Half), FVector2D(-Half, Half), FVector2D(Half, Half) })
+				{
+					const FVector2D C = P + Corner;
+					bool bFloor = false;
+					for (const FBox& F : Floors) { bFloor |= C.X > F.Min.X && C.X < F.Max.X && C.Y > F.Min.Y && C.Y < F.Max.Y; }
+					bClear &= bFloor;
+				}
+				if (!bClear) { continue; }
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				if (AKamraChalkOutline* C = World->SpawnActor<AKamraChalkOutline>(FVector(P.X, P.Y, 0.0f), FRotator(0, FMath::FRandRange(0.0f, 360.0f), 0), Params))
+				{
+					C->Variant = W.Variant;
+					C->FirstMarker = Marker;
+					Marker += 3;
+					Obstacles.Add(Spot);
+					++Placed;
+				}
+				bDone = true;
+			}
+		}
+	}
+	UE_LOG(LogKamra, Display, TEXT("Hotel: %d chalk outlines on clear floor."), Placed);
+	return Placed;
 }
 
 #undef LOCTEXT_NAMESPACE

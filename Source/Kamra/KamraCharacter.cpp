@@ -103,6 +103,12 @@ AKamraCharacter::AKamraCharacter()
 	ArmTorch->SetRelativeLocationAndRotation(FVector(-10.0f, -19.0f, -31.0f), FRotator(0.0f, -84.0f, -6.0f));
 	ArmHand->SetRelativeLocationAndRotation(FVector(-12.0f, 21.0f, -33.0f), FRotator(0.0f, -97.0f, 8.0f));
 
+	ReflectionHead = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Reflection Head"));
+	ReflectionHead->SetupAttachment(GetMesh(), FName("head"));
+	ReflectionHead->SetOwnerNoSee(true);
+	ReflectionHead->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ReflectionHead->SetCastShadow(false);
+
 	ReflectionBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Reflection Body"));
 	ReflectionBody->SetupAttachment(GetCapsuleComponent());
 	ReflectionBody->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f), FRotator(0.0f, -90.0f, 0.0f)); // the kit faces -Y
@@ -576,6 +582,25 @@ void AKamraCharacter::UpdateHeldItem()
 	if (ReflectionBody && !ReflectionBody->GetStaticMesh())
 	{
 		ReflectionBody->SetStaticMesh(FKamraNightmare::KitMesh(TEXT("SM_Familiar")));
+		// If there is an animated body, the mirror shows that instead: dressed as Daniel, with his head.
+		USkeletalMeshComponent* Body = GetMesh();
+		UStaticMesh* Head = FKamraNightmare::KitMesh(TEXT("SM_Daniel_Head"));
+		if (Body && Body->GetSkeletalMeshAsset() && Head)
+		{
+			bAnimatedReflection = true;
+			Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+			if (UMaterialInterface* Coat = FKamraNightmare::Mat(TEXT("MI_Paint_Olive")))
+			{
+				for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot) { Body->SetMaterial(Slot, Coat); }
+			}
+			ReflectionHead->SetStaticMesh(Head);
+			// Line the head up in the world, not in the bone's own frame: the kit faces +Y, so yaw -90 from the way the
+			// character faces, upright. Set once while the body is in its reference pose; the animation carries it after.
+			ReflectionHead->SetRelativeLocation(FVector::ZeroVector);
+			ReflectionHead->SetWorldRotation(FRotator(0.0f, GetActorRotation().Yaw - 90.0f, 0.0f));
+			ReflectionHead->SetRelativeScale3D(FVector(1.12f));
+			ReflectionBody->SetVisibility(false);
+		}
 	}
 	if (ArmTorch && !ArmTorch->GetStaticMesh())
 	{

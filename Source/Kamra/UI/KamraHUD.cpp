@@ -1,6 +1,7 @@
 // KAMRA — minimal canvas HUD: focus dot, interaction prompt, messages, inventory list.
 
 #include "UI/KamraHUD.h"
+#include "Gameplay/KamraFear.h"
 #include "Gameplay/KamraAdventure.h"
 #include "Internationalization/Text.h"
 #include "Sound/SoundBase.h"
@@ -23,6 +24,29 @@
 #include "KamraGameMode.h"
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
+
+namespace KamraHUDLocal
+{
+	/** What an item is called on screen. Unnamed, or named only by its tag: make something readable of the tag
+	 *  ("Item.Evidence.Photograph1974" -> "Photograph 1974"). */
+	static FString ItemName(const FKamraInventoryItem& Item)
+	{
+		const FString Given = Item.DisplayName.ToString();
+		if (!Given.IsEmpty() && !(Given.Contains(TEXT(".")) && !Given.Contains(TEXT(" "))))
+		{
+			return Given;
+		}
+		FString Leaf = Item.ItemTag.ToString();
+		Leaf.Split(TEXT("."), nullptr, &Leaf, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+		FString Name;
+		for (int32 C = 0; C < Leaf.Len(); ++C)
+		{
+			const bool bBreak = C > 0 && ((FChar::IsUpper(Leaf[C]) && !FChar::IsUpper(Leaf[C - 1])) || (FChar::IsDigit(Leaf[C]) && !FChar::IsDigit(Leaf[C - 1])));
+			Name += FString(bBreak ? TEXT(" ") : TEXT("")) + Leaf[C];
+		}
+		return Name;
+	}
+}
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -100,6 +124,7 @@ void AKamraHUD::DrawHUD()
 		DrawHidingOverlay();
 		DrawFocusAndPrompt();
 		DrawStamina();
+		DrawFear();
 		DrawObjective();
 	}
 	DrawMessages();
@@ -116,18 +141,7 @@ void AKamraHUD::DrawHUD()
 		{
 			const float UIScale = Canvas->ClipY / 1080.0f;
 			const FKamraInventoryItem& Item = Carried->GetItems()[Held];
-			FString Name = Item.DisplayName.ToString();
-			if (Name.IsEmpty())
-			{
-				// Unnamed: make something readable of its tag ("Item.Evidence.Photograph1974" -> "Photograph 1974").
-				FString Leaf;
-				Item.ItemTag.ToString().Split(TEXT("."), nullptr, &Leaf, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
-				for (int32 C = 0; C < Leaf.Len(); ++C)
-				{
-					const bool bBreak = C > 0 && ((FChar::IsUpper(Leaf[C]) && !FChar::IsUpper(Leaf[C - 1])) || (FChar::IsDigit(Leaf[C]) && !FChar::IsDigit(Leaf[C - 1])));
-					Name += FString(bBreak ? TEXT(" ") : TEXT("")) + Leaf[C];
-				}
-			}
+			const FString Name = KamraHUDLocal::ItemName(Item);
 			const FString Label = Item.Quantity > 1 ? FString::Printf(TEXT("%s  x%d"), *Name, Item.Quantity) : Name;
 			float W = 0.0f, H = 0.0f;
 			GetTextSize(Label, W, H, GetHUDFont(), 0.8f * UIScale * TextScale);
@@ -343,6 +357,44 @@ void AKamraHUD::DrawHidingOverlay()
 	const float H = Canvas->ClipY;
 	const FString Hint = bUsingGamepad ? TEXT("[X] Leave") : TEXT("[E] Leave");
 	DrawShadowedText(Hint, 40.0f, H - 60.0f * TextScale, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.5f), H / 1080.0f * TextScale);
+}
+
+void AKamraHUD::DrawFear()
+{
+	// Your heart, as a trace: bottom left. Faster, taller and redder the more frightened you are.
+	const float Fear = AKamraFearDirector::Level(this);
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+	FearPhase += Dt * (1.1f + 2.4f * Fear);
+	const float W = 240.0f * UIScale, H = 46.0f * UIScale;
+	const float X0 = 40.0f * UIScale, Y0 = Canvas->ClipY - 96.0f * UIScale;
+	const FLinearColor Calm(0.75f, 0.72f, 0.62f, 0.55f), Terror(0.85f, 0.08f, 0.06f, 0.9f);
+	const FLinearColor C = FLinearColor::LerpUsingHSV(Calm, Terror, Fear);
+	DrawShadowedText(TEXT("FEAR"), X0, Y0 - 20.0f * UIScale, C, 0.6f * UIScale);
+	const int32 Steps = 80;
+	FVector2D Prev(X0, Y0 + H * 0.5f);
+	for (int32 I = 1; I <= Steps; ++I)
+	{
+		const float U = (float)I / Steps;
+		const float T = FMath::Fmod(FearPhase - U * 1.6f, 1.0f);   // one beat per cycle, scrolling left
+		float Y = 0.0f;
+		if (T > 0.0f && T < 0.06f) { Y = -FMath::Sin(T / 0.06f * PI) * (0.25f + 0.75f * Fear); }
+		else if (T >= 0.06f && T < 0.1f) { Y = FMath::Sin((T - 0.06f) / 0.04f * PI) * 0.35f * (0.3f + Fear); }
+		const FVector2D Cur(X0 + U * W, Y0 + H * 0.5f + Y * H * 0.5f);
+		DrawLine(Prev.X, Prev.Y, Cur.X, Cur.Y, C, 2.0f * UIScale);
+		Prev = Cur;
+	}
+	DrawRect(FLinearColor(C.R, C.G, C.B, 0.25f), X0, Y0 + H + 4.0f * UIScale, W * Fear, 4.0f * UIScale);
+	// Near the top of it the edges of your sight go red.
+	if (Fear > 0.6f)
+	{
+		const float A = (Fear - 0.6f) / 0.4f * 0.22f * (0.7f + 0.3f * FMath::Sin(FearPhase * 2.0f * PI));
+		const float B = 140.0f * UIScale;
+		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, 0, Canvas->ClipX, B);
+		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, Canvas->ClipY - B, Canvas->ClipX, B);
+		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, B, B, Canvas->ClipY - 2 * B);
+		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), Canvas->ClipX - B, B, B, Canvas->ClipY - 2 * B);
+	}
 }
 
 void AKamraHUD::DrawStamina()
@@ -588,7 +640,7 @@ void AKamraHUD::DrawInventory()
 		{
 			DrawRect(FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, 0.18f), X - 12.0f * UIScale, Y - 4.0f * UIScale, 480.0f * UIScale, 34.0f * UIScale);
 		}
-		FString Line = (bHeld ? TEXT("> ") : TEXT("   ")) + Item.DisplayName.ToString();
+		FString Line = (bHeld ? TEXT("> ") : TEXT("   ")) + KamraHUDLocal::ItemName(Item);
 		if (Item.Quantity > 1)
 		{
 			Line += FString::Printf(TEXT("  x%d"), Item.Quantity);

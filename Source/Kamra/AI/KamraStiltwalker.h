@@ -87,14 +87,14 @@ public:
 	float HearingSensitivity = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
-	float LoseSightSeconds = 5.0f;
+	float LoseSightSeconds = 3.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
 	float SearchSeconds = 16.0f;
 
 	/** Chance to find a player hiding in a spot it checks (if it did not see them get in). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses", meta = (ClampMin = "0", ClampMax = "1"))
-	float SearchFindChance = 0.3f;
+	float SearchFindChance = 0.15f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Combat")
 	float AttackRange = 135.0f;
@@ -254,6 +254,8 @@ private:
 	int32 PathIndex = 0;
 	float IdleTimer = 0.0f;
 	float StuckTimer = 0.0f;
+	/** Counting down while it is on the service stairs between floors (-1: not on the stairs). */
+	float StairTimer = -1.0f;
 
 	FVector SearchCentre = FVector::ZeroVector;
 	TArray<TWeakObjectPtr<AKamraHidingSpot>> SpotsToCheck;

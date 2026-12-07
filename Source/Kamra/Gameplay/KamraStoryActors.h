@@ -364,6 +364,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") float Radius = 1400.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Music") float Volume = 0.45f;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Music") TObjectPtr<class UAudioComponent> Player;
+	/** Fear warps the music; when it passes, it is itself again. */
+	void SetFearful(bool bFearful);
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -423,11 +425,19 @@ class KAMRA_API AKamraStairDoor : public AActor, public IInteractable
 public:
 	AKamraStairDoor();
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stairs") TObjectPtr<UBoxComponent> Volume;
-	/** 0 ground, 1 third, 2 roof. */
+	/** 0 ground, 1 third, 2 roof, 3 Ward C (the basement). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") int32 Level = 0;
+	/** True: this door is inside the stairwell (it lets you out onto its floor). False: a door in the hotel (into the stairwell). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") bool bInStairwell = false;
+	/** Story stage from which this door opens (Ward C: 2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") int32 OpensAtStage = 0;
+	static AKamraStairDoor* FindWell(const UObject* WorldContext, int32 Level);
+	/** Go through: from the hotel into the stairwell, or from the stairwell out onto this floor. */
+	void GoThrough();
 	/** Where you come out on this floor (in front of the door), and facing where. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") FVector ExitPoint = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") float ExitYaw = 0.0f;
+	/** The hotel-side door of a floor. */
 	static AKamraStairDoor* FindLevel(const UObject* WorldContext, int32 Level);
 	/** Walk to another floor (QA/tests call this directly). */
 	void Climb(int32 ToLevel);

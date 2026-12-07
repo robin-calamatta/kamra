@@ -2463,6 +2463,102 @@ def portrait_turn(rng):
     return reverb(out, room_ir(rng, 0.6, hf=0.4), wet=0.2)
 
 
+# ---------------------------------------------------------------------------
+# Batch 8: fear, scares and dying
+# ---------------------------------------------------------------------------
+
+def _screech(rng, dur, f0, f1, rough=0.6):
+    """An inhuman shriek: detuned saw stack gliding up, through moving vocal formants, ring-modulated, with grit."""
+    n = secs(dur)
+    out = np.zeros(n)
+    for k in range(5):
+        f = glide(n, [(0, f0 * rng.uniform(0.97, 1.03)), (0.25, f1 * rng.uniform(0.95, 1.05)), (1, f1 * rng.uniform(0.7, 0.85))])
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        out += ((ph / (2 * np.pi)) % 1.0 * 2 - 1) / (k + 1) ** 0.3
+    formants = [(rng.uniform(700, 1100), 1.0), (rng.uniform(1800, 2600), 0.8), (rng.uniform(3000, 4200), 0.5)]
+    shaped = sum(g * reson(out, fc, 6) for fc, g in formants)
+    ring = np.sin(2 * np.pi * np.cumsum(glide(n, [(0, 90), (1, 140)])) / SR)
+    grit = bp(white(rng, n), 2000, 9000) * rough
+    env = glide(n, [(0, 0), (0.04, 1), (0.5, 0.85), (1, 0)])
+    return (rmsn(shaped) * (0.7 + 0.3 * ring) + 0.4 * rmsn(grit)) * env
+
+
+
+
+@sound("SFX_Shriek_{v:02d}", variants=[1, 2, 3, 4], stereo=True,
+       use="Something behind a door, or in the dark: an inhuman shriek. Four different throats.")
+def shriek(rng, variant):
+    params = {1: (1.6, 380, 1400, 0.6), 2: (2.2, 220, 900, 0.9), 3: (1.2, 600, 2200, 0.4), 4: (2.8, 160, 700, 1.0)}[variant]
+    dur, f0, f1, rough = params
+    out = np.zeros((2, secs(dur + 1.5)))
+    s = _screech(rng, dur, f0, f1, rough)
+    place(out, s, 0.0, 1.0, pan=-0.2)
+    place(out, _screech(rng, dur * 0.9, f0 * 1.07, f1 * 1.1, rough), 0.03, 0.6, pan=0.3)
+    if variant in (2, 4):
+        place(out, rmsn(lp(brown(rng, secs(dur)), 120)) * glide(secs(dur), [(0, 0), (.1, 1), (1, 0)]), 0.0, 0.5)  # chest
+    return reverb(out, room_ir(rng, 1.6, hf=0.4), wet=0.35)
+
+
+@sound("SFX_Player_Gasp_{v:02d}", variants=[1, 2, 3], use="You, frightened: a sharp intake of breath, a whimper on the way out.")
+def gasp(rng, variant):
+    n = secs(1.6)
+    out = np.zeros(n)
+    inhale = _breath(rng, rng.uniform(0.25, 0.4), rng.uniform(1.2, 1.6), inhale=True)
+    place(out, inhale * glide(len(inhale), [(0, 0.3), (0.6, 1), (1, 0.6)]), 0.0, 1.0)
+    out_b = _breath(rng, rng.uniform(0.6, 0.9), rng.uniform(0.8, 1.1))
+    if variant != 2:
+        m = len(out_b)
+        f = glide(m, [(0, rng.uniform(260, 330)), (1, rng.uniform(180, 220))])
+        whimper = np.sin(2 * np.pi * np.cumsum(f) / SR) * glide(m, [(0, 0), (.2, .5), (1, 0)]) * (0.6 + 0.4 * control(rng, m, 8))
+        out_b = out_b + 0.25 * reson(whimper, 700, 4)
+    place(out, out_b, 0.45, 0.7)
+    return reverb(out, room_ir(rng, 0.5, hf=0.4), wet=0.12)
+
+
+@sound("SFX_Blood_Gurgle_{v:02d}", variants=[1, 2], use="Dying: a choked, wet gurgle, bubbles in the throat.")
+def gurgle(rng, variant):
+    n = secs(2.4)
+    out = np.zeros(n)
+    t = 0.05
+    while t < 2.1:
+        m = secs(rng.uniform(0.02, 0.06))
+        f = rng.uniform(120, 420) * (1 + 0.8 * np.linspace(0, 1, m))
+        b = np.sin(2 * np.pi * np.cumsum(f) / SR) * decay_env(m, 0.03)
+        place(out, b, t, rng.uniform(0.3, 1.0))
+        t += rng.uniform(0.02, 0.12)
+    throat = lp(brown(rng, n), 300) * glide(n, [(0, 0), (.1, 1), (.8, .7), (1, 0)])
+    rasp = bp(white(rng, n), 300, 1600) * (0.5 + 0.5 * control(rng, n, 12)) * glide(n, [(0, 0), (.2, .6), (1, 0)])
+    return lp(out, 1800) + 0.5 * rmsn(throat) + 0.2 * rmsn(rasp)
+
+
+@sound("SFX_Death_Scream", stereo=True, use="Your last scream, cut off.")
+def death_scream(rng):
+    n = secs(2.2)
+    out = np.zeros((2, n))
+    m = secs(1.1)
+    f = glide(m, [(0, 240), (0.15, 520), (0.8, 470), (1, 300)])
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    src = sum(np.sin(k * ph) / k ** 1.1 for k in range(1, 24))
+    v = reson(src, 800, 5) + 0.7 * reson(src, 1700, 7) + 0.4 * reson(src, 2900, 9)
+    v = rmsn(v + 0.25 * rmsn(bp(white(rng, m), 1500, 6000))) * glide(m, [(0, 0), (.05, 1), (.9, .9), (1, 0)])
+    place(out, v, 0.0, 1.0)
+    place(out, nrm(lp(burst(rng, 0.05, 0.02), 300)), 1.1, 0.9)  # cut off
+    return reverb(out, room_ir(rng, 1.0, hf=0.4), wet=0.25)
+
+
+@sound("SFX_Blink_Scare", stereo=True, use="The lights go: a dead electrical clunk, a sub hit, a rush of air.")
+def blink_scare(rng):
+    n = secs(2.6)
+    out = np.zeros((2, n))
+    clunk = nrm(strike(lp(burst(rng, 0.01, 0.004), 3000), [(110, .2, 1), (330, .15, .6), (2400, .05, .3)], 0.5))
+    place(out, clunk, 0.0, 0.8)
+    sub = np.sin(2 * np.pi * np.cumsum(glide(secs(1.2), [(0, 60), (1, 32)])) / SR) * decay_env(secs(1.2), 0.9)
+    place(out, sub, 0.02, 1.0)
+    whoosh = fft_band(white(rng, secs(1.6)), 200, 4000) * glide(secs(1.6), [(0, 0), (.3, 1), (1, 0)])
+    place(out, rmsn(whoosh), 0.1, 0.3, pan=0.4)
+    return reverb(out, room_ir(rng, 1.8, hf=0.35), wet=0.35)
+
+
 def finish(x, spec):
     """DC/rumble removal, tail trim and fades (one-shots), peak normalisation,
     TPDF dither to int16. Returns (int16 array shaped (ch, n), clipped count)."""

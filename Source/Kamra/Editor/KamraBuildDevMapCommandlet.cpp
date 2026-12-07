@@ -43,6 +43,7 @@
 #include "Gameplay/KamraSnowfall.h"
 #include "Gameplay/KamraClock.h"
 #include "World/KamraHotelWings.h"
+#include "World/KamraTower.h"
 #include "Game/KamraHub.h"
 #include "Game/KamraExpedition.h"
 #include "World/KamraRuntimeBuilder.h"
@@ -1348,6 +1349,23 @@ namespace KamraDevMap
 		Builder.PropCounter = 0;
 
 		Build(Builder);
+		if (FString(PackagePath).Contains(TEXT("L_Hotel")))
+		{
+			// The floors stacked as they should be (the guest tower), the hedge maze, then the grounds round all of it.
+			FKamraRuntimeKit EstateKit;
+			EstateKit.LoadAll();
+			FKamraRuntimeBuilder Estate;
+			Estate.World = World;
+			Estate.Kit = &EstateKit;
+			const TArray<FBox2D> Tower = KamraBuildTower(Estate);
+			KamraBuildHedgeMaze(Estate);
+			const TArray<APointLight*> Lamps = KamraBuildEstate(Estate, Tower);
+			for (TActorIterator<AKamraHorrorDirector> It(World); It; ++It)
+			{
+				for (APointLight* Lamp : Lamps) { It->FlickerLights.AddUnique(Lamp); }
+			}
+			KamraPlaceChalkOutlines(World); // last: on floor that nothing else stands on
+		}
 		KamraValidateLayout(World);
 
 		MapPackage->MarkPackageDirty();

@@ -1,6 +1,7 @@
 // KAMRA — hinged door that can be locked with a key item.
 
 #include "Interaction/KamraDoor.h"
+#include "Gameplay/KamraFear.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -93,6 +94,10 @@ void AKamraDoor::SetOpen(bool bOpen, AActor* Opener, bool bInstant)
 
 	bIsOpen = bOpen;
 	TargetAngle = bOpen ? OpenAngle * ComputeOpenSign(Opener) : 0.0f;
+	if (bOpen && !bInstant)
+	{
+		AKamraFearDirector::DoorOpened(this, Opener);
+	}
 
 	if (bInstant)
 	{

@@ -20,7 +20,18 @@ enum class EKamraSealKind : uint8
 	Code,      // a three-wheel lock; the numbers are written in blood somewhere in the rooms
 	Portrait,  // the portraits watch you; one has stopped. Touch that one.
 	Offering,  // three things of theirs, scattered; give them back
-	Candles    // four candles in four rooms; light them in the order written on the wall
+	Candles,   // four candles in four rooms; light them in the order written on the wall
+	Signature  // the room's own puzzle (see EKamraRiddle)
+};
+
+/** Each room's own puzzle, the one no other room has. */
+enum class EKamraRiddle : uint8
+{
+	None,
+	Decoys,          // find the right ones among many (suitcases, cloches, dresses, beds, bills, hiding children)
+	Dig,             // follow the footprints to the right snow drift
+	Melody,          // play the last waltz on the gramophone
+	Knock            // listen to the knocking, and knock it back
 };
 
 struct KAMRA_API FKamraAdventureDef
@@ -43,6 +54,21 @@ struct KAMRA_API FKamraAdventureDef
 	FText AltarName;     // "the soap dish"
 	FText AltarIntro;
 	FName AltarMesh;
+	// ---- The room's own puzzle
+	EKamraRiddle Riddle = EKamraRiddle::None;
+	FText RiddleObjective;     // "find the three suitcases tagged D.M."
+	FText RiddleClue;          // written on a wall (may be empty)
+	FText RiddlePrompt;        // "Open the suitcase tagged {0}"
+	FText RiddleRight;
+	FText RiddleWrong;         // "{0}" = the label
+	TArray<FText> RightLabels;
+	TArray<FText> WrongLabels;
+	FName RiddleMesh;
+	int32 RiddleNeeded = 1;
+	/** The code is only visible in the camera flash (323); the closed-eyed portrait is only in mirrors (326). */
+	bool bCodeInFlashOnly = false;
+	bool bPortraitInMirrorOnly = false;
+
 	/** Writing that appears on the walls while you are not looking. */
 	TArray<FText> Writings;
 

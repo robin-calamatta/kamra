@@ -31,6 +31,7 @@ public:
 	int32 CandleProgress = 0;
 	int32 TokensHeld = 0;
 	int32 TokensPlaced = 0;
+	int32 RiddleFound = 0;
 	static constexpr int32 TokensNeeded = 3;
 	bool bEscaped = false;
 
@@ -87,4 +88,39 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Placed;
 	bool bLit = false;
 	bool bTaken = false;
+};
+
+/** A room's signature puzzle: one piece of it (a suitcase, a cloche, a dress, a bed, a bill, a child, a snow drift, the door). */
+UCLASS()
+class KAMRA_API AKamraRiddlePiece : public AActor, public IInteractable
+{
+	GENERATED_BODY()
+
+public:
+	AKamraRiddlePiece();
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Riddle") TObjectPtr<UBoxComponent> Volume;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Riddle") TObjectPtr<UStaticMeshComponent> Body;
+	/** The one(s) you are looking for. */
+	bool bRight = false;
+	/** What it says on it (the tag, the card, the colour). */
+	FText Label;
+	/** The storage door in 327: knock, and listen. */
+	bool bKnockDoor = false;
+	TArray<int32> KnockPattern;
+
+	virtual bool CanInteract_Implementation(AActor* Interactor) const override;
+	virtual void Interact_Implementation(AActor* Interactor) override;
+	virtual FText GetInteractionPrompt_Implementation(AActor* Interactor) const override;
+	virtual void Tick(float DeltaSeconds) override;
+	/** QA: solve it (the right piece / the knock) without the waiting. */
+	void DebugSolve();
+
+private:
+	bool bDone = false;
+	// The knock: listening, then your answer.
+	bool bHeard = false;
+	float SinceKnock = -1.0f;
+	TArray<int32> Answer;
+	void PlayPattern();
+	void Judge();
 };

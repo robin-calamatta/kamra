@@ -1,6 +1,9 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "KamraGameMode.h"
+#include "Gameplay/KamraFear.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "Gameplay/KamraStoryActors.h"
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +35,7 @@ AKamraGameMode::AKamraGameMode()
 void AKamraGameMode::StartPlay()
 {
 	Super::StartPlay();
+	GetWorld()->SpawnActor<AKamraFearDirector>(AKamraFearDirector::StaticClass(), FTransform::Identity);
 	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
 	{
 		if (Run->bQAPhotoTourOnLoad)
@@ -76,32 +80,101 @@ void AKamraGameMode::HandlePlayerCaught(AActor* Killer)
 	if (AKamraCharacter* Character = PC ? Cast<AKamraCharacter>(PC->GetPawn()) : nullptr)
 	{
 		Character->SetControlLocked(true);
-		if (Killer)
-		{
-			// Look at what caught you, briefly.
-			const FVector Eye = Character->GetActorLocation() + FVector(0, 0, Character->BaseEyeHeight);
-			PC->SetControlRotation((Killer->GetActorLocation() + FVector(0, 0, 120.0f) - Eye).Rotation());
-		}
-	}
-	if (!DeathSting.IsNull() && FPackageName::DoesPackageExist(DeathSting.ToSoftObjectPath().GetLongPackageName()))
-	{
-		if (USoundBase* Sting = DeathSting.LoadSynchronous())
-		{
-			UGameplayStatics::PlaySound2D(this, Sting);
-		}
 	}
 	if (AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr)
 	{
 		HUD->bGameplayUIHidden = true;
-		HUD->FadeTo(1.0f, 1.2f);
-		HUD->ShowCard(LOCTEXT("DeathTitle", "Checked out."), LOCTEXT("DeathSub", "What you carried stays here. What you secured goes with you."));
 	}
+	// The last second and a half: you turn towards it, it is on you, and the sounds you make.
+	DeathKiller = Killer;
+	DeathStartRotation = PC ? PC->GetControlRotation() : FRotator::ZeroRotator;
+	DeathElapsed = 0.0f;
+	DeathBeat = 0;
+	auto Play = [this](const TCHAR* Name, float Volume)
+	{
+		if (USoundBase* Sound = FKamraNightmare::Sound(Name)) { UGameplayStatics::PlaySound2D(this, Sound, Volume, FMath::FRandRange(0.93f, 1.07f)); }
+	};
+	Play(*FString::Printf(TEXT("SFX_Player_Gasp_%02d"), FMath::RandRange(1, 3)), 1.0f);
+	GetWorldTimerManager().SetTimer(DeathTimer, this, &AKamraGameMode::TickDeath, 0.016f, true);
 
 	if (UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this))
 	{
 		Profile->RecordDeath();
 	}
-	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::TravelAfterDeath, DeathCardSeconds, false);
+	GetWorldTimerManager().SetTimer(FlowTimer, this, &AKamraGameMode::TravelAfterDeath, DeathCardSeconds + 1.8f, false);
+}
+
+void AKamraGameMode::TickDeath()
+{
+	const float Dt = 0.016f;
+	DeathElapsed += Dt;
+	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+	AActor* Killer = DeathKiller.Get();
+	auto Play = [this](const FString& Name, float Volume)
+	{
+		if (USoundBase* Sound = FKamraNightmare::Sound(*Name)) { UGameplayStatics::PlaySound2D(this, Sound, Volume, FMath::FRandRange(0.92f, 1.08f)); }
+	};
+	// Turn to face it (fast, as you would), then the shaking.
+	if (PC)
+	{
+		FRotator Look = DeathStartRotation;
+		if (Killer)
+		{
+			FVector Eye; FRotator View;
+			if (FKamraNightmare::PlayerView(this, Eye, View))
+			{
+				Look = (Killer->GetActorLocation() + FVector(0, 0, 150.0f) - Eye).Rotation();
+			}
+		}
+		const float T = FMath::Clamp(DeathElapsed / 0.55f, 0.0f, 1.0f);
+		FRotator R = FMath::Lerp(DeathStartRotation, Look, FMath::InterpEaseOut(0.0f, 1.0f, T, 2.5f));
+		R.Yaw = FMath::Lerp(DeathStartRotation.Yaw, DeathStartRotation.Yaw + FRotator::NormalizeAxis(Look.Yaw - DeathStartRotation.Yaw), FMath::InterpEaseOut(0.0f, 1.0f, T, 2.5f));
+		const float Shake = DeathElapsed > 0.5f ? FMath::Min(1.0f, (DeathElapsed - 0.5f) * 2.0f) * 3.5f : 0.0f;
+		R += FRotator(FMath::FRandRange(-Shake, Shake), FMath::FRandRange(-Shake, Shake), FMath::FRandRange(-Shake, Shake) * 2.0f);
+		PC->SetControlRotation(R);
+	}
+	// It comes the last metre.
+	if (Killer && DeathElapsed > 0.35f && DeathElapsed < 0.8f)
+	{
+		if (const APawn* Me = PC ? PC->GetPawn() : nullptr)
+		{
+			const FVector To = (Me->GetActorLocation() - Killer->GetActorLocation()) * FVector(1, 1, 0);
+			if (To.Size() > 90.0f) { Killer->AddActorWorldOffset(To.GetSafeNormal() * FMath::Min(To.Size() - 90.0f, 900.0f * Dt)); }
+		}
+	}
+	if (DeathBeat == 0 && DeathElapsed > 0.25f)
+	{
+		++DeathBeat;
+		Play(FString::Printf(TEXT("SFX_Shriek_%02d"), FMath::RandRange(1, 4)), 1.0f);
+	}
+	if (DeathBeat == 1 && DeathElapsed > 0.6f)
+	{
+		++DeathBeat;
+		Play(TEXT("SFX_Death_Scream"), 0.9f);
+		FKamraFractureFX::Pulse(this, 1.0f);
+	}
+	if (DeathBeat == 2 && DeathElapsed > 1.15f)
+	{
+		++DeathBeat;
+		Play(FString::Printf(TEXT("SFX_Blood_Gurgle_%02d"), FMath::RandRange(1, 2)), 1.0f);
+		if (!DeathSting.IsNull() && FPackageName::DoesPackageExist(DeathSting.ToSoftObjectPath().GetLongPackageName()))
+		{
+			if (USoundBase* Sting = DeathSting.LoadSynchronous()) { UGameplayStatics::PlaySound2D(this, Sting, 0.8f); }
+		}
+		if (AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr)
+		{
+			HUD->FadeTo(1.0f, 1.0f);
+		}
+	}
+	if (DeathBeat == 3 && DeathElapsed > 2.0f)
+	{
+		++DeathBeat;
+		GetWorldTimerManager().ClearTimer(DeathTimer);
+		if (AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr)
+		{
+			HUD->ShowCard(LOCTEXT("DeathTitle", "Checked out."), LOCTEXT("DeathSub", "What you carried stays here. What you secured goes with you."));
+		}
+	}
 }
 
 void AKamraGameMode::TravelAfterDeath()

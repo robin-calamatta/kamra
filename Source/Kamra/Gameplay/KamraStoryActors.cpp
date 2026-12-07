@@ -1,6 +1,7 @@
 // KAMRA — story actors: readable documents, the residents (who turn out to be the missing), and the hotel's voices.
 
 #include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraFear.h"
 #include "Kamra.h"
 #include "Game/KamraAdventures.h"
 #include "Components/LightComponent.h"
@@ -298,6 +299,15 @@ void AKamraDocumentPickup::HideInFurniture()
 		for (const FBox& Other : Taken) { bInUse |= Other.Intersect(Box.ExpandBy(-2.0f)); }
 		if (!bInUse && Distance < BestDistance && FMath::Abs(Box.GetCenter().Z - Here.Z) < 260.0f)
 		{
+			// Only furniture in the same room: nothing (a wall) may stand between the page and it.
+			const FVector Eye = Here + FVector(0, 0, 60.0f);
+			const FVector Target = Box.GetClosestPointTo(Eye);
+			FHitResult Hit;
+			FCollisionQueryParams Q(SCENE_QUERY_STAT(KamraPageRoom), false, this);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Eye, Target + (Target - Eye).GetSafeNormal() * 5.0f, ECC_Visibility, Q) && Hit.GetActor() != *It)
+			{
+				continue;
+			}
 			BestDistance = Distance;
 			Best = *It;
 			BestPlace = Match;
@@ -576,6 +586,7 @@ void AKamraHubVoices::Tick(float DeltaSeconds)
 
 void FKamraFractureFX::Pulse(const UObject* WorldContext, float Strength)
 {
+	AKamraFearDirector::Startle(WorldContext, Strength * 0.3f);
 	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldContext, 0))
 	{
 		if (AKamraCameraManager* Camera = Cast<AKamraCameraManager>(PC->PlayerCameraManager))
@@ -1343,6 +1354,20 @@ void AKamraHotelMusic::BeginPlay()
 	Next = FMath::FRandRange(40.0f, 90.0f);
 }
 
+void AKamraHotelMusic::SetFearful(bool bFearful)
+{
+	// Fear warps the record; when it passes, the record is itself again (unless the night has already warped it).
+	const FName Track = (bFearful || Stage >= 2) ? WarpedTrack : CleanTrack;
+	if (USoundBase* Sound = StoryLoad<USoundBase>(FString::Printf(TEXT("/Game/Kamra/Audio/SFX/%s"), *Track.ToString())))
+	{
+		if (Player->Sound != Sound)
+		{
+			Player->SetSound(Sound);
+			Player->FadeIn(1.5f, Volume, FMath::FRandRange(0.0f, 30.0f));
+		}
+	}
+}
+
 void AKamraHotelMusic::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -1554,33 +1579,59 @@ AKamraStairDoor* AKamraStairDoor::FindLevel(const UObject* WorldContext, int32 I
 	if (!WorldContext || !WorldContext->GetWorld()) { return nullptr; }
 	for (TActorIterator<AKamraStairDoor> It(WorldContext->GetWorld()); It; ++It)
 	{
-		if (It->Level == InLevel) { return *It; }
+		if (It->Level == InLevel && !It->bInStairwell) { return *It; }
+	}
+	return nullptr;
+}
+
+AKamraStairDoor* AKamraStairDoor::FindWell(const UObject* WorldContext, int32 InLevel)
+{
+	if (!WorldContext || !WorldContext->GetWorld()) { return nullptr; }
+	for (TActorIterator<AKamraStairDoor> It(WorldContext->GetWorld()); It; ++It)
+	{
+		if (It->Level == InLevel && It->bInStairwell) { return *It; }
 	}
 	return nullptr;
 }
 
 FText AKamraStairDoor::GetInteractionPrompt_Implementation(AActor* Interactor) const
 {
-	return LOCTEXT("TakeStairs", "Take the stairs");
+	static const FText Out[] = { LOCTEXT("OutG", "Out to the ground floor"), LOCTEXT("Out3", "Out to the third floor"), LOCTEXT("OutR", "Out onto the roof"), LOCTEXT("OutB", "Into Ward C"),
+		LOCTEXT("Out1", "Out to the first floor"), LOCTEXT("Out2", "Out to the second floor") };
+	return bInStairwell ? Out[FMath::Clamp(Level, 0, 5)] : LOCTEXT("IntoStairs", "Into the service stairs");
 }
 
 void AKamraStairDoor::Interact_Implementation(AActor* Interactor)
 {
-	static const FText Names[] = { LOCTEXT("StairsG", "Down to the ground floor (the grand hall)"), LOCTEXT("Stairs3", "To the third floor (the guest rooms)"), LOCTEXT("StairsR", "Up to the roof") };
-	FKamraMenuPage Page;
-	Page.Title = LOCTEXT("StairsTitle", "THE SERVICE STAIRS");
-	Page.Body = LOCTEXT("StairsBody", "Bare concrete steps behind a fire door, a handrail worn bright, one bulb per landing. Somebody's footsteps are a flight above yours, and stop when yours do.");
-	TWeakObjectPtr<AKamraStairDoor> Weak(this);
-	for (int32 To = 0; To < 3; ++To)
+	if (FKamraStory::Stage(this) < OpensAtStage)
 	{
-		if (To == Level || !FindLevel(this, To)) { continue; }
-		FKamraMenuItem Go;
-		Go.Label = Names[To];
-		Go.OnConfirm = [Weak, To]() { if (Weak.IsValid()) { if (AKamraHUD* H = StoryHUD(Weak.Get())) { H->CloseMenu(); } Weak->Climb(To); } };
-		Page.Items.Add(Go);
+		AKamraHUD::ShowMessageFor(Interactor, Level == 3
+			? LOCTEXT("WardChained", "Chained, and padlocked. A sign on the door: WARD C - STAFF ONLY. The chain is new. Through the gap, a corridor lit blue, and something breathing in it.")
+			: LOCTEXT("StairChained", "The door will not open."), 5.0f);
+		StoryPlayUI(this, TEXT("SFX_Door_Locked_Rattle"), 0.8f);
+		return;
 	}
-	Page.Items.Add(StoryBackItem(this, LOCTEXT("StayHere", "Stay on this floor")));
-	StoryShowPage(this, Page);
+	GoThrough();
+}
+
+void AKamraStairDoor::GoThrough()
+{
+	AKamraStairDoor* Dest = bInStairwell ? FindLevel(this, Level) : FindWell(this, Level);
+	APawn* Pawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Dest || !Pawn) { return; }
+	StoryPlayUI(this, TEXT("SFX_Door_Open"), 0.8f);
+	if (AKamraHUD* H = StoryHUD(this)) { H->FadeTo(1.0f, 0.35f); }
+	TWeakObjectPtr<AKamraStairDoor> WeakDest(Dest);
+	FTimerHandle Through;
+	GetWorldTimerManager().SetTimer(Through, FTimerDelegate::CreateWeakLambda(this, [this, WeakDest]()
+	{
+		APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
+		if (!P || !WeakDest.IsValid()) { return; }
+		P->SetActorLocation(WeakDest->ExitPoint, false, nullptr, ETeleportType::TeleportPhysics);
+		if (AController* C = P->GetController()) { C->SetControlRotation(FRotator(0, WeakDest->ExitYaw, 0)); }
+		StoryPlayUI(this, TEXT("SFX_Door_Close"), 0.7f);
+		if (AKamraHUD* H = StoryHUD(this)) { H->FadeTo(0.0f, 0.5f); }
+	}), 0.4f, false);
 }
 
 void AKamraStairDoor::Climb(int32 ToLevel)

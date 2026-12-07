@@ -245,10 +245,10 @@ FText AKamraPuzzle::TelephoneAnswer(int32 Number)
 {
 	switch (Number)
 	{
-	case 0: return LOCTEXT("PhoneOperator", "\"Operator.\" A woman's voice, very bored, very far away. \"The manager's safe? Mister Voss always set it to the night it happened. The day, then the month. Will there be anything else?\"");
+	case 0: return LOCTEXT("PhoneOperator", "\"Operator. The manager's safe? Mister Voss always set it to the night it happened. Day, then month. Anything else?\"");
 	case 312: return LOCTEXT("PhoneCharlotte", "It rings once. A child picks up and breathes. \"It's cold, Danny. Are you coming up?\" Then the line is only wind.");
 	case 319: return LOCTEXT("PhoneEvelyn", "\"Room three-nineteen.\" Evelyn, whispering. \"You shouldn't have brought him here. ... You know exactly who I am.\"");
-	case 14: return LOCTEXT("PhoneVoss", "\"Ward C, nurses' station.\" A calm man. \"Patient zero-one-four, is that you? You should be in your room, Daniel. We've been expecting your call.\"");
+	case 14: return LOCTEXT("PhoneVoss", "\"Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call.\"");
 	case 309: return LOCTEXT("PhoneHarrow", "A party, very far down the line: glasses, a band, laughter. A man says \"Harrow? Harrow's still at the piano,\" and everyone laughs.");
 	default: return LOCTEXT("PhoneNobody", "The number rings and rings. Somebody picks up, breathes, and puts it down.");
 	}

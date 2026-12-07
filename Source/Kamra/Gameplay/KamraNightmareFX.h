@@ -46,6 +46,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Portrait") TObjectPtr<UBoxComponent> Volume;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") bool bClosedEyes = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") bool bBleeding = false;
+	/** Only mirrors can see it (326): to everyone else it is bare wall. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") bool bOnlyInMirrors = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") FName SkinMaterial = TEXT("MI_Skin_Human");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") FText Title;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portrait") int32 Seed = 0;
@@ -62,6 +64,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Pupils;
 	TArray<FVector> PupilRest;
 	TArray<TObjectPtr<UStaticMeshComponent>> Tears;
+	bool bMirrorOnlyApplied = false;
 	float Unseen = 0.0f;
 	bool bShifted = false;
 	float TearGrow = 0.0f;
@@ -104,7 +107,19 @@ public:
 	AKamraBloodWriting();
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Writing") TObjectPtr<UTextRenderComponent> Text;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") bool bAppearsUnseen = true;
-	void SetWords(const FText& Words, float Size);
+	/** Only visible in the instant of the camera flash (323). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") bool bFlashOnly = false;
+	void ShowForFlash(bool bOn);
+	/** The words (kept so the letters can be rebuilt when the level loads). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") FText Words;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float LetterSize = 28.0f;
+	/** Letter quad orientation (set once, matching the engine plane's UVs). */
+	static constexpr float GlyphSwapUV = 0.0f;
+	static constexpr float GlyphFlipU = 0.0f;
+	static constexpr float GlyphFlipV = 0.0f;
+	void SetWords(const FText& InWords, float Size);
+	/** The order of the letters in T_BloodFont_2K (8 x 8 cells). */
+	static int32 GlyphIndex(TCHAR C);
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -113,6 +128,8 @@ protected:
 private:
 	bool bShown = false;
 	float Seen = 0.0f;
+	void BuildLetters();
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Letters;
 };
 
 /** A figure standing in a room. While you are not looking it turns to face you, and sometimes it is closer. */
@@ -130,12 +147,34 @@ public:
 	/** Yaw offset so the mesh's face points along +X (the kit faces -Y: -90). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Watcher") float MeshYaw = -90.0f;
 	void SetMesh(UStaticMesh* Mesh, UMaterialInterface* Override);
+	/** A door opened on it: it turns to you and lifts its hands (or claws) for a moment. */
+	void Startle(const FVector& Towards);
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	float Unseen = 0.0f;
 	float Cooldown = 2.0f;
 	bool bMovedSinceSeen = false;
+	float Raised = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> RestMesh;
+};
+
+/** A chalk outline on the floor, where a body was found, with the evidence markers beside it. Painted flat on the floor. */
+UCLASS()
+class KAMRA_API AKamraChalkOutline : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AKamraChalkOutline();
+	/** Which outline (T_ChalkOutline_01..03). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chalk") int32 Variant = 1;
+	/** Across the outline (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chalk") float Size = 200.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Chalk") int32 FirstMarker = 1;
+
+protected:
+	virtual void BeginPlay() override;
 };
 
 /** Room 323: the flashgun. Every few seconds the rooms go white, and in the flash someone is standing closer. */

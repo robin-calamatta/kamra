@@ -19,10 +19,16 @@
 #include "MaterialEditingLibrary.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialExpressionAbs.h"
+#include "Materials/MaterialExpressionAdd.h"
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionFloor.h"
+#include "Materials/MaterialExpressionFmod.h"
+#include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionAppendVector.h"
 #include "Materials/MaterialExpressionOneMinus.h"
 #include "Materials/MaterialExpressionScreenPosition.h"
 #include "Materials/MaterialExpressionComponentMask.h"
+#include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionDivide.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
@@ -233,8 +239,23 @@ namespace KamraImport
 			{
 				continue;
 			}
-			Texture->SRGB = true;
+			const bool bNormal = Name.StartsWith(TEXT("T_N_"));
+			Texture->SRGB = !bNormal;
+			Texture->CompressionSettings = bNormal ? TC_Normalmap : TC_Default;
 			Texture->MaxTextureSize = 1024;
+			if (Name.StartsWith(TEXT("T_Loading_")))
+			{
+				// Loading screens: full-screen photographs, never streamed, no mips.
+				Texture->LODGroup = TEXTUREGROUP_UI;
+				Texture->MipGenSettings = TMGS_NoMipmaps;
+				Texture->NeverStream = true;
+				Texture->MaxTextureSize = 2048;
+			}
+			if (Name.StartsWith(TEXT("T_BloodFont")))
+			{
+				Texture->MaxTextureSize = 2048;
+				Texture->LODGroup = TEXTUREGROUP_UI;
+			}
 			SetCanonicalSource(Texture, CanonicalDir / Name);
 			Texture->PostEditChange();
 			SaveAsset(Texture);
@@ -257,6 +278,9 @@ namespace KamraImport
 		{
 			Material = NewObject<UMaterial>(Package, MasterName, RF_Public | RF_Standalone | RF_Transactional);
 		}
+		// Its instances also dress skinned meshes (the player's body in the mirror): compile that permutation up front,
+		// or the game falls back to the default material and recompiles shaders at run time.
+		Material->bUsedWithSkeletalMesh = true;
 
 		auto Create = [Material](TSubclassOf<UMaterialExpression> Class, int32 X, int32 Y)
 		{
@@ -324,7 +348,31 @@ namespace KamraImport
 		UMaterialExpressionScalarParameter* Roughness = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 250));
 		Roughness->ParameterName = TEXT("Roughness");
 		Roughness->DefaultValue = 0.6f;
-		UMaterialEditingLibrary::ConnectMaterialProperty(Roughness, TEXT(""), MP_Roughness);
+		// Surface detail: darker parts of the detail (stains, grout, wear, grain) are rougher.
+		UMaterialExpression* RoughVar = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -250, 300);
+		Cast<UMaterialExpressionLinearInterpolate>(RoughVar)->ConstA = 1.3f;
+		Cast<UMaterialExpressionLinearInterpolate>(RoughVar)->ConstB = 0.9f;
+		Connect(Texture, TEXT("G"), RoughVar, TEXT("Alpha"));
+		UMaterialExpression* RoughOut = Create(UMaterialExpressionMultiply::StaticClass(), -100, 260);
+		Connect(Roughness, TEXT(""), RoughOut, TEXT("A"));
+		Connect(RoughVar, TEXT(""), RoughOut, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(RoughOut, TEXT(""), MP_Roughness);
+
+		UMaterialExpressionTextureSampleParameter2D* NormalTex = Cast<UMaterialExpressionTextureSampleParameter2D>(Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -400, 600));
+		NormalTex->ParameterName = TEXT("NormalTexture");
+		NormalTex->SamplerType = SAMPLERTYPE_Normal;
+		NormalTex->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultNormal.DefaultNormal"));
+		Connect(LerpX, TEXT(""), NormalTex, TEXT("UVs"));
+		UMaterialExpressionScalarParameter* Bump = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 750));
+		Bump->ParameterName = TEXT("NormalStrength");
+		Bump->DefaultValue = 1.0f;
+		UMaterialExpressionConstant3Vector* Flat = Cast<UMaterialExpressionConstant3Vector>(Create(UMaterialExpressionConstant3Vector::StaticClass(), -400, 680));
+		Flat->Constant = FLinearColor(0.0f, 0.0f, 1.0f);
+		UMaterialExpression* NormalOut = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -150, 650);
+		Connect(Flat, TEXT(""), NormalOut, TEXT("A"));
+		Connect(NormalTex, TEXT("RGB"), NormalOut, TEXT("B"));
+		Connect(Bump, TEXT(""), NormalOut, TEXT("Alpha"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(NormalOut, TEXT(""), MP_Normal);
 
 		UMaterialExpressionScalarParameter* Metallic = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 350));
 		Metallic->ParameterName = TEXT("Metallic");
@@ -397,6 +445,184 @@ namespace KamraImport
 		SaveAsset(Material);
 	}
 
+	/** Which detail family a slot belongs to, how big one repeat of it is (cm), and how strong its bumps are. */
+	struct FDetail { const TCHAR* Family; float Tile; float Bump; };
+	FDetail DetailFor(const FString& Slot)
+	{
+		struct FRule { const TCHAR* Word; FDetail Detail; };
+		static const FRule Rules[] = {
+			{ TEXT("Emissive"), { nullptr, 0, 0 } }, { TEXT("Glass"), { nullptr, 0, 0 } }, { TEXT("Mirror"), { nullptr, 0, 0 } },
+			{ TEXT("Water"), { nullptr, 0, 0 } }, { TEXT("Flame"), { nullptr, 0, 0 } }, { TEXT("Hedge"), { nullptr, 0, 0 } },
+			{ TEXT("Gravel"), { nullptr, 0, 0 } }, { TEXT("SnowFlake"), { nullptr, 0, 0 } }, { TEXT("Pupil"), { nullptr, 0, 0 } },
+			{ TEXT("Eye_White"), { nullptr, 0, 0 } }, { TEXT("Lampshade"), { TEXT("Paper"), 40, 0.4f } },
+			{ TEXT("Blood"), { TEXT("Plaster"), 80, 0.5f } }, { TEXT("Flesh"), { TEXT("Skin"), 60, 1.0f } },
+			{ TEXT("Wood"), { TEXT("Wood"), 120, 1.0f } }, { TEXT("Cork"), { TEXT("Carpet"), 50, 1.0f } },
+			{ TEXT("Wallpaper"), { nullptr, 0, 0 } }, { TEXT("Plaster"), { TEXT("Plaster"), 160, 0.8f } },
+			{ TEXT("Paint"), { TEXT("Paint"), 160, 0.8f } }, { TEXT("Enamel"), { TEXT("Paint"), 120, 0.4f } },
+			{ TEXT("Carpet"), { TEXT("Carpet"), 70, 1.0f } }, { TEXT("Velvet"), { TEXT("Fabric"), 40, 0.7f } },
+			{ TEXT("Fabric"), { TEXT("Fabric"), 35, 0.8f } }, { TEXT("Linen"), { TEXT("Fabric"), 30, 0.6f } },
+			{ TEXT("Gown"), { TEXT("Fabric"), 30, 0.6f } }, { TEXT("Canvas"), { TEXT("Fabric"), 30, 0.8f } },
+			{ TEXT("Stone"), { TEXT("Stone"), 160, 1.0f } }, { TEXT("Marble"), { TEXT("Marble"), 220, 0.5f } },
+			{ TEXT("Tile"), { TEXT("Tile"), 100, 1.0f } }, { TEXT("Brass"), { TEXT("Metal"), 60, 0.5f } },
+			{ TEXT("Gilt"), { TEXT("Metal"), 60, 0.6f } }, { TEXT("Iron"), { TEXT("Metal"), 80, 0.8f } },
+			{ TEXT("Steel"), { TEXT("Metal"), 60, 0.6f } }, { TEXT("Leather"), { TEXT("Leather"), 50, 1.0f } },
+			{ TEXT("Rubber"), { TEXT("Leather"), 80, 0.6f } }, { TEXT("Bakelite"), { TEXT("Metal"), 60, 0.3f } },
+			{ TEXT("Plastic"), { TEXT("Paint"), 100, 0.3f } }, { TEXT("Skin"), { TEXT("Skin"), 25, 0.8f } },
+			{ TEXT("Porcelain"), { TEXT("Skin"), 30, 0.4f } }, { TEXT("Lips"), { TEXT("Skin"), 20, 0.8f } },
+			{ TEXT("Creature"), { TEXT("Leather"), 40, 1.0f } }, { TEXT("Hair"), { TEXT("Fabric"), 15, 0.8f } },
+			{ TEXT("Paper"), { TEXT("Paper"), 40, 0.5f } }, { TEXT("Photo"), { TEXT("Paper"), 40, 0.3f } },
+			{ TEXT("Snow"), { TEXT("Snow"), 200, 1.0f } }, { TEXT("Ice"), { TEXT("Snow"), 150, 0.5f } },
+			{ TEXT("Wax"), { TEXT("Skin"), 30, 0.5f } }, { TEXT("Frond"), { TEXT("Wood"), 40, 1.0f } },
+			{ TEXT("PalmTrunk"), { TEXT("Wood"), 60, 1.0f } },
+		};
+		for (const FRule& Rule : Rules)
+		{
+			if (Slot.Contains(Rule.Word)) { return Rule.Detail; }
+		}
+		return { TEXT("Plaster"), 150, 0.5f };
+	}
+
+	/** M_BloodGlyph: one letter of T_BloodFont_2K (8 x 8 cells), masked, wet, faintly self-lit so it reads in the dark. */
+	void BuildGlyphMaterial()
+	{
+		const TCHAR* Name = TEXT("M_BloodGlyph");
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, Name);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, Name);
+		if (Material) { UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material); }
+		else { Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone | RF_Transactional); }
+		Material->BlendMode = BLEND_Masked;
+		Material->TwoSided = true;
+		Material->OpacityMaskClipValue = 0.4f;
+		auto Create = [Material](TSubclassOf<UMaterialExpression> Class, int32 X, int32 Y) { return UMaterialEditingLibrary::CreateMaterialExpression(Material, Class, X, Y); };
+		auto Connect = [](UMaterialExpression* From, const TCHAR* Out, UMaterialExpression* To, const TCHAR* In) { UMaterialEditingLibrary::ConnectMaterialExpressions(From, Out, To, In); };
+		auto Param = [&](const TCHAR* P, float Default, int32 Y)
+		{
+			UMaterialExpressionScalarParameter* E = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -1400, Y));
+			E->ParameterName = P; E->DefaultValue = Default; return E;
+		};
+		auto Mask1 = [&](UMaterialExpression* Src, bool bR, int32 Y)
+		{
+			UMaterialExpressionComponentMask* M = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), -1250, Y));
+			M->R = bR; M->G = !bR; M->B = false; M->A = false; Connect(Src, TEXT(""), M, TEXT("")); return M;
+		};
+		auto Lerp = [&](UMaterialExpression* A, UMaterialExpression* B, UMaterialExpression* Alpha, int32 X, int32 Y)
+		{
+			UMaterialExpression* L = Create(UMaterialExpressionLinearInterpolate::StaticClass(), X, Y);
+			Connect(A, TEXT(""), L, TEXT("A")); Connect(B, TEXT(""), L, TEXT("B")); Connect(Alpha, TEXT(""), L, TEXT("Alpha")); return L;
+		};
+		auto OneMinus = [&](UMaterialExpression* A, int32 X, int32 Y) { UMaterialExpression* O = Create(UMaterialExpressionOneMinus::StaticClass(), X, Y); Connect(A, TEXT(""), O, TEXT("")); return O; };
+		UMaterialExpression* UV = Create(UMaterialExpressionTextureCoordinate::StaticClass(), -1600, 0);
+		UMaterialExpression* U = Mask1(UV, true, -50);
+		UMaterialExpression* V = Mask1(UV, false, 50);
+		UMaterialExpression* Swap = Param(TEXT("SwapUV"), 0.0f, 200);
+		UMaterialExpression* FlipU = Param(TEXT("FlipU"), 0.0f, 300);
+		UMaterialExpression* FlipV = Param(TEXT("FlipV"), 0.0f, 400);
+		UMaterialExpression* A = Lerp(U, V, Swap, -1100, -50);
+		UMaterialExpression* Bv = Lerp(V, U, Swap, -1100, 50);
+		UMaterialExpression* A2 = Lerp(A, OneMinus(A, -1000, -100), FlipU, -900, -50);
+		UMaterialExpression* B2 = Lerp(Bv, OneMinus(Bv, -1000, 100), FlipV, -900, 50);
+		UMaterialExpression* Index = Param(TEXT("GlyphIndex"), 0.0f, 600);
+		UMaterialExpressionFmod* Col = Cast<UMaterialExpressionFmod>(Create(UMaterialExpressionFmod::StaticClass(), -1100, 600));
+		Connect(Index, TEXT(""), Col, TEXT("A"));
+		UMaterialExpressionConstant* Eight = Cast<UMaterialExpressionConstant>(Create(UMaterialExpressionConstant::StaticClass(), -1250, 700));
+		Eight->R = 8.0f;
+		Connect(Eight, TEXT(""), Col, TEXT("B"));
+		UMaterialExpression* Div = Create(UMaterialExpressionDivide::StaticClass(), -1100, 700);
+		Connect(Index, TEXT(""), Div, TEXT("A")); Connect(Eight, TEXT(""), Div, TEXT("B"));
+		UMaterialExpression* Row = Create(UMaterialExpressionFloor::StaticClass(), -950, 700);
+		Connect(Div, TEXT(""), Row, TEXT(""));
+		UMaterialExpression* AddU = Create(UMaterialExpressionAdd::StaticClass(), -750, -50);
+		Connect(A2, TEXT(""), AddU, TEXT("A")); Connect(Col, TEXT(""), AddU, TEXT("B"));
+		UMaterialExpression* AddV = Create(UMaterialExpressionAdd::StaticClass(), -750, 50);
+		Connect(B2, TEXT(""), AddV, TEXT("A")); Connect(Row, TEXT(""), AddV, TEXT("B"));
+		UMaterialExpression* Cell = Create(UMaterialExpressionAppendVector::StaticClass(), -600, 0);
+		Connect(AddU, TEXT(""), Cell, TEXT("A")); Connect(AddV, TEXT(""), Cell, TEXT("B"));
+		UMaterialExpression* AtlasUV = Create(UMaterialExpressionDivide::StaticClass(), -450, 0);
+		Connect(Cell, TEXT(""), AtlasUV, TEXT("A")); Connect(Eight, TEXT(""), AtlasUV, TEXT("B"));
+		UMaterialExpressionTextureSampleParameter2D* Atlas = Cast<UMaterialExpressionTextureSampleParameter2D>(Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -300, 0));
+		Atlas->ParameterName = TEXT("Atlas");
+		Atlas->Texture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_BloodFont_2K.T_BloodFont_2K"), TexturePath));
+		Connect(AtlasUV, TEXT(""), Atlas, TEXT("UVs"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Atlas, TEXT("RGB"), MP_BaseColor);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Atlas, TEXT("A"), MP_OpacityMask);
+		UMaterialExpressionConstant* Wet = Cast<UMaterialExpressionConstant>(Create(UMaterialExpressionConstant::StaticClass(), -300, 300));
+		Wet->R = 0.15f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Wet, TEXT(""), MP_Roughness);
+		UMaterialExpression* Glow = Create(UMaterialExpressionMultiply::StaticClass(), -100, 200);
+		Connect(Atlas, TEXT("RGB"), Glow, TEXT("A"));
+		UMaterialExpressionConstant* GlowK = Cast<UMaterialExpressionConstant>(Create(UMaterialExpressionConstant::StaticClass(), -300, 400));
+		GlowK->R = 0.35f;
+		Connect(GlowK, TEXT(""), Glow, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Glow, TEXT(""), MP_EmissiveColor);
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+	}
+
+	/** The window glass (set once it is built): the night and frosted glass instances use it instead of the master. */
+	UMaterial* GWindowGlass = nullptr;
+
+	/** M_WindowGlass: real glass you see through - translucent, glossy, faintly tinted, lit like a surface. */
+	UMaterial* BuildWindowGlassMaterial()
+	{
+		const TCHAR* Name = TEXT("M_WindowGlass");
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, Name);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, Name);
+		if (Material) { UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material); }
+		else { Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone | RF_Transactional); }
+		Material->BlendMode = BLEND_Translucent;
+		Material->TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
+		Material->TwoSided = true;
+		Material->bUsedWithStaticLighting = true;
+		auto Const = [&](float V, int32 Y) { UMaterialExpressionConstant* C = Cast<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionConstant::StaticClass(), -300, Y)); C->R = V; return C; };
+		UMaterialExpressionVectorParameter* Tint = Cast<UMaterialExpressionVectorParameter>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionVectorParameter::StaticClass(), -300, -200));
+		Tint->ParameterName = TEXT("Tint");
+		Tint->DefaultValue = FLinearColor(0.10f, 0.13f, 0.16f);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Tint, TEXT(""), MP_BaseColor);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Const(0.04f, 0), TEXT(""), MP_Roughness);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Const(0.9f, 100), TEXT(""), MP_Specular);
+		UMaterialExpressionScalarParameter* Opacity = Cast<UMaterialExpressionScalarParameter>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionScalarParameter::StaticClass(), -300, 200));
+		Opacity->ParameterName = TEXT("Opacity");
+		Opacity->DefaultValue = 0.16f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Opacity, TEXT(""), MP_Opacity);
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+		return Material;
+	}
+
+	/** M_Chalk: chalk on the floor. Masked, dull, a touch of self-light so it reads by torchlight and in the gloom. */
+	void BuildChalkMaterial()
+	{
+		const TCHAR* Name = TEXT("M_Chalk");
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, Name);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, Name);
+		if (Material) { UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material); }
+		else { Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone | RF_Transactional); }
+		Material->BlendMode = BLEND_Masked;
+		Material->OpacityMaskClipValue = 0.3f;
+		UMaterialExpressionTextureSampleParameter2D* Tex = Cast<UMaterialExpressionTextureSampleParameter2D>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionTextureSampleParameter2D::StaticClass(), -400, 0));
+		Tex->ParameterName = TEXT("Chalk");
+		Tex->Texture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_ChalkOutline_01.T_ChalkOutline_01"), TexturePath));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Tex, TEXT("RGB"), MP_BaseColor);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Tex, TEXT("A"), MP_OpacityMask);
+		UMaterialExpressionConstant* Rough = Cast<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionConstant::StaticClass(), -400, 200));
+		Rough->R = 1.0f;
+		UMaterialEditingLibrary::ConnectMaterialProperty(Rough, TEXT(""), MP_Roughness);
+		UMaterialExpression* Glow = UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionMultiply::StaticClass(), -150, 100);
+		UMaterialExpressionConstant* K = Cast<UMaterialExpressionConstant>(UMaterialEditingLibrary::CreateMaterialExpression(Material, UMaterialExpressionConstant::StaticClass(), -400, 300));
+		K->R = 0.06f;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Tex, TEXT("RGB"), Glow, TEXT("A"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(K, TEXT(""), Glow, TEXT("B"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(Glow, TEXT(""), MP_EmissiveColor);
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+	}
+
 	TMap<FName, UMaterialInterface*> BuildSurfaceInstances(UMaterial* Master)
 	{
 		TMap<FName, UMaterialInterface*> BySlot;
@@ -412,17 +638,41 @@ namespace KamraImport
 			{
 				Instance = NewObject<UMaterialInstanceConstant>(Package, *AssetName, RF_Public | RF_Standalone | RF_Transactional);
 			}
-			Instance->SetParentEditorOnly(Master);
+			// Window glass is real glass now (translucent); everything else is the master surface.
+			const bool bSeeThrough = GWindowGlass && (FString(Def.Slot).Contains(TEXT("Glass_Night")) || FString(Def.Slot).Contains(TEXT("Glass_Frosted")));
+			Instance->SetParentEditorOnly(bSeeThrough ? GWindowGlass : Master);
+			if (bSeeThrough && FString(Def.Slot).Contains(TEXT("Frosted")))
+			{
+				Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Opacity")), 0.55f);
+				Instance->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Tint")), FLinearColor(0.6f, 0.64f, 0.66f));
+			}
 			Instance->SetVectorParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseColor")), FLinearColor(FColor::FromHex(Def.Hex)));
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Roughness")), Def.Roughness);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Metallic")), Def.Metallic);
 			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("EmissiveStrength")), Def.Emissive);
+			const FDetail Detail = DetailFor(Def.Slot);
+			UTexture2D* DetailTex = Detail.Family ? LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_D_%s_1K.T_D_%s_1K"), TexturePath, Detail.Family, Detail.Family)) : nullptr;
+			UTexture2D* NormalTex = Detail.Family ? LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_N_%s_1K.T_N_%s_1K"), TexturePath, Detail.Family, Detail.Family)) : nullptr;
 			if (!Def.Texture)
 			{
-				// Clear any texture left from an earlier definition (e.g. the old patterned carpet).
+				// The surface's detail (or plain white, for glass, light and the like).
 				Instance->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("BaseTexture")),
-					LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture")));
+					DetailTex ? DetailTex : LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture")));
+				if (DetailTex)
+				{
+					Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("TileSize")), Detail.Tile);
+				}
 			}
+			// Bumps: the family's normal map; patterned slots (wallpaper, hedge, gravel) get the plaster/stone relief.
+			UTexture2D* Bumps = NormalTex;
+			if (!Bumps && Def.Texture)
+			{
+				const TCHAR* Relief = FString(Def.Slot).Contains(TEXT("Wallpaper")) ? TEXT("Plaster") : FString(Def.Slot).Contains(TEXT("Hedge")) ? TEXT("Leather") : TEXT("Stone");
+				Bumps = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_N_%s_1K.T_N_%s_1K"), TexturePath, Relief, Relief));
+			}
+			Instance->SetTextureParameterValueEditorOnly(FMaterialParameterInfo(TEXT("NormalTexture")),
+				Bumps ? Bumps : LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultNormal.DefaultNormal")));
+			Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("NormalStrength")), Bumps ? (Detail.Family ? Detail.Bump : 0.7f) : 0.0f);
 			if (Def.Texture)
 			{
 				const FString TexturePathName = FString::Printf(TEXT("%s/%s.%s"), TexturePath, Def.Texture, Def.Texture);
@@ -557,6 +807,9 @@ int32 UKamraImportAssetsCommandlet::Main(const FString& Params)
 	const int32 Textures = ImportTextures(TextureDir, Canonical / TEXT("Textures"));
 	UMaterial* Master = BuildMasterMaterial();
 	BuildMirrorMaterial();
+	BuildGlyphMaterial();
+	BuildChalkMaterial();
+	GWindowGlass = BuildWindowGlassMaterial();
 	const TMap<FName, UMaterialInterface*> SurfaceMap = BuildSurfaceInstances(Master);
 	const int32 Meshes = ImportMeshes(ModelDir, Canonical / TEXT("Models"), SurfaceMap);
 

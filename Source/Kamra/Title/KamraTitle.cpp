@@ -1,6 +1,10 @@
 // KAMRA — title screen "Night Desk": registration-card menu, slow drift, and one quiet wrongness per visit.
 
 #include "Title/KamraTitle.h"
+#include "Components/AudioComponent.h"
+#include "CanvasItem.h"
+#include "Engine/Texture2D.h"
+#include "Gameplay/KamraNightmareFX.h"
 
 #include "Camera/CameraActor.h"
 #include "Components/LightComponent.h"
@@ -21,6 +25,11 @@
 #include "Game/KamraRun.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
+
+namespace KamraTitleLocal
+{
+	bool GCreditsShown = false;
+}
 
 namespace KamraTitle
 {
@@ -289,6 +298,11 @@ void AKamraTitleHUD::OpenCard()
 
 bool AKamraTitleHUD::HandleMenuInput(EKamraMenuInput Input)
 {
+	if (!KamraTitleLocal::GCreditsShown)
+	{
+		KamraTitleLocal::GCreditsShown = true;
+		return true;
+	}
 	if (bLeaving)
 	{
 		return true;
@@ -372,6 +386,34 @@ void AKamraTitleHUD::DrawFade()
 	}
 }
 
+float AKamraTitleHUD::DrawBloodText(const FString& Text, float CentreX, float Y, float LetterH, float Jitter)
+{
+	if (!BloodFont)
+	{
+		BloodFont = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Kamra/Textures/T_BloodFont_2K.T_BloodFont_2K"));
+	}
+	const float Advance = LetterH * 0.74f;
+	const float Width = Advance * Text.Len();
+	float X = CentreX - Width * 0.5f;
+	FRandomStream R(GetTypeHash(Text));
+	const float T = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0f;
+	for (int32 I = 0; I < Text.Len(); ++I, X += Advance)
+	{
+		const int32 Glyph = AKamraBloodWriting::GlyphIndex(Text[I]);
+		if (Glyph == INDEX_NONE || !BloodFont)
+		{
+			continue;
+		}
+		const float U = (Glyph % 8) / 8.0f, V = (Glyph / 8) / 8.0f;
+		const float DX = Jitter * (FMath::Sin(T * 13.0f + I * 1.7f) * 0.6f + R.FRandRange(-1.0f, 1.0f)) * (FMath::FRand() < 0.03f ? 4.0f : 1.0f);
+		const float DY = Jitter * FMath::Cos(T * 11.0f + I) * 0.6f;
+		FCanvasTileItem Tile(FVector2D(X + DX, Y + DY), BloodFont->GetResource(), FVector2D(LetterH * 1.25f, LetterH * 1.25f), FVector2D(U, V), FVector2D(U + 0.125f, V + 0.125f), FLinearColor::White);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+	return Width;
+}
+
 void AKamraTitleHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -379,13 +421,81 @@ void AKamraTitleHUD::DrawHUD()
 	{
 		return;
 	}
+	const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
 	const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+
+	// ---- The opening credits (once per launch, any key skips)
+	if (!KamraTitleLocal::GCreditsShown && !FString(FCommandLine::Get()).Contains(TEXT("KamraPhotoTour")))
+	{
+		CreditsTime += Dt;
+		DrawRect(FLinearColor::Black, 0, 0, W, H);
+		auto Line = [&](const FString& Text, float Y, float Scale, float Start, float End, const FLinearColor& C)
+		{
+			const float A = FMath::Clamp(FMath::Min(CreditsTime - Start, End - CreditsTime) / 0.8f, 0.0f, 1.0f);
+			if (A <= 0.0f || !Font) { return; }
+			float TW = 0, TH = 0;
+			GetTextSize(Text, TW, TH, Font, Scale * UIScale);
+			DrawText(Text, FLinearColor(C.R, C.G, C.B, A), (W - TW) * 0.5f, Y, Font, Scale * UIScale);
+		};
+		const FLinearColor Bone(0.85f, 0.82f, 0.74f);
+		Line(TEXT("ROBIN CALAMATTA"), H * 0.44f, 2.0f, 0.5f, 4.2f, Bone);
+		Line(TEXT("presents"), H * 0.52f, 1.0f, 1.2f, 4.2f, FLinearColor(0.6f, 0.58f, 0.52f));
+		Line(TEXT("A GAME BY ROBIN CALAMATTA"), H * 0.47f, 1.4f, 4.8f, 8.4f, Bone);
+		if (CreditsTime > 8.8f)
+		{
+			KamraTitleLocal::GCreditsShown = true;
+			FadeAlpha = 1.0f;
+		}
+		return;
+	}
+
+	// ---- The title: the dark, the drone, KAMRA in blood, a flash of lightning now and then
+	TitleTime += Dt;
+	if (!Drone)
+	{
+		if (USoundBase* Bed = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Dread_Bed_Loop.SFX_Dread_Bed_Loop")))
+		{
+			Drone = UGameplayStatics::SpawnSound2D(this, Bed, 0.6f);
+		}
+	}
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.62f), 0, 0, W, H);            // the room behind, almost lost
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), 0, 0, W, H * 0.12f);
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.5f), 0, H * 0.88f, W, H * 0.12f);
+	NextFlash -= Dt;
+	if (NextFlash <= 0.0f)
+	{
+		NextFlash = FMath::FRandRange(7.0f, 16.0f);
+		Flash = 0.35f;
+		if (USoundBase* Thunder = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Blink_Scare.SFX_Blink_Scare")))
+		{
+			UGameplayStatics::PlaySound2D(this, Thunder, 0.5f);
+		}
+	}
+	if (Flash > 0.0f)
+	{
+		Flash -= Dt;
+		const float A = (FMath::FRand() < 0.5f ? 0.35f : 0.12f) * FMath::Clamp(Flash / 0.35f, 0.0f, 1.0f);
+		DrawRect(FLinearColor(0.75f, 0.8f, 0.9f, A), 0, 0, W, H);
+	}
+	const float Appear = FMath::Clamp(TitleTime / 2.5f, 0.0f, 1.0f);
+	DrawBloodText(TEXT("KAMRA"), W * 0.5f, H * 0.14f, 210.0f * UIScale, 1.5f * UIScale);
+	if (Font && Appear > 0.5f)
+	{
+		const FString Sub = TEXT("E V E R Y   G U E S T   I S   E X P E C T E D");
+		float TW = 0, TH = 0;
+		GetTextSize(Sub, TW, TH, Font, 0.7f * UIScale);
+		DrawText(Sub, FLinearColor(0.7f, 0.66f, 0.58f, (Appear - 0.5f) * 2.0f), (W - TW) * 0.5f, H * 0.43f, Font, 0.7f * UIScale);
+		const FString Foot = TEXT("(C) 2026 ROBIN CALAMATTA");
+		GetTextSize(Foot, TW, TH, Font, 0.55f * UIScale);
+		DrawText(Foot, FLinearColor(0.45f, 0.42f, 0.38f, 0.8f), (W - TW) * 0.5f, H - 46.0f * UIScale, Font, 0.55f * UIScale);
+	}
 	if (Menu.IsOpen() && !bLeaving)
 	{
-		const float Width = 760.0f * UIScale;
-		const float X = Canvas->ClipX - Width - 90.0f * UIScale;
-		const float Y = Canvas->ClipY * 0.52f;
-		DrawMenuPanel(X, Y, Width, KamraTitle::Paper, KamraTitle::Ink, KamraTitle::Oxblood, /*bCardStyle*/ true);
+		const float Width = 620.0f * UIScale;
+		DrawMenuPanel((W - Width) * 0.5f, H * 0.52f, Width, FLinearColor(0.02f, 0.01f, 0.01f, 0.55f), FLinearColor(0.86f, 0.82f, 0.74f, 1.0f),
+			FLinearColor(0.62f, 0.04f, 0.04f, 1.0f), /*bCardStyle*/ false);
 	}
 	DrawFade();
 }

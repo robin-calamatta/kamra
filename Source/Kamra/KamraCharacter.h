@@ -141,6 +141,11 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ReflectionBody;
 
+	/** Daniel's head, on the animated body (so the reflection walks, and its arms swing, as you do). */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> ReflectionHead;
+	bool bAnimatedReflection = false;
+
 	/** Your own arms, in your own clothes: a wool overcoat, leather gloves, the torch in your left hand. */
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMeshComponent> ArmTorch;

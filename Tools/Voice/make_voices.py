@@ -26,43 +26,43 @@ S = 'KamraStory'
 K = 'Kamra'
 LINES = [
     # Mr. Harrow, at the piano
-    (S, 'H0a', 'harrow', "Harrow. A guest, yes. I'm waiting for my wife. She went up to change for dinner. When did I check in? Oh, I never checked out, old man. Not quite the same thing."),
-    (S, 'H0b', 'harrow', "Marvellous place. Do you know the east wing? Quiet hours. They're very strict about the quiet hours."),
-    (S, 'H1a', 'harrow', "My wife? Still changing for dinner. Since 1955, I suppose, if you want to be tiresome about it. You've been here before, haven't you? You sat just there. You liked this tune."),
-    (S, 'H1b', 'harrow', "The fire? There wasn't a fire. There was a storm, and the doctor, and the doors were locked from outside. Fire is what they wrote down afterwards."),
-    (S, 'H2a', 'harrow', "I don't believe we've been introduced. Are you staff? You have the look of staff. No. Of a patient. It's the hands."),
-    (S, 'H2b', 'harrow', "Doctor Voss used to sit where you're standing and listen to me play. He said music was a corridor you could walk back down. I don't care for corridors."),
-    (S, 'H3a', 'harrow', "She's not coming down, is she. My wife. I've known for years. It's easier to wait. You know that better than anyone, Danny."),
-    (S, 'H3b', 'harrow', "Everyone at the table tonight is someone you've met. Don't sit at the head. That chair isn't for you."),
+    (S, 'H0a', 'harrow', "Harrow. Guest, yes. I'm waiting on my wife, she's gone up to change for dinner. When'd I check in? Oh, I never checked out, old man. Not quite the same thing, is it."),
+    (S, 'H0b', 'harrow', "Marvellous place. You know the east wing? Quiet hours. They're awfully strict about the quiet hours."),
+    (S, 'H1a', 'harrow', "My wife? Still changing. Since nineteen fifty-five, if you want to be tiresome about it. You've been here before, haven't you. You sat right there. You liked this one."),
+    (S, 'H1b', 'harrow', "The fire? There wasn't a fire. There was a storm, and the doctor, and the doors locked from outside. Fire's just what they wrote down after."),
+    (S, 'H2a', 'harrow', "Sorry, have we met? You staff? You've got the look of staff. No... a patient. It's the hands."),
+    (S, 'H2b', 'harrow', "Voss used to sit right where you are and listen to me play. Said music was a corridor you could walk back down. Never cared for corridors, myself."),
+    (S, 'H3a', 'harrow', "She's not coming down, is she. My wife. I've known for years. It's just easier to wait. You'd know, Danny."),
+    (S, 'H3b', 'harrow', "Everyone at the table tonight, you've met. Don't sit at the head. That chair's not for you."),
     # Arthur Bell, by the boiler
-    (S, 'A0a', 'arthur', "You're the new man. Inspection, is it? They told me I'd abandoned the place. I'm still here, aren't I. Somebody has to keep the boiler lit."),
-    (S, 'A0b', 'arthur', "It changes at night. Not much. A door here and there. Keep to the rooms you know, and don't go in the labyrinth after dark. And don't go in the east wing. You'll want to. Don't."),
-    (S, 'A1a', 'arthur', "Have we met? You've got a face I know. From the valley, maybe. From before."),
-    (S, 'A1b', 'arthur', "Someone walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and there's just the roof, and the snow, and the footsteps carry on under me."),
-    (S, 'A2a', 'arthur', "You always come back here, Danny. Every winter. Every single time. Inspector this year, is it? Last year you were a guest. The year before, you said you were the doctor."),
-    (S, 'A2b', 'arthur', "I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door, and you'd cry, and you'd never once open it."),
-    (S, 'A3a', 'arthur', "I'm not the caretaker. I was never the caretaker. I was on nights on Ward C. You knew that. You gave me the name off a mailbox in the valley."),
-    (S, 'A3b', 'arthur', "You had the lighter. Nobody knows how you got the lighter. I got Evelyn as far as the stairs. I couldn't get her any further."),
+    (S, 'A0a', 'arthur', "You're the new man, then. Inspection? They told me I'd walked out on the place. I'm still here, aren't I? Somebody's got to keep the boiler going."),
+    (S, 'A0b', 'arthur', "It changes at night. Not much. A door here, a door there. Stick to the rooms you know. Stay out of the labyrinth after dark. And the east wing. You'll want to go in. Don't."),
+    (S, 'A1a', 'arthur', "Have we met? I know your face. From down the valley, maybe. From before."),
+    (S, 'A1b', 'arthur', "Something walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and it's just the roof, and the snow, and the footsteps keep going underneath me."),
+    (S, 'A2a', 'arthur', "You always come back, Danny. Every winter. Every time. Inspector this year, is it? Last year you were a guest. Year before that you said you were the doctor."),
+    (S, 'A2b', 'arthur', "I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door and cry, and you never once opened it."),
+    (S, 'A3a', 'arthur', "I'm not the caretaker. Never was. I did nights on Ward C. You knew that. You got my name off a mailbox down in the valley."),
+    (S, 'A3b', 'arthur', "You had the lighter. Nobody knows how you got hold of it. I got Evelyn as far as the stairs. Couldn't get her any further."),
     # Evelyn, by the library fire
-    (S, 'E0a', 'evelyn', "Daniel. You came. I knew you'd come. ... You remember that much, then."),
+    (S, 'E0a', 'evelyn', "Daniel. You came. I knew you would. ... So you remember that much."),
     (S, 'E0b', 'evelyn', "It's warm in here. Stay in the warm, Daniel. Don't go out to the labyrinth. Please. Not this time."),
-    (S, 'E1a', 'evelyn', "Do I know you? ... I'm sorry. Are you a guest? Are you meant to be in this part of the building?"),
-    (S, 'E1b', 'evelyn', "The east wing is closed. There was an accident. I'm not supposed to talk about it. ... You're not supposed to be out of your room."),
-    (S, 'E2a', 'evelyn', "You think I was your wife. ... I sat with you for three years, Daniel. I held your hand when you couldn't sleep. That's not nothing. But it isn't that."),
-    (S, 'E2b', 'evelyn', "Voss thinks if you walk the room enough times you'll remember. I think every time you walk it, you build a new room. You're very good at rooms."),
-    (S, 'E3a', 'evelyn', "You promised you wouldn't leave me here. ... You left Charlotte. And then you left me. You're very good at leaving, Danny."),
-    (S, 'E3b', 'evelyn', "There's smoke in the corridor. Can you smell it? You can always smell it. It's December the fourteenth. It's always December the fourteenth."),
+    (S, 'E1a', 'evelyn', "Do I know you? ... Sorry. Are you a guest? Should you be in this part of the building?"),
+    (S, 'E1b', 'evelyn', "The east wing's closed. There was an accident. I'm not meant to talk about it. ... You're not meant to be out of your room."),
+    (S, 'E2a', 'evelyn', "You think I was your wife. ... I sat with you three years, Daniel. Held your hand when you couldn't sleep. That's not nothing. But it's not that."),
+    (S, 'E2b', 'evelyn', "Voss thinks if you walk the room enough times you'll remember. I think every time you walk it, you build a new one. You're good at rooms."),
+    (S, 'E3a', 'evelyn', "You promised you wouldn't leave me here. ... You left Charlotte. Then you left me. You're good at leaving, Danny."),
+    (S, 'E3b', 'evelyn', "There's smoke in the corridor. Can you smell it? You always can. It's the fourteenth of December. It's always the fourteenth."),
     # Dr. Voss, the night manager
-    (S, 'V0', 'voss', "Mister Mercer. We've been expecting you. The keys you need are all here. Take your time. Everybody does."),
+    (S, 'V0', 'voss', "Mister Mercer. We've been expecting you. Your keys are all here. Take your time. Everyone does."),
     (S, 'V1', 'voss', "You keep asking what happened here. ... You've never once asked what you did."),
-    (S, 'V2', 'voss', "The labyrinth will be cold tonight. Dress warmly. And when you reach the little door, this time, open it."),
-    (S, 'V3', 'voss', "You know who I am. You have always known. Sit down, Daniel, and tell me about your sister."),
-    (S, 'V4', 'voss', "You shouldn't have come up. ... There is only one room left on the board. You know which one. Your room is ready, Mister Mercer."),
+    (S, 'V2', 'voss', "It'll be cold in the labyrinth tonight. Dress warm. And when you get to the little door - this time, open it."),
+    (S, 'V3', 'voss', "You know who I am. You always have. Sit down, Daniel. Tell me about your sister."),
+    (S, 'V4', 'voss', "You shouldn't have come up. ... There's one room left on the board. You know which. Your room's ready, Mister Mercer."),
     (K, 'WhatAnswer', 'voss', "You keep asking what happened here. You've never once asked what you did."),
-    (K, 'VossAnswer', 'voss', "I am the only person who ever understood you, Daniel. And I am the reason you are still here. Both of those are true. Decide which one you can live with."),
+    (K, 'VossAnswer', 'voss', "I'm the only one who ever understood you, Daniel. I'm also the reason you're still here. Both are true. Pick the one you can live with."),
     (K, 'Expecting', 'voss_whisper', "We've been expecting you."),
     # The hotel's voices
-    (S, 'W4', 'voss_phone', "He's standing by the desk now. He's looking at the telephone. Don't turn round, Daniel."),
+    (S, 'W4', 'voss_phone', "He's by the desk now. He's looking at the phone. Don't turn round, Daniel."),
     (S, 'W5', 'evelyn_then_daniel', "Daniel? | Don't follow her. She isn't real."),
     (S, 'W7', 'pa', "Patient zero one four to the nurses' station. Patient zero one four."),
     (S, 'W8', 'charlotte', "It's cold, Danny."),
@@ -75,10 +75,10 @@ LINES = [
     (S, 'Dinner', 'chorus', "You left her outside."),
     (S, 'EastTurn', 'evelyn', "You promised you wouldn't leave me here."),
     # The house telephone
-    ('KamraPuzzle', 'PhoneOperator', 'operator', "Operator. The manager's safe? Mister Voss always set it to the night it happened. The day, then the month. Will there be anything else?"),
+    ('KamraPuzzle', 'PhoneOperator', 'operator', "Operator. The manager's safe? Mister Voss always set it to the night it happened. Day, then month. Anything else?"),
     ('KamraPuzzle', 'PhoneCharlotte', 'charlotte', "It's cold, Danny. Are you coming up?"),
     ('KamraPuzzle', 'PhoneEvelyn', 'evelyn', "Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am."),
-    ('KamraPuzzle', 'PhoneVoss', 'voss_phone', "Ward C, nurses' station. Patient zero one four, is that you? You should be in your room, Daniel. We've been expecting your call."),
+    ('KamraPuzzle', 'PhoneVoss', 'voss_phone', "Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call."),
     ('KamraPuzzle', 'PhoneHarrow', 'harrow', "Harrow? Harrow's still at the piano."),
     # Endings
     (K, 'AcceptTitle', 'daniel', "I'm sorry. I should have come back."),
@@ -116,6 +116,22 @@ def game_lines():
                 out.append(('KamraAdventure', key, who, _unescape(text)))
             elif key.endswith('AltarI') or key.endswith('LockI'):
                 out.append(('KamraAdventure', key, 'reader', _unescape(text)))
+    # The rooms' chains (Gameplay/KamraRoomMechanics.cpp): each stage's intro, its result and the memory, read by Daniel;
+    # the lines in quotes are the people of that night (the room's owner).
+    owners = {'313': 'agnes', '314': 'lorna', '315': 'orme', '318': 'june', '320': 'tommy', '322': 'margaret', '323': 'paul',
+              '324': 'ruth', '325': 'ellen', '326': 'reflection', '327': 'charlotte', '328': 'voss'}
+    rooms = open(os.path.join(REPO, 'Source', 'Kamra', 'Gameplay', 'KamraRoomMechanics.cpp'), encoding='utf-8').read()
+    for key, text in _LOC.findall(rooms):
+        m = _re.match(r'M?(\d{3})', key)
+        if not m or not _re.match(r'(M\d{3}$|\d{3}S\d[IDO]$|\d{3}[A-Z][A-Za-z]+L$|\d{3}(Grab|Through|Signed|Wrong|Empty|No|No2|Nothing)$)', key):
+            continue
+        spoken = _unescape(text)
+        who = owners.get(m.group(1), 'reader') if spoken.startswith('"') else 'reader'
+        out.append(('KamraRooms', key, who, spoken.strip('"')))
+    for key in ('TooSoon', 'WrongOrder', 'WrongPick', 'Wakes', 'WaitMoved'):
+        mm = _re.search(r'LOCTEXT\("%s",\s*"((?:[^"\\]|\\.)*)"\)' % key, rooms)
+        if mm:
+            out.append(('KamraRooms', key, 'reader', _unescape(mm.group(1)).strip('"')))
     return out
 
 
@@ -123,38 +139,55 @@ LINES += game_lines()
 
 # speaker: base voice, SAPI rate (-10..10), resample factor (<1 lower+slower), treatment
 SPEAKERS = {
-    'voss':         dict(voice='Microsoft David Desktop', rate=0, pitch=0.86, fx='voss',      who='Dr. Elias Voss (the night manager)', direction='Calm, educated, unhurried. Never raises his voice. Too close to the microphone.'),
-    'voss_whisper': dict(voice='Microsoft David Desktop', rate=-1, pitch=0.84, fx='whisper',   who='Dr. Elias Voss', direction='From right behind your ear. A whisper.'),
-    'voss_phone':   dict(voice='Microsoft David Desktop', rate=0, pitch=0.9,  fx='phone',     who='Dr. Elias Voss, on the telephone', direction='Over a bad line, very gentle.'),
-    'harrow':       dict(voice='Microsoft David Desktop', rate=-1, pitch=0.93, fx='gramophone',who='Mr. Harrow', direction='An old gentleman, charming, faintly drunk, as if from a 1950s recording.'),
-    'arthur':       dict(voice='Microsoft David Desktop', rate=1, pitch=1.04, fx='boiler',    who='Arthur Bell', direction='Plain-spoken working man, tired, kind, then accusing.'),
-    'evelyn':       dict(voice='Microsoft Zira Desktop',  rate=-1, pitch=0.93, fx='evelyn',    who='Evelyn', direction='Soft and close. Loving, then frightened, then a stranger, then grieving.'),
-    'charlotte':    dict(voice='Microsoft Zira Desktop',  rate=0, pitch=1.32, fx='child',     who='Charlotte (six)', direction='Small, cold, far away, patient.'),
-    'waitress':     dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.86, fx='whisper',   who='The Waitress', direction='Whispered, from the next room.'),
-    'daniel':       dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='inner',     who='Daniel Mercer', direction='Barely holding together.'),
-    'operator':     dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=0.98, fx='phone',     who='The hotel operator', direction='Bored, very far away, over the house line.'),
-    'pa':           dict(voice='Microsoft David Desktop', rate=1, pitch=0.97, fx='pa',        who='The public address', direction='Institutional, flat, echoing down tiled corridors.'),
-    'radio':        dict(voice='Microsoft David Desktop', rate=1,  pitch=1.0,  fx='radio',     who='The car radio', direction='An emergency broadcast breaking up into static.'),
-    'chorus':       dict(voice='Microsoft David Desktop', rate=-2, pitch=0.9,  fx='chorus',    who='Fourteen voices at once', direction='Every guest at the table, together, flat.'),
-    'evelyn_then_daniel': dict(voice='Microsoft Zira Desktop', rate=-1, pitch=0.93, fx='evelyn', who='Evelyn, then Daniel', direction='She calls; he answers himself.'),
+    'voss':         dict(kokoro='bm_george', voice='Microsoft David Desktop', rate=3, pitch=0.951, fx='voss',      who='Dr. Elias Voss (the night manager)', direction='Calm, educated, unhurried. Never raises his voice. Too close to the microphone.'),
+    'voss_whisper': dict(kokoro='bm_george', voice='Microsoft David Desktop', rate=2, pitch=0.944, fx='whisper',   who='Dr. Elias Voss', direction='From right behind your ear. A whisper.'),
+    'voss_phone':   dict(kokoro='bm_george', voice='Microsoft David Desktop', rate=3, pitch=0.965,  fx='phone',     who='Dr. Elias Voss, on the telephone', direction='Over a bad line, very gentle.'),
+    'harrow':       dict(kokoro='bm_fable', voice='Microsoft David Desktop', rate=2, pitch=0.976, fx='gramophone',who='Mr. Harrow', direction='An old gentleman, charming, faintly drunk, as if from a 1950s recording.'),
+    'arthur':       dict(kokoro='am_michael', voice='Microsoft David Desktop', rate=4, pitch=1.032, fx='boiler',    who='Arthur Bell', direction='Plain-spoken working man, tired, kind, then accusing.'),
+    'evelyn':       dict(kokoro='bf_emma', voice='Microsoft Zira Desktop',  rate=2, pitch=0.976, fx='evelyn',    who='Evelyn', direction='Soft and close. Loving, then frightened, then a stranger, then grieving.'),
+    'charlotte':    dict(kokoro='af_heart', voice='Microsoft Zira Desktop',  rate=3, pitch=1.256, fx='child',     who='Charlotte (six)', direction='Small, cold, far away, patient.'),
+    'waitress':     dict(kokoro='af_nicole', voice='Microsoft Zira Desktop',  rate=1, pitch=0.951, fx='whisper',   who='The Waitress', direction='Whispered, from the next room.'),
+    'daniel':       dict(kokoro='am_puck', voice='Microsoft David Desktop', rate=2, pitch=0.982, fx='inner',     who='Daniel Mercer', direction='Barely holding together.'),
+    'operator':     dict(kokoro='af_alloy', voice='Microsoft Zira Desktop',  rate=3, pitch=0.993, fx='phone',     who='The hotel operator', direction='Bored, very far away, over the house line.'),
+    'pa':           dict(kokoro='am_fenrir', voice='Microsoft David Desktop', rate=4, pitch=0.99, fx='pa',        who='The public address', direction='Institutional, flat, echoing down tiled corridors.'),
+    'radio':        dict(kokoro='am_echo', voice='Microsoft David Desktop', rate=4, pitch=1.0,  fx='radio',     who='The car radio', direction='An emergency broadcast breaking up into static.'),
+    'chorus':       dict(kokoro='am_onyx', voice='Microsoft David Desktop', rate=1, pitch=0.965,  fx='chorus',    who='Fourteen voices at once', direction='Every guest at the table, together, flat.'),
+    'evelyn_then_daniel': dict(kokoro='bf_emma', voice='Microsoft Zira Desktop', rate=2, pitch=0.976, fx='evelyn', who='Evelyn, then Daniel', direction='She calls; he answers himself.'),
     # Reading aloud: every document, in Daniel's head
-    'reader':       dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='reader',    who='Daniel, reading to himself', direction='Quiet, close, a little unsteady. Reading in a cold room with a torch.'),
+    'reader':       dict(kokoro='am_michael', voice='Microsoft David Desktop', rate=2, pitch=0.982, fx='reader',    who='Daniel, reading to himself', direction='Quiet, close, a little unsteady. Reading in a cold room with a torch.'),
     # The guest-room nightmares
-    'agnes':        dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.9,  fx='drowned',   who='Agnes Kell (Room 313, 1955)', direction='From under water. Polite, terrified, very tired.'),
-    'lorna':        dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=1.0,  fx='gramophone',who='Lorna Vale, hostess of the Winter Ball', direction='Bright party voice, cracking at the edges.'),
-    'orme':         dict(voice='Microsoft David Desktop', rate=-3, pitch=0.78, fx='orme',      who='Silas Orme, the bell captain', direction='Very low, very patient, never raised.'),
-    'june':         dict(voice='Microsoft Zira Desktop',  rate=-2, pitch=0.95, fx='whisper',   who='June Ashby (Room 318)', direction='Whispered through a door. Keeping a secret from someone who will never come.'),
-    'tommy':        dict(voice='Microsoft Zira Desktop',  rate=1,  pitch=1.38, fx='child',     who='Tommy Price, aged seven', direction='Playing. Delighted. Inside a wall.'),
-    'margaret':     dict(voice='Microsoft Zira Desktop',  rate=-1, pitch=0.97, fx='gramophone',who='Margaret Harrow', direction='Fond, distracted, changing her dress for the hundredth time.'),
-    'paul':         dict(voice='Microsoft David Desktop', rate=0,  pitch=1.02, fx='phone',     who='Paul Fenwick, photographer', direction='Close to the camera, whispering, then too calm.'),
-    'ruth':         dict(voice='Microsoft Zira Desktop',  rate=0,  pitch=0.96, fx='pa',        who='Nurse Ruth Hale', direction='Kind and exhausted, in a tiled room.'),
-    'ellen':        dict(voice='Microsoft Zira Desktop',  rate=-1, pitch=0.92, fx='evelyn',    who='Ellen Mercer, Daniel\'s mother', direction='Calling into the dark, and then not calling.'),
-    'reflection':   dict(voice='Microsoft David Desktop', rate=-1, pitch=0.95, fx='mirror',    who='Daniel, the reflection', direction='Your own voice, half a beat late, from behind the glass.'),
+    'agnes':        dict(kokoro='bf_isabella', voice='Microsoft Zira Desktop',  rate=1, pitch=0.965,  fx='drowned',   who='Agnes Kell (Room 313, 1955)', direction='From under water. Polite, terrified, very tired.'),
+    'lorna':        dict(kokoro='af_bella', voice='Microsoft Zira Desktop',  rate=3, pitch=1.0,  fx='gramophone',who='Lorna Vale, hostess of the Winter Ball', direction='Bright party voice, cracking at the edges.'),
+    'orme':         dict(kokoro='bm_george', voice='Microsoft David Desktop', rate=0, pitch=0.923, fx='orme',      who='Silas Orme, the bell captain', direction='Very low, very patient, never raised.'),
+    'june':         dict(kokoro='af_nicole', voice='Microsoft Zira Desktop',  rate=1, pitch=0.982, fx='whisper',   who='June Ashby (Room 318)', direction='Whispered through a door. Keeping a secret from someone who will never come.'),
+    'tommy':        dict(kokoro='af_sky', voice='Microsoft Zira Desktop',  rate=4, pitch=1.304, fx='child',     who='Tommy Price, aged seven', direction='Playing. Delighted. Inside a wall.'),
+    'margaret':     dict(kokoro='bf_emma', voice='Microsoft Zira Desktop',  rate=2, pitch=0.99, fx='gramophone',who='Margaret Harrow', direction='Fond, distracted, changing her dress for the hundredth time.'),
+    'paul':         dict(kokoro='am_puck', voice='Microsoft David Desktop', rate=3, pitch=1.016, fx='phone',     who='Paul Fenwick, photographer', direction='Close to the camera, whispering, then too calm.'),
+    'ruth':         dict(kokoro='af_sarah', voice='Microsoft Zira Desktop',  rate=3, pitch=0.986, fx='pa',        who='Nurse Ruth Hale', direction='Kind and exhausted, in a tiled room.'),
+    'ellen':        dict(kokoro='af_kore', voice='Microsoft Zira Desktop',  rate=2, pitch=0.972, fx='evelyn',    who='Ellen Mercer, Daniel\'s mother', direction='Calling into the dark, and then not calling.'),
+    'reflection':   dict(kokoro='am_puck', voice='Microsoft David Desktop', rate=2, pitch=0.982, fx='mirror',    who='Daniel, the reflection', direction='Your own voice, half a beat late, from behind the glass.'),
 }
 
 
-# ---------------------------------------------------------------- synthesis (System.Speech via PowerShell)
+# ---------------------------------------------------------------- synthesis
+ENGINE = 'kokoro'   # 'kokoro' (Kokoro-82M, Apache-2.0, natural speech) or 'sapi' (the old Windows voices)
+
+
 def synth(jobs):
+    """jobs: list of (path, voice, rate, text). voice is the speaker's Kokoro voice (or SAPI voice for 'sapi')."""
+    if ENGINE == 'kokoro':
+        tmp = tempfile.mkdtemp(prefix='kamra_vo_')
+        jp = os.path.join(tmp, 'jobs.json')
+        with open(jp, 'w', encoding='utf-8') as f:
+            # SAPI rate -10..10 -> Kokoro speed (rate 3 ~ 1.15x: brisk, conversational)
+            json.dump([dict(path=p, voice=v, speed=round(1.0 + r * 0.05, 2), text=t.replace('...', ',')) for p, v, r, t in jobs], f)
+        subprocess.run(['uv', 'run', '--python', '3.12', '--with', 'kokoro', '--with', 'soundfile', '--with', 'misaki[en]',
+                        'python', os.path.join(HERE, 'kokoro_synth.py'), jp], check=True)
+        return
+    synth_sapi(jobs)
+
+
+def synth_sapi(jobs):
     """jobs: list of (path, voice, rate, text). One PowerShell process for all of them."""
     ps = ['Add-Type -AssemblyName System.Speech;',
           '$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(%d, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono);' % SR,
@@ -340,9 +373,10 @@ def main():
         if who == 'chorus':
             # fourteen voices, together: both voices at several pitches, stacked a few milliseconds apart
             parts = []
-            for i, (voice, pitch) in enumerate([('Microsoft David Desktop', 0.78), ('Microsoft David Desktop', 0.9), ('Microsoft David Desktop', 1.02),
-                                                ('Microsoft Zira Desktop', 0.86), ('Microsoft Zira Desktop', 0.98), ('Microsoft Zira Desktop', 1.25),
-                                                ('Microsoft David Desktop', 0.84)]):
+            chorus = [('am_onyx', 0.86), ('bm_george', 0.92), ('am_michael', 1.0), ('bf_emma', 0.94), ('af_bella', 1.0), ('af_heart', 1.18), ('bm_fable', 0.9)]                 if ENGINE == 'kokoro' else [('Microsoft David Desktop', 0.78), ('Microsoft David Desktop', 0.9), ('Microsoft David Desktop', 1.02),
+                                            ('Microsoft Zira Desktop', 0.86), ('Microsoft Zira Desktop', 0.98), ('Microsoft Zira Desktop', 1.25),
+                                            ('Microsoft David Desktop', 0.84)]
+            for i, (voice, pitch) in enumerate(chorus):
                 p = os.path.join(tmp, '%s_%d.wav' % (name, i))
                 jobs.append((p, voice, -2, text))
                 parts.append((p, pitch))
@@ -350,11 +384,14 @@ def main():
         elif who == 'evelyn_then_daniel':
             a, b = text.split(' | ')
             pa, pb = os.path.join(tmp, name + '_a.wav'), os.path.join(tmp, name + '_b.wav')
-            jobs += [(pa, 'Microsoft Zira Desktop', -1, a), (pb, 'Microsoft David Desktop', -1, b)]
+            if ENGINE == 'kokoro':
+                jobs += [(pa, 'bf_emma', 2, a), (pb, 'am_puck', 2, b)]
+            else:
+                jobs += [(pa, 'Microsoft Zira Desktop', -1, a), (pb, 'Microsoft David Desktop', -1, b)]
             plan.append((name, who, [(pa, 0.93), (pb, 0.95)]))
         else:
             p = os.path.join(tmp, name + '.wav')
-            jobs.append((p, sp['voice'], sp['rate'], text))
+            jobs.append((p, sp['kokoro'] if ENGINE == 'kokoro' else sp['voice'], sp['rate'], text))
             plan.append((name, who, [(p, sp['pitch'])]))
     print('synthesising %d takes...' % len(jobs))
     synth(jobs)

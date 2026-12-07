@@ -62,4 +62,10 @@ private:
 	bool bPlayerDead = false;
 	bool bEnding = false;
 	FTimerHandle FlowTimer;
+	FTimerHandle DeathTimer;
+	TWeakObjectPtr<AActor> DeathKiller;
+	FRotator DeathStartRotation = FRotator::ZeroRotator;
+	float DeathElapsed = 0.0f;
+	int32 DeathBeat = 0;
+	void TickDeath();
 };

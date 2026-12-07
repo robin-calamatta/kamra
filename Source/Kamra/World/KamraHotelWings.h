@@ -36,4 +36,11 @@ struct KAMRA_API FKamraHotelWingResult
  * Every room gets walls with doorways, floor, ceiling, period dressing (kit meshes where they exist, boxes otherwise),
  * dim lights, ambience, and creature waypoints linked to the slice graph.
  */
+/** Chalk outlines where bodies were found: in the big rooms, on floor nothing stands on (call once the level is built). */
+KAMRA_API int32 KamraPlaceChalkOutlines(UWorld* World);
+
+/** The grounds round the hotel (stone shell, snow, hedges, walks, lamps, garden). Call last, once every building stands.
+ *  NoShell: footprints that have their own outer walls (the guest tower). Returns the lamps that flicker. */
+KAMRA_API TArray<APointLight*> KamraBuildEstate(const FKamraRuntimeBuilder& B, const TArray<FBox2D>& NoShell);
+
 KAMRA_API FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypointGraph& Graph, const FKamraHotelWingLinks& Links);

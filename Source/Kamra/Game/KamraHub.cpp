@@ -213,7 +213,7 @@ void AKamraAttendant::Interact_Implementation(AActor* Interactor)
 				if (FKamraMenuPage* Top = H->Menu.Top())
 				{
 					Top->Body = Stage >= 3
-						? LOCTEXT("VossAnswer", "\"I am the only person who ever understood you, Daniel, and I am the reason you are still here. Both of those are true. Decide which one you can live with.\"")
+						? LOCTEXT("VossAnswer", "\"I'm the only one who ever understood you, Daniel. I'm also the reason you're still here. Both are true. Pick the one you can live with.\"")
 						: LOCTEXT("WhatAnswer", "\"You keep asking what happened here. You've never once asked what you did.\"");
 				}
 			}

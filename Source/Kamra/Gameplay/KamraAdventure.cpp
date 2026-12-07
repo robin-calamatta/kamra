@@ -16,6 +16,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
+#include "Gameplay/KamraRoomMechanics.h"
 
 #define LOCTEXT_NAMESPACE "KamraAdventure"
 
@@ -145,6 +146,11 @@ void AKamraAdventureState::DebugBreakAll()
 
 FText AKamraAdventureState::Objective() const
 {
+	if (const AKamraRoomChain* Chain = AKamraRoomChain::Get(this))
+	{
+		if (!bEscaped || !Chain->IsComplete()) { return Chain->Objective(); }
+		return LOCTEXT("ObjChainOut", "You have the memory, and the key. Get to the door with light under it. Hide if it finds you.");
+	}
 	const int32 Count = BrokenCount();
 	if (Count >= Seals.Num())
 	{
@@ -156,12 +162,15 @@ FText AKamraAdventureState::Objective() const
 		if (Broken[Index]) { continue; }
 		switch (Seals[Index])
 		{
-		case EKamraSealKind::Code: Left.Add(LOCTEXT("LeftCode", "open the lock (its numbers are written somewhere)")); break;
+		case EKamraSealKind::Code: Left.Add(LOCTEXT("LeftCode", "open the lock (its numbers are written in blood on a wall, under a red light)")); break;
 		case EKamraSealKind::Portrait: Left.Add(LOCTEXT("LeftPortrait", "find the portrait that is not watching you")); break;
 		case EKamraSealKind::Offering:
 			Left.Add(FText::Format(LOCTEXT("LeftOffering", "give back what was taken ({0}/{1})"), FText::AsNumber(TokensHeld + TokensPlaced), FText::AsNumber(TokensNeeded)));
 			break;
-		case EKamraSealKind::Candles: Left.Add(FText::Format(LOCTEXT("LeftCandles", "light the candles in order ({0}/4)"), FText::AsNumber(CandleProgress))); break;
+		case EKamraSealKind::Candles: Left.Add(FText::Format(LOCTEXT("LeftCandles", "light the candles in the order written in blood ({0}/4)"), FText::AsNumber(CandleProgress))); break;
+		case EKamraSealKind::Signature:
+			if (const FKamraAdventureDef* D = Def()) { Left.Add(D->RiddleNeeded > 1 ? FText::Format(LOCTEXT("LeftRiddleN", "{0} ({1}/{2})"), D->RiddleObjective, FText::AsNumber(RiddleFound), FText::AsNumber(D->RiddleNeeded)) : D->RiddleObjective); }
+			break;
 		}
 	}
 	return FText::Format(LOCTEXT("ObjSeals", "Seals broken: {0} of {1}. Still to do: {2}."), FText::AsNumber(Count), FText::AsNumber(Seals.Num()), FText::Join(FText::FromString(TEXT("; ")), Left));
@@ -383,6 +392,166 @@ void AKamraSealPiece::Interact_Implementation(AActor* Interactor)
 		AKamraHUD::ShowMessageFor(Interactor, LOCTEXT("CandleWrong", "Not that one. Someone blows, very close to your ear, and every candle in the rooms goes out. The order is written on a wall somewhere."), 5.0f);
 		return;
 	}
+	}
+}
+
+
+// ------------------------------------------------------------------ Signature puzzles
+
+AKamraRiddlePiece::AKamraRiddlePiece()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+	Volume = CreateDefaultSubobject<UBoxComponent>(TEXT("Volume"));
+	SetRootComponent(Volume);
+	Volume->SetBoxExtent(FVector(40.0f, 40.0f, 60.0f));
+	Volume->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Volume->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Volume->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(Volume);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+}
+
+bool AKamraRiddlePiece::CanInteract_Implementation(AActor* Interactor) const
+{
+	const AKamraAdventureState* State = AKamraAdventureState::Get(this);
+	return !bDone && !(State && State->IsBroken(EKamraSealKind::Signature));
+}
+
+FText AKamraRiddlePiece::GetInteractionPrompt_Implementation(AActor* Interactor) const
+{
+	const AKamraAdventureState* State = AKamraAdventureState::Get(this);
+	const FKamraAdventureDef* D = State ? State->Def() : nullptr;
+	if (bKnockDoor)
+	{
+		return bHeard ? LOCTEXT("KnockBack", "Knock on the door (answer the knocking)") : LOCTEXT("KnockListen", "Put your ear to the door");
+	}
+	return D ? FText::Format(D->RiddlePrompt, Label) : Label;
+}
+
+void AKamraRiddlePiece::Interact_Implementation(AActor* Interactor)
+{
+	AKamraAdventureState* State = AKamraAdventureState::Get(this);
+	const FKamraAdventureDef* D = State ? State->Def() : nullptr;
+	if (!State || !D)
+	{
+		return;
+	}
+	if (bKnockDoor)
+	{
+		if (!bHeard)
+		{
+			PlayPattern();
+			return;
+		}
+		UGameplayStatics::PlaySoundAtLocation(this, FKamraNightmare::Sound(TEXT("SFX_Wall_Knock_Solid")), GetActorLocation(), 0.9f);
+		if (Answer.Num() == 0 || SinceKnock > 0.9f) { Answer.Add(1); } else { ++Answer.Last(); }
+		SinceKnock = 0.0f;
+		SetActorTickEnabled(true);
+		return;
+	}
+	if (bRight)
+	{
+		bDone = true;
+		++State->RiddleFound;
+		UGameplayStatics::PlaySound2D(this, FKamraNightmare::Sound(TEXT("SFX_Pickup")), 0.7f);
+		AKamraHUD::ShowMessageFor(Interactor, FText::Format(LOCTEXT("RiddleRight", "{0}  ({1} of {2})"), D->RiddleRight, FText::AsNumber(State->RiddleFound), FText::AsNumber(D->RiddleNeeded)), 5.0f);
+		Body->SetVisibility(false);
+		if (State->RiddleFound >= D->RiddleNeeded)
+		{
+			State->BreakSeal(EKamraSealKind::Signature);
+		}
+		return;
+	}
+	// The wrong one. It is not empty.
+	bDone = true;
+	const FString Name = FString::Printf(TEXT("SFX_Shriek_%02d"), FMath::RandRange(1, 4));
+	UGameplayStatics::PlaySoundAtLocation(this, FKamraNightmare::Sound(*Name), GetActorLocation() + FVector(0, 0, 60), 0.9f, FMath::FRandRange(0.9f, 1.2f));
+	FKamraFractureFX::Pulse(this, 0.7f);
+	UKamraNoiseSubsystem::Report(this, GetActorLocation(), 1500.0f, Interactor, TEXT("Riddle"));
+	AKamraHUD::ShowMessageFor(Interactor, FText::Format(D->RiddleWrong, Label), 5.0f);
+}
+
+void AKamraRiddlePiece::PlayPattern()
+{
+	bHeard = true;
+	Answer.Reset();
+	float T = 0.3f;
+	for (int32 Group = 0; Group < KnockPattern.Num(); ++Group)
+	{
+		for (int32 K = 0; K < KnockPattern[Group]; ++K)
+		{
+			FTimerHandle H;
+			TWeakObjectPtr<AKamraRiddlePiece> Weak(this);
+			GetWorldTimerManager().SetTimer(H, FTimerDelegate::CreateWeakLambda(this, [Weak]()
+			{
+				if (Weak.IsValid()) { UGameplayStatics::PlaySoundAtLocation(Weak.Get(), FKamraNightmare::Sound(TEXT("SFX_Wall_Knock_Hollow")), Weak->GetActorLocation() - FVector(0, 0, 60), 1.0f); }
+			}), T, false);
+			T += 0.4f;
+		}
+		T += 1.2f;
+	}
+	FString Heard;
+	for (int32 Group = 0; Group < KnockPattern.Num(); ++Group)
+	{
+		for (int32 K = 0; K < KnockPattern[Group]; ++K) { Heard += TEXT("knock "); }
+		if (Group + 1 < KnockPattern.Num()) { Heard += TEXT("...  "); }
+	}
+	AKamraHUD::ShowCaptionFor(this, FText::Format(LOCTEXT("KnockHeard", "very low down, on the other side: {0}"), FText::FromString(Heard.TrimEnd())));
+}
+
+void AKamraRiddlePiece::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (SinceKnock < 0.0f)
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+	SinceKnock += DeltaSeconds;
+	if (SinceKnock > 2.5f)
+	{
+		SinceKnock = -1.0f;
+		SetActorTickEnabled(false);
+		Judge();
+	}
+}
+
+void AKamraRiddlePiece::Judge()
+{
+	AKamraAdventureState* State = AKamraAdventureState::Get(this);
+	const FKamraAdventureDef* D = State ? State->Def() : nullptr;
+	if (!State || !D)
+	{
+		return;
+	}
+	if (Answer == KnockPattern)
+	{
+		bDone = true;
+		AKamraHUD::ShowMessageFor(UGameplayStatics::GetPlayerPawn(this, 0), D->RiddleRight, 6.0f);
+		State->BreakSeal(EKamraSealKind::Signature);
+		return;
+	}
+	bHeard = false; // listen again
+	Answer.Reset();
+	UGameplayStatics::PlaySound2D(this, FKamraNightmare::Sound(TEXT("SFX_Scare_Sting_01")), 0.5f);
+	FKamraFractureFX::Pulse(this, 0.6f);
+	UKamraNoiseSubsystem::Report(this, GetActorLocation(), 1200.0f, UGameplayStatics::GetPlayerPawn(this, 0), TEXT("Knock"));
+	AKamraHUD::ShowMessageFor(UGameplayStatics::GetPlayerPawn(this, 0), FText::Format(D->RiddleWrong, Label), 6.0f);
+}
+
+void AKamraRiddlePiece::DebugSolve()
+{
+	if (bKnockDoor)
+	{
+		Answer = KnockPattern;
+		bHeard = true;
+		Judge();
+	}
+	else if (bRight && !bDone)
+	{
+		Interact_Implementation(UGameplayStatics::GetPlayerPawn(this, 0));
 	}
 }
 

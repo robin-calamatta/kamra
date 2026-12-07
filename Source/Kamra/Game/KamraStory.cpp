@@ -382,38 +382,38 @@ FText FKamraStory::ResidentLine(EKamraResident Who, int32 Stage, int32 Topic)
 	case EKamraResident::Harrow:
 		switch (S)
 		{
-		case 0: return bPersonal ? LOCTEXT("H0a", "\"Harrow. A guest, yes. I'm waiting for my wife - she went up to change for dinner. When did I check in? Oh, I never checked out, old man. Not quite the same thing.\"")
-		                         : LOCTEXT("H0b", "\"Marvellous place. Do you know the east wing? Quiet hours. They're very strict about the quiet hours.\" He plays three notes of something you almost recognise, and stops.");
-		case 1: return bPersonal ? LOCTEXT("H1a", "\"My wife? Still changing for dinner. Since 1955, I suppose, if you want to be tiresome about it. You've been here before, haven't you? You sat just there. You liked this tune.\"")
-		                         : LOCTEXT("H1b", "\"The fire? There wasn't a fire. There was a storm, and the doctor, and the doors were locked from outside. Fire is what they wrote down afterwards.\"");
-		case 2: return bPersonal ? LOCTEXT("H2a", "\"I don't believe we've been introduced. Are you staff? You have the look of staff. No - of a patient. It's the hands.\"")
-		                         : LOCTEXT("H2b", "\"Dr. Voss used to sit where you're standing and listen to me play. He said music was a corridor you could walk back down. I don't care for corridors.\"");
-		default: return bPersonal ? LOCTEXT("H3a", "\"She's not coming down, is she. My wife. I've known for years. It's easier to wait. You know that better than anyone, Danny.\"")
-		                          : LOCTEXT("H3b", "\"Everyone at the table tonight is someone you've met. Don't sit at the head. That chair isn't for you.\"");
+		case 0: return bPersonal ? LOCTEXT("H0a", "\"Harrow. Guest, yes. I'm waiting on my wife, she's gone up to change for dinner. When'd I check in? Oh, I never checked out, old man. Not quite the same thing, is it.\"")
+		                         : LOCTEXT("H0b", "\"Marvellous place. You know the east wing? Quiet hours. They're awfully strict about the quiet hours.\"");
+		case 1: return bPersonal ? LOCTEXT("H1a", "\"My wife? Still changing. Since nineteen fifty-five, if you want to be tiresome about it. You've been here before, haven't you. You sat right there. You liked this one.\"")
+		                         : LOCTEXT("H1b", "\"The fire? There wasn't a fire. There was a storm, and the doctor, and the doors locked from outside. Fire's just what they wrote down after.\"");
+		case 2: return bPersonal ? LOCTEXT("H2a", "\"Sorry, have we met? You staff? You've got the look of staff. No- a patient. It's the hands.\"")
+		                         : LOCTEXT("H2b", "\"Voss used to sit right where you are and listen to me play. Said music was a corridor you could walk back down. Never cared for corridors, myself.\"");
+		default: return bPersonal ? LOCTEXT("H3a", "\"She's not coming down, is she. My wife. I've known for years. It's just easier to wait. You'd know, Danny.\"")
+		                          : LOCTEXT("H3b", "\"Everyone at the table tonight, you've met. Don't sit at the head. That chair's not for you.\"");
 		}
 	case EKamraResident::Arthur:
 		switch (S)
 		{
-		case 0: return bPersonal ? LOCTEXT("A0a", "\"You're the new man. Inspection, is it? They told me I'd abandoned the place. I'm still here, aren't I. Somebody has to keep the boiler lit.\"")
-		                         : LOCTEXT("A0b", "\"It changes at night. Not much. A door here and there. Keep to the rooms you know and don't go in the labyrinth after dark. And don't go in the east wing. You'll want to. Don't.\"");
-		case 1: return bPersonal ? LOCTEXT("A1a", "\"Have we met? You've got a face I know. From the valley, maybe. From before.\"")
-		                         : LOCTEXT("A1b", "\"Someone walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and there's just the roof, and the snow, and the footsteps carry on under me.\"");
-		case 2: return bPersonal ? LOCTEXT("A2a", "\"You always come back here, Danny. Every winter. Every single time. Inspector this year, is it? Last year you were a guest. The year before, you said you were the doctor.\"")
-		                         : LOCTEXT("A2b", "\"I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door and you'd cry and you'd never once open it.\"");
-		default: return bPersonal ? LOCTEXT("A3a", "\"I'm not the caretaker. I was never the caretaker. I was on nights on Ward C. You knew that. You gave me the name off a mailbox in the valley.\"")
-		                          : LOCTEXT("A3b", "\"You had the lighter. Nobody knows how you got the lighter. I got Evelyn as far as the stairs. I couldn't get her any further.\"");
+		case 0: return bPersonal ? LOCTEXT("A0a", "\"You're the new man, then. Inspection? They told me I'd walked out on the place. I'm still here, aren't I? Somebody's got to keep the boiler going.\"")
+		                         : LOCTEXT("A0b", "\"It changes at night. Not much. A door here, a door there. Stick to the rooms you know. Stay out of the labyrinth after dark. And the east wing. You'll want to go in. Don't.\"");
+		case 1: return bPersonal ? LOCTEXT("A1a", "\"Have we met? I know your face. From down the valley, maybe. From before.\"")
+		                         : LOCTEXT("A1b", "\"Something walks about above the third floor at night. There's nothing above the third floor. I go up with a torch and it's just the roof, and the snow, and the footsteps keep going underneath me.\"");
+		case 2: return bPersonal ? LOCTEXT("A2a", "\"You always come back, Danny. Every winter. Every time. Inspector this year, is it? Last year you were a guest. Year before that you said you were the doctor.\"")
+		                         : LOCTEXT("A2b", "\"I used to walk you round the labyrinth. Holding your arm. You'd stop at the little door and cry, and you never once opened it.\"");
+		default: return bPersonal ? LOCTEXT("A3a", "\"I'm not the caretaker. Never was. I did nights on Ward C. You knew that. You got my name off a mailbox down in the valley.\"")
+		                          : LOCTEXT("A3b", "\"You had the lighter. Nobody knows how you got hold of it. I got Evelyn as far as the stairs. Couldn't get her any further.\"");
 		}
 	default:
 		switch (S)
 		{
-		case 0: return bPersonal ? LOCTEXT("E0a", "She looks up from the fire and smiles as if she has been waiting. \"Daniel. You came. I knew you'd come.\" When you say her name, she only says: \"You remember that much, then.\"")
+		case 0: return bPersonal ? LOCTEXT("E0a", "Daniel. You came. I knew you would. - So you remember that much.")
 		                         : LOCTEXT("E0b", "\"It's warm in here. Stay in the warm, Daniel. Don't go out to the labyrinth. Please. Not this time.\"");
-		case 1: return bPersonal ? LOCTEXT("E1a", "\"Do I know you?\" She looks at you with polite, frightened patience. \"I'm sorry. Are you a guest? Are you meant to be in this part of the building?\"")
-		                         : LOCTEXT("E1b", "\"The east wing is closed. There was an accident. I'm not supposed to talk about it.\" She glances at the door, then back at you. \"You're not supposed to be out of your room.\"");
-		case 2: return bPersonal ? LOCTEXT("E2a", "\"You think I was your wife.\" She says it very gently. \"I sat with you for three years, Daniel. I held your hand when you couldn't sleep. That's not nothing. But it isn't that.\"")
-		                         : LOCTEXT("E2b", "\"Voss thinks if you walk the room enough times you'll remember. I think every time you walk it you build a new room. You're very good at rooms.\"");
-		default: return bPersonal ? LOCTEXT("E3a", "\"You promised you wouldn't leave me here.\" Her voice is very quiet. \"You left Charlotte. And then you left me. You're very good at leaving, Danny.\"")
-		                          : LOCTEXT("E3b", "\"There's smoke in the corridor. Can you smell it? You can always smell it. It's December 14th. It's always December 14th.\"");
+		case 1: return bPersonal ? LOCTEXT("E1a", "\"Do I know you? - Sorry. Are you a guest? Should you be in this part of the building?\"")
+		                         : LOCTEXT("E1b", "\"The east wing's closed. There was an accident. I'm not meant to talk about it. - You're not meant to be out of your room.\"");
+		case 2: return bPersonal ? LOCTEXT("E2a", "\"You think I was your wife. - I sat with you three years, Daniel. Held your hand when you couldn't sleep. That's not nothing. But it's not that.\"")
+		                         : LOCTEXT("E2b", "\"Voss thinks if you walk the room enough times you'll remember. I think every time you walk it, you build a new one. You're good at rooms.\"");
+		default: return bPersonal ? LOCTEXT("E3a", "\"You promised you wouldn't leave me here. - You left Charlotte. Then you left me. You're good at leaving, Danny.\"")
+		                          : LOCTEXT("E3b", "\"There's smoke in the corridor. Can you smell it? You always can. It's the fourteenth of December. It's always the fourteenth.\"");
 		}
 	}
 }
@@ -432,11 +432,11 @@ FText FKamraStory::AttendantGreeting(int32 Stage)
 {
 	switch (FMath::Clamp(Stage, 0, MaxStage))
 	{
-	case 0: return LOCTEXT("V0", "\"Mr Mercer. We've been expecting you. The keys you need are all here. Take your time. Everybody does.\"");
-	case 1: return LOCTEXT("V1", "\"You keep asking what happened here.\" The manager polishes the bell with a cloth. \"You've never once asked what you did.\"");
-	case 2: return LOCTEXT("V2", "\"The labyrinth will be cold tonight. Dress warmly. And when you reach the little door - this time, open it.\"");
-	case 3: return LOCTEXT("V3", "Under the cap, a calm, educated voice, the voice from the tapes. \"You know who I am. You have always known. Sit down, Daniel, and tell me about your sister.\"");
-	default: return LOCTEXT("V4", "\"There is only one room left on the board. You know which one. Your room is ready, Mr Mercer.\"");
+	case 0: return LOCTEXT("V0", "\"Mister Mercer. We've been expecting you. Your keys are all here. Take your time. Everyone does.\"");
+	case 1: return LOCTEXT("V1", "\"You keep asking what happened here. - You've never once asked what you did.\"");
+	case 2: return LOCTEXT("V2", "\"It'll be cold in the labyrinth tonight. Dress warm. And when you get to the little door - this time, open it.\"");
+	case 3: return LOCTEXT("V3", "You know who I am. You always have. Sit down, Daniel. Tell me about your sister.");
+	default: return LOCTEXT("V4", "\"You shouldn't have come up. - There's one room left on the board. You know which. Your room's ready, Mister Mercer.\"");
 	}
 }
 
@@ -449,7 +449,7 @@ FText FKamraStory::HubWhisper(int32 Stage, int32 Index)
 		LOCTEXT("W3", "footsteps on the floor above, keeping pace with yours"),
 	};
 	static const TArray<FText> Late = {
-		LOCTEXT("W4", "(the telephone) a man's voice, describing exactly where you are standing"),
+		LOCTEXT("W4", "He's by the desk now. He's looking at the phone. Don't turn round, Daniel."),
 		LOCTEXT("W5", "Evelyn, from the corridor: \"Daniel?\" - then your own voice: \"Don't follow her. She isn't real.\""),
 		LOCTEXT("W6", "children laughing, outside, in the blizzard"),
 		LOCTEXT("W7", "(the public address) \"Patient zero-one-four to the nurses' station.\""),

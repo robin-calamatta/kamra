@@ -68,5 +68,7 @@ private:
 	int32 Current = INDEX_NONE;
 	bool bTitleMode = false;
 	float Timer = 0.0f;
+	/** How long the tour has been waiting on shader compiles (it gives up at 60 s). */
+	float ShaderWait = 0.0f;
 	bool bCaptured = false;
 };

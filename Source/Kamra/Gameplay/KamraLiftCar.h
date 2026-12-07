@@ -19,7 +19,12 @@ enum class EKamraFloor : uint8
 	Ground,   // the grand hall
 	Third,    // the guest corridor
 	Roof,     // the roof
-	WardC     // "4": the floor that is not in the building (Night 3+)
+	WardC,    // "4": the floor that is not in the building (Night 3+)
+	// The guest tower's lift: one shaft at the east end of the guest corridors, a car on every floor (the third-floor
+	// car is Third), and a panel with all of them.
+	TowerG,   // the tower's ground-floor lift hall
+	TowerFirst,
+	TowerSecond
 };
 
 UCLASS()
@@ -51,7 +56,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lift") TObjectPtr<class UPointLightComponent> CarLight;
 
 	static FText FloorName(EKamraFloor Floor);
+	/** The tower lift's cars (G, 1, 2, 3 in one shaft): their panel offers every other tower floor. */
+	static bool IsTowerFloor(EKamraFloor Floor) { return Floor >= EKamraFloor::TowerG || Floor == EKamraFloor::Third; }
+	/** Storey number, for which way the car goes (G = 0, the roof 4, Ward C below the basement). */
+	static int32 Storey(EKamraFloor Floor);
 	/** Floors the panel offers tonight (Ward C only from Night 3). */
+	/** The one place this car goes. */
+	static EKamraFloor Destination(EKamraFloor From);
 	static TArray<EKamraFloor> FloorsAvailable(const UObject* WorldContext);
 	static AKamraLiftCar* FindCar(const UObject* WorldContext, EKamraFloor Floor);
 

@@ -20,6 +20,8 @@ class KAMRA_API AKamraTitleHUD : public AKamraMenuHUD
 
 public:
 	virtual void DrawHUD() override;
+	/** Draws text in the blood alphabet (T_BloodFont_2K), centred on X. Returns the width drawn. */
+	float DrawBloodText(const FString& Text, float CentreX, float Y, float LetterH, float Jitter);
 	virtual bool HandleMenuInput(EKamraMenuInput Input) override;
 	virtual void HandlePauseInput() override;
 
@@ -41,6 +43,13 @@ private:
 	void DrawFade();
 
 	float FadeAlpha = 1.0f;
+	/** The opening credits, once per launch: seconds into them (negative = done). */
+	float CreditsTime = 0.0f;
+	float TitleTime = 0.0f;
+	float NextFlash = 6.0f;
+	float Flash = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> BloodFont;
+	UPROPERTY(Transient) TObjectPtr<class UAudioComponent> Drone;
 	float FadeTarget = 0.0f;
 	bool bLeaving = false;
 };

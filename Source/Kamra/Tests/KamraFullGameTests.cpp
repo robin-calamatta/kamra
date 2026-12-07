@@ -395,7 +395,21 @@ bool FKamraAdventureSeals::RunTest(const FString& Parameters)
 		const FKamraExpeditionLayout Layout = AKamraExpedition::Generate(Spec);
 		TestTrue(FString::Printf(TEXT("%d: at least nine rooms"), A.Room), Layout.Cells.Num() >= 9);
 	}
-	TestEqual(TEXT("All four combinations of seals are used"), Combos.Num(), 4);
+	TestTrue(TEXT("The rooms' seals vary"), Combos.Num() >= 4);
+	TSet<FString> Unique;
+	for (const FKamraAdventureDef& D : FKamraAdventures::All())
+	{
+		if (D.Seals.Contains(EKamraSealKind::Signature))
+		{
+			TestTrue(FString::Printf(TEXT("%d: its own puzzle is described"), D.Room), D.Riddle != EKamraRiddle::None && !D.RiddleObjective.IsEmpty() && !D.RiddleRight.IsEmpty());
+			if (D.Riddle == EKamraRiddle::Decoys || D.Riddle == EKamraRiddle::Dig)
+			{
+				TestTrue(FString::Printf(TEXT("%d: enough right pieces"), D.Room), D.RightLabels.Num() >= D.RiddleNeeded && !D.RiddlePrompt.IsEmpty() && !D.RiddleMesh.IsNone());
+			}
+			Unique.Add(D.RiddleObjective.ToString());
+		}
+	}
+	TestTrue(TEXT("Every room's own puzzle is different"), Unique.Num() >= 9);
 	TestEqual(TEXT("Eight candle marks"), FKamraAdventures::CandleMarks().Num(), 8);
 	return true;
 }

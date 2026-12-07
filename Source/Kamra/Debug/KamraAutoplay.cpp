@@ -22,6 +22,7 @@
 #include "AI/KamraCreatures.h"
 #include "AI/KamraCreatures2.h"
 #include "Game/KamraExpedition.h"
+#include "Engine/StaticMeshActor.h"
 #include "UI/KamraHUD.h"
 #include "Gameplay/KamraStoryActors.h"
 #include "Gameplay/KamraPuzzles.h"
@@ -227,7 +228,7 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 			for (TActorIterator<AKamraChoir> It(World); It; ++It) { It->bActive = false; }
 			for (TActorIterator<AKamraDrowned> It(World); It; ++It) { It->bActive = false; }
 			return true;
-		case 2: OutName = TEXT("Adventure: open the lock");
+		case 3: OutName = TEXT("Adventure: open the lock");
 			if (!State->Has(EKamraSealKind::Code)) { return true; }
 			for (TActorIterator<AKamraPuzzle> It(World); It; ++It)
 			{
@@ -238,14 +239,14 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 				}
 			}
 			return State->IsBroken(EKamraSealKind::Code);
-		case 3: OutName = TEXT("Adventure: the portrait not watching");
+		case 4: OutName = TEXT("Adventure: the portrait not watching");
 			if (!State->Has(EKamraSealKind::Portrait)) { return true; }
 			for (TActorIterator<AKamraWatchingPortrait> It(World); It; ++It)
 			{
 				if (It->bClosedEyes) { Teleport(It->GetActorLocation() + It->GetActorForwardVector() * 120.0f - FVector(0, 0, 160)); Use(*It); }
 			}
 			return State->IsBroken(EKamraSealKind::Portrait);
-		case 4: OutName = TEXT("Adventure: give back what was taken");
+		case 5: OutName = TEXT("Adventure: give back what was taken");
 			if (!State->Has(EKamraSealKind::Offering)) { return true; }
 			{
 				TArray<AKamraSealPiece*> Tokens; AKamraSealPiece* Altar = nullptr;
@@ -259,7 +260,7 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 				Use(Altar);
 				return Tokens.Num() == 3 && bCarried && State->IsBroken(EKamraSealKind::Offering) && !Inventory->HasItemWithTag(KamraTags::Item_Relic);
 			}
-		case 5: OutName = TEXT("Adventure: light the candles in order");
+		case 6: OutName = TEXT("Adventure: light the candles in order");
 			if (!State->Has(EKamraSealKind::Candles)) { return true; }
 			{
 				TMap<int32, AKamraSealPiece*> ByIndex;
@@ -273,9 +274,18 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 				for (const int32 Candle : State->CandleOrder) { if (ByIndex.Contains(Candle)) { Use(ByIndex[Candle]); } }
 				return ByIndex.Num() == 4 && bReset && State->IsBroken(EKamraSealKind::Candles);
 			}
-		case 6: OutName = TEXT("Adventure: all seals broken, key given");
+		case 7: OutName = TEXT("Adventure: all seals broken, key given");
+			if (State->Has(EKamraSealKind::Signature) && !State->IsBroken(EKamraSealKind::Signature))
+			{
+				// One wrong piece first (if there are any): it screams, nothing breaks.
+				for (TActorIterator<AKamraRiddlePiece> It(World); It; ++It) { if (!It->bRight && !It->bKnockDoor) { Use(*It); break; } }
+				for (TActorIterator<AKamraRiddlePiece> It(World); It; ++It) { It->DebugSolve(); }
+				for (TActorIterator<AKamraPuzzle> It(World); It; ++It) { if (!It->bRecordDiscovery && It->Kind == EKamraPuzzleKind::Melody) { It->TryAnswer(It->Solution); } }
+				CloseMenus();
+			}
+			UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: seals %d/3 (signature %s)"), State->BrokenCount(), State->Has(EKamraSealKind::Signature) ? (State->IsBroken(EKamraSealKind::Signature) ? TEXT("broken") : TEXT("NOT broken")) : TEXT("-"));
 			return State->BrokenCount() == 3 && Inventory && Inventory->HasItemWithTag(KamraTags::Item_Key_Expedition);
-		case 7: OutName = TEXT("Adventure: the way out unlocks");
+		case 8: OutName = TEXT("Adventure: the way out unlocks");
 			{
 				bool bUnlocked = false;
 				for (TActorIterator<AKamraDoor> It(World); It; ++It)
@@ -284,20 +294,81 @@ bool AKamraAutoplay::RunStep(int32 Index, FString& OutName)
 				}
 				return bUnlocked;
 			}
-		case 8: OutName = TEXT("Adventure: pages are hidden in furniture");
+		case 9: OutName = TEXT("Adventure: pages are hidden in furniture");
 			{
 				int32 Hidden = 0, Total = 0;
 				for (TActorIterator<AKamraDocumentPickup> It(World); It; ++It) { ++Total; Hidden += It->GetHidingPlace().IsEmpty() ? 0 : 1; }
 				UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: %d of %d pages hidden in furniture"), Hidden, Total);
 				return Total > 0 && Hidden == Total;
 			}
-		case 9: OutName = TEXT("Adventure: nightmare dressing present");
+		case 10: OutName = TEXT("Adventure: nightmare dressing present");
 			{
 				int32 Portraits = 0, Mirrors = 0;
 				for (TActorIterator<AKamraWatchingPortrait> It(World); It; ++It) { ++Portraits; }
 				for (TActorIterator<AKamraMirror> It(World); It; ++It) { ++Mirrors; }
 				UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: %d portraits, %d mirrors"), Portraits, Mirrors);
 				return Portraits >= 2;
+			}
+		case 2: OutName = TEXT("Adventure: everything is where it belongs");
+			{
+				// Everything that hangs on a wall has solid wall right behind it; nothing hangs in the same place as
+				// something else; everything on the floor is inside a room, and nothing needed is behind the locked exit.
+				AKamraExpedition* Exp = nullptr;
+				for (TActorIterator<AKamraExpedition> It(World); It; ++It) { Exp = *It; }
+				int32 Bad = 0, Checked = 0;
+				TArray<TPair<FVector, FString>> Hung;
+				auto OnWall = [&](AActor* A, float Z, const TCHAR* What)
+				{
+					++Checked;
+					const FVector F = A->GetActorForwardVector().GetSafeNormal2D();
+					const FVector At(A->GetActorLocation().X, A->GetActorLocation().Y, Z);
+					FHitResult Hit;
+					FCollisionQueryParams Q(SCENE_QUERY_STAT(KamraAudit), false, A);
+					const bool bHit = World->LineTraceSingleByObjectType(Hit, At + F * 20.0f, At - F * 25.0f, FCollisionObjectQueryParams(ECC_WorldStatic), Q) && Cast<AStaticMeshActor>(Hit.GetActor());
+					if (!bHit)
+					{
+						UE_LOG(LogKamra, Warning, TEXT("Audit: %s at (%.0f, %.0f, %.0f) has no wall behind it."), What, At.X, At.Y, At.Z);
+						++Bad;
+					}
+					for (const TPair<FVector, FString>& Other : Hung)
+					{
+						if (FVector::Dist(Other.Key, A->GetActorLocation()) < 70.0f)
+						{
+							UE_LOG(LogKamra, Warning, TEXT("Audit: %s at (%.0f, %.0f) overlaps %s."), What, At.X, At.Y, *Other.Value);
+							++Bad;
+						}
+					}
+					Hung.Add({ A->GetActorLocation(), What });
+				};
+				for (TActorIterator<AKamraWatchingPortrait> It(World); It; ++It) { OnWall(*It, It->GetActorLocation().Z, TEXT("Portrait")); }
+				for (TActorIterator<AKamraMirror> It(World); It; ++It) { OnWall(*It, It->GetActorLocation().Z, TEXT("Mirror")); }
+				for (TActorIterator<AKamraBloodWriting> It(World); It; ++It) { OnWall(*It, It->GetActorLocation().Z, TEXT("Writing")); }
+				for (TActorIterator<AKamraBleedingWall> It(World); It; ++It) { ++Checked; const FVector L = It->GetActorLocation(); FHitResult H;
+					if (!World->LineTraceSingleByObjectType(H, L + It->GetActorForwardVector() * 20.0f + FVector(0, 0, 150), L - It->GetActorForwardVector() * 25.0f + FVector(0, 0, 150), FCollisionObjectQueryParams(ECC_WorldStatic)))
+					{ UE_LOG(LogKamra, Warning, TEXT("Audit: bleeding wall at (%.0f, %.0f) has no wall."), L.X, L.Y); ++Bad; } }
+				auto InRoom = [&](const FVector& P, bool bNotExit, const TCHAR* What)
+				{
+					++Checked;
+					if (!Exp) { return; }
+					int32 Cell = INDEX_NONE;
+					for (int32 Index = 0; Index < Exp->Layout.Cells.Num(); ++Index)
+					{
+						const FVector C = AKamraExpedition::CellCentre(Exp->Layout.Cells[Index]);
+						if (FMath::Abs(P.X - C.X) < AKamraExpedition::CellSize * 0.5f - 25.0f && FMath::Abs(P.Y - C.Y) < AKamraExpedition::CellSize * 0.5f - 25.0f) { Cell = Index; }
+					}
+					if (Cell == INDEX_NONE || (bNotExit && Cell == Exp->Layout.Exit))
+					{
+						UE_LOG(LogKamra, Warning, TEXT("Audit: %s at (%.0f, %.0f) is %s."), What, P.X, P.Y, Cell == INDEX_NONE ? TEXT("not inside any room") : TEXT("behind the locked exit"));
+						++Bad;
+					}
+				};
+				for (TActorIterator<AKamraSealPiece> It(World); It; ++It) { InRoom(It->GetActorLocation(), true, It->Role == EKamraSealPieceRole::Candle ? TEXT("Candle") : It->Role == EKamraSealPieceRole::Altar ? TEXT("Altar") : TEXT("Token")); }
+				for (TActorIterator<AKamraRiddlePiece> It(World); It; ++It) { InRoom(It->GetActorLocation(), true, TEXT("Riddle piece")); }
+				for (TActorIterator<AKamraWatcher> It(World); It; ++It) { InRoom(It->GetActorLocation(), false, TEXT("Figure")); }
+				for (TActorIterator<AKamraPuzzle> It(World); It; ++It) { InRoom(It->GetActorLocation(), true, TEXT("Lock")); }
+				for (TActorIterator<AKamraDocumentPickup> It(World); It; ++It) { InRoom(It->GetActorLocation(), true, TEXT("Page")); }
+				UE_LOG(LogKamra, Display, TEXT("KamraAutoplay: audit %d things, %d out of place"), Checked, Bad);
+				return Bad == 0;
 			}
 		default: OutName.Empty(); return true;
 		}

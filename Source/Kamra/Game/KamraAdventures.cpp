@@ -55,7 +55,7 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Light = FLinearColor(0.55f, 0.85f, 0.75f); D.LightScale = 0.55f;
 		D.Themes = { T::Bathroom, T::Bathroom, T::Flooded, T::Corridor, T::GuestRoom };
 		D.Portraits = 5; D.PortraitSkin = TEXT("MI_Drowned_Skin"); D.bBleeding = true; D.bMirrors = true;
-		D.FigureMesh = TEXT("SM_BathGhost"); D.Figures = 3;   // Agnes, standing in the doorways, dripping
+		D.FigureMesh = TEXT("SM_BathGhost"); D.Figures = 4;   // Agnes, standing in the doorways, dripping
 		D.Ambience = TEXT("SFX_Water_Drip_Loop");
 		List.Add(D);
 		Frag(313, 1, LOCTEXT("313F1T", "Agnes Kell's diary, 14 December 1955"),
@@ -83,6 +83,12 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Ballroom, T::Ballroom, T::Dining, T::Corridor };
 		D.Portraits = 4; D.FigureMesh = TEXT("SM_HollowGuest_A"); D.Figures = 6; D.bUpsideDown = true;
 		D.Ambience = TEXT("SFX_Party_Murmur_Loop");
+		D.Seals = { S::Code, S::Portrait, S::Signature };
+		D.CodeClue = LOCTEXT("314Clue2", "THE BAND PLAYED UNTIL\n{0}");
+		D.Riddle = EKamraRiddle::Melody;
+		D.RiddleObjective = LOCTEXT("314RO", "play the last waltz on the gramophone");
+		D.RiddleClue = LOCTEXT("314RC", "PLAY US THE LAST WALTZ\nG - E - C - E");
+		D.RiddleRight = LOCTEXT("314RR", "The record crackles, and the last waltz plays, slow and wrong. In the next room, forty-one people start to dance.");
 		List.Add(D);
 		Frag(314, 1, LOCTEXT("314F1T", "Invitation to the Bellwether Winter Ball"),
 			LOCTEXT("314F1", "Forty-one guests. A band from the city. Champagne until dawn. The management guarantees that EVERYONE STAYS TILL MORNING. In twenty years, not one guest had ever asked what happened to the ones who didn't."));
@@ -112,6 +118,17 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Corridor, T::Corridor, T::Linen, T::GuestRoom };
 		D.Portraits = 3; D.FigureMesh = TEXT("SM_Familiar"); D.Figures = 3; D.bLuggage = true; D.bBleeding = true;
 		D.Ambience = TEXT("SFX_Clock_Tick_Loop");
+		D.Seals = { S::Code, S::Signature, S::Candles };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("315RO", "find the three suitcases tagged D.M.");
+		D.RiddleClue = LOCTEXT("315RC", "HIS LUGGAGE\nD. M.");
+		D.RiddlePrompt = LOCTEXT("315RP", "Open the suitcase tagged {0}");
+		D.RiddleRight = LOCTEXT("315RR", "Inside, folded very neatly: a hospital gown, and a wristband with your number on it.");
+		D.RiddleWrong = LOCTEXT("315RW", "The suitcase tagged {0} is full of wet hair. Something in it turns over.");
+		D.RightLabels = { LOCTEXT("315L1", "D.M."), LOCTEXT("315L1", "D.M."), LOCTEXT("315L1", "D.M.") };
+		D.WrongLabels = { LOCTEXT("315W1", "R.H."), LOCTEXT("315W2", "A.K."), LOCTEXT("315W3", "F.A."), LOCTEXT("315W4", "L.V."), LOCTEXT("315W5", "T.P.") };
+		D.RiddleMesh = TEXT("SM_Suitcase_Old");
+		D.RiddleNeeded = 3;
 		List.Add(D);
 		Frag(315, 1, LOCTEXT("315F1T", "Staff record: Orme, S."),
 			LOCTEXT("315F1", "Bell captain, 1949 to 1955. 'Exemplary. Never takes a night off. Never seems to sleep.' Complaints from guests: he enters without knocking. He stands at the foot of the bed until you wake up."));
@@ -139,6 +156,15 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Dining, T::GuestRoom, T::Dining, T::Corridor };
 		D.Portraits = 5; D.FigureMesh = TEXT("SM_Waitress"); D.Figures = 3; D.bBleeding = true;   // the night waitress, still bringing dinner
 		D.Ambience = TEXT("SFX_Whispers_Loop");
+		D.Seals = { S::Portrait, S::Offering, S::Signature };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("318RO", "find the plate kept warm for Mr. Ashby");
+		D.RiddlePrompt = LOCTEXT("318RP", "Lift the cloche marked {0}");
+		D.RiddleRight = LOCTEXT("318RR", "His plate. Still warm, after all these years. Under the napkin, his wedding ring.");
+		D.RiddleWrong = LOCTEXT("318RW", "Under the cloche marked {0}: a plate of something that is still breathing.");
+		D.RightLabels = { LOCTEXT("318L1", "MR. ASHBY") };
+		D.WrongLabels = { LOCTEXT("318W1", "MRS. ASHBY"), LOCTEXT("318W2", "ROOM 312"), LOCTEXT("318W3", "MR. HARROW"), LOCTEXT("318W4", "THE GUEST"), LOCTEXT("318W5", "STAFF") };
+		D.RiddleMesh = TEXT("SM_ServiceCart_Tray");
 		List.Add(D);
 		Frag(318, 1, LOCTEXT("318F1T", "June Ashby's letter to her mother"),
 			LOCTEXT("318F1", "Frank went out after dinner to see the stone labyrinth by moonlight, in the snow. The night porter said it was perfectly safe. He said lots of guests go out there, and they always come back, eventually."));
@@ -169,6 +195,15 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::GuestRoom, T::Linen, T::Corridor, T::GuestRoom };
 		D.Portraits = 4; D.FigureMesh = TEXT("SM_Charlotte"); D.Figures = 5; D.bToys = true;
 		D.Ambience = TEXT("SFX_Whispers_Loop");
+		D.Seals = { S::Code, S::Signature, S::Offering };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("320RO", "hide and seek: find the four children");
+		D.RiddleClue = LOCTEXT("320RC", "FOUR OF US\nCOME AND FIND US");
+		D.RiddlePrompt = LOCTEXT("320RP", "Tap {0} on the shoulder");
+		D.RiddleRight = LOCTEXT("320RR", "\"Found me,\" says a small voice, delighted - and nobody is there.");
+		D.RightLabels = { LOCTEXT("320L1", "the hiding child"), LOCTEXT("320L1", "the hiding child"), LOCTEXT("320L1", "the hiding child"), LOCTEXT("320L1", "the hiding child") };
+		D.RiddleMesh = TEXT("SM_Charlotte");
+		D.RiddleNeeded = 4;
 		List.Add(D);
 		Frag(320, 1, LOCTEXT("320F1T", "Leaflet: the Little Bellwether Club"),
 			LOCTEXT("320F1", "Leave the little ones with us during the Winter Ball! Games, songs, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain."));
@@ -195,6 +230,16 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::GuestRoom, T::Bathroom, T::Ballroom, T::GuestRoom };
 		D.Portraits = 5; D.PortraitSkin = TEXT("MI_Porcelain"); D.FigureMesh = TEXT("SM_Mannequin_Stand"); D.Figures = 7; D.bMirrors = true;
 		D.Ambience = TEXT("MUS_Ballroom_Waltz_Warped_Loop");
+		D.Seals = { S::Code, S::Portrait, S::Signature };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("322RO", "find the dress she wrote about");
+		D.RiddleClue = LOCTEXT("322RC", "THE GREEN ONE\nWITH THE BRASS BUTTONS");
+		D.RiddlePrompt = LOCTEXT("322RP", "Take down {0}");
+		D.RiddleRight = LOCTEXT("322RR", "The green dress. In its pocket, her wedding ring, and a note: I'm ready, Teddy.");
+		D.RiddleWrong = LOCTEXT("322RW", "As you touch {0} it moves under your hand, as if someone were still wearing it.");
+		D.RightLabels = { LOCTEXT("322L1", "the green dress") };
+		D.WrongLabels = { LOCTEXT("322W1", "the white dress"), LOCTEXT("322W2", "the red dress"), LOCTEXT("322W3", "the black dress"), LOCTEXT("322W4", "the grey dress"), LOCTEXT("322W5", "the sage dress") };
+		D.RiddleMesh = TEXT("SM_Mannequin_Stand");
 		List.Add(D);
 		Frag(322, 1, LOCTEXT("322F1T", "Margaret Harrow's dance card, 1955"),
 			LOCTEXT("322F1", "Every dance taken by T. Harrow. Pencilled at the bottom: Second honeymoon. Twenty years married. He still holds the door open for me. I still pretend I haven't noticed."));
@@ -224,6 +269,8 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Corridor, T::Library, T::GuestRoom, T::Corridor };
 		D.Portraits = 8; D.PortraitSkin = TEXT("MI_Photo_Placeholder"); D.FigureMesh = TEXT("SM_Familiar"); D.Figures = 2; D.bFlash = true;
 		D.Ambience = TEXT("SFX_Dread_Bed_Loop");
+		D.bCodeInFlashOnly = true;
+		D.CodeIntro = LOCTEXT("323LockI2", "A battered aluminium camera case, three-wheel lock. Taped to the lid: DO NOT OPEN IN DAYLIGHT. NOT DEVELOPED YET. The numbers are somewhere you can only see when the flash goes off.");
 		List.Add(D);
 		Frag(323, 1, LOCTEXT("323F1T", "Paul Fenwick's notebook"),
 			LOCTEXT("323F1", "The Bellwether's been closed for nearly thirty years, but the third-floor lights still come on at night. Got in through the laundry. Going to shoot the ballroom at dawn. Something is walking about on the floor above me. Probably a cat. A very tall cat."));
@@ -254,6 +301,17 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Bathroom, T::Flooded, T::Corridor, T::GuestRoom };
 		D.Portraits = 3; D.FigureMesh = TEXT("SM_Attendant"); D.Figures = 3; D.bBleeding = true;
 		D.Ambience = TEXT("SFX_Amb_Bathrooms_Loop");
+		D.Seals = { S::Code, S::Signature, S::Offering };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("324RO", "put three patients back in their beds");
+		D.RiddleClue = LOCTEXT("324RC", "THEIR BEDS\nFENWICK - ORME - PRICE");
+		D.RiddlePrompt = LOCTEXT("324RP", "Read the name card: {0}");
+		D.RiddleRight = LOCTEXT("324RR", "The name is right. Under the sheet, something sighs, and lies still.");
+		D.RiddleWrong = LOCTEXT("324RW", "{0}. The sheet sits up.");
+		D.RightLabels = { LOCTEXT("324L1", "FENWICK, P."), LOCTEXT("324L2", "ORME, S."), LOCTEXT("324L3", "PRICE, T.") };
+		D.WrongLabels = { LOCTEXT("324W1", "HALE, R."), LOCTEXT("324W2", "ASHBY, F."), LOCTEXT("324W3", "KELL, A."), LOCTEXT("324W4", "VALE, L.") };
+		D.RiddleMesh = TEXT("SM_Bed_Single");
+		D.RiddleNeeded = 3;
 		List.Add(D);
 		Frag(324, 1, LOCTEXT("324F1T", "Ward C: treatment protocol"),
 			LOCTEXT("324F1", "Cold immersion, twenty minutes, twice daily. The patient is to be asked the same question throughout: Where is she? The answers are to be recorded and never corrected. Correction ends the session. We do not want the session to end. - E. Voss"));
@@ -281,6 +339,15 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::GuestRoom, T::Corridor, T::Linen, T::Dining };
 		D.Portraits = 4; D.FigureMesh = TEXT("SM_Charlotte"); D.Figures = 2; D.bSnow = true;
 		D.Ambience = TEXT("SFX_Wind_Interior_Gusts_Loop");
+		D.Seals = { S::Portrait, S::Offering, S::Signature };
+		D.Riddle = EKamraRiddle::Dig;
+		D.RiddleObjective = LOCTEXT("325RO", "follow the small footprints, and dig");
+		D.RiddlePrompt = LOCTEXT("325RP", "Dig in {0}");
+		D.RiddleRight = LOCTEXT("325RR", "Under the snow, a small red mitten, dry and warm, as if it had only just been taken off.");
+		D.RiddleWrong = LOCTEXT("325RW", "Only snow in {0}. Then, under it, a small cold hand closes on yours, and lets go.");
+		D.RightLabels = { LOCTEXT("325L1", "the snow drift") };
+		D.WrongLabels = { LOCTEXT("325L1", "the snow drift"), LOCTEXT("325L1", "the snow drift"), LOCTEXT("325L1", "the snow drift"), LOCTEXT("325L1", "the snow drift") };
+		D.RiddleMesh = TEXT("SM_SnowDrift_A");
 		List.Add(D);
 		Frag(325, 1, LOCTEXT("325F1T", "Ellen Mercer, a letter to her sister"),
 			LOCTEXT("325F1", "We've taken the old house in the valley for Christmas. Danny is twelve and sulking, because he has to share a room with Charlotte. She follows him everywhere. She thinks he hung the moon."));
@@ -307,6 +374,8 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::GuestRoom, T::Bathroom, T::Corridor, T::Library };
 		D.Portraits = 4; D.FigureMesh = TEXT("SM_Familiar"); D.Figures = 4; D.bUpsideDown = true; D.bMirrors = true;
 		D.Ambience = TEXT("SFX_Dread_Bed_Loop");
+		D.bPortraitInMirrorOnly = true;
+		D.Writings.Add(LOCTEXT("326W3", "ONLY THE GLASS SEES HER"));
 		List.Add(D);
 		Frag(326, 1, LOCTEXT("326F1T", "Nursing note, Ward C, 1994"),
 			LOCTEXT("326F1", "Fourteen will not look in mirrors. When made to, he says the man in the glass got there first. Asked where, he says: The door. He's always already at the door."));
@@ -336,6 +405,12 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Linen, T::Linen, T::Corridor, T::GuestRoom };
 		D.Portraits = 2; D.bBreathing = true; D.bLuggage = true; D.bBleeding = true;
 		D.Ambience = TEXT("SFX_Wall_Scratch_Loop");
+		D.Seals = { S::Code, S::Offering, S::Signature };
+		D.Riddle = EKamraRiddle::Knock;
+		D.RiddleObjective = LOCTEXT("327RO", "listen at the storage door, and knock back");
+		D.RiddleRight = LOCTEXT("327RR", "The knocking answers yours, exactly. Then a small voice: \"That's how Danny knocks.\" A bolt slides somewhere.");
+		D.RiddleWrong = LOCTEXT("327RW", "Silence. Then, very close to your ear: \"That's not how Danny knocks.\"");
+		D.RightLabels = { LOCTEXT("327L1", "the storage door") };
 		List.Add(D);
 		Frag(327, 1, LOCTEXT("327F1T", "Crayon on the inside of a box lid"),
 			LOCTEXT("327F1", "Danny says this is the best hiding place in the whole house and he will count to a hundred and then come and find me. I am being very very quiet. I can hear him going in to dinner."));
@@ -363,6 +438,17 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.Themes = { T::Vestibule, T::Library, T::Corridor, T::Dining };
 		D.Portraits = 9; D.PortraitSkin = TEXT("MI_Skin_Human"); D.FigureMesh = TEXT("SM_Attendant"); D.Figures = 3; D.bBleeding = true;
 		D.Ambience = TEXT("SFX_RoomTone_Lobby_Loop");
+		D.Seals = { S::Portrait, S::Signature, S::Candles };
+		D.Riddle = EKamraRiddle::Decoys;
+		D.RiddleObjective = LOCTEXT("328RO", "find the three bills you have not paid");
+		D.RiddleClue = LOCTEXT("328RC", "SETTLE YOUR ACCOUNT\nMERCER D.");
+		D.RiddlePrompt = LOCTEXT("328RP", "Pick up the bill: {0}");
+		D.RiddleRight = LOCTEXT("328RR", "Another one with your name. The ink is still wet.");
+		D.RiddleWrong = LOCTEXT("328RW", "{0}. As you read it, the name runs and becomes yours, and PAID bleeds off the page.");
+		D.RightLabels = { LOCTEXT("328L1", "MERCER, D. - UNPAID"), LOCTEXT("328L1", "MERCER, D. - UNPAID"), LOCTEXT("328L1", "MERCER, D. - UNPAID") };
+		D.WrongLabels = { LOCTEXT("328W1", "HARROW, T. - PAID"), LOCTEXT("328W2", "KELL, A. - PAID"), LOCTEXT("328W3", "ASHBY, J. - PAID"), LOCTEXT("328W4", "VALE, L. - PAID") };
+		D.RiddleMesh = TEXT("SM_Evidence_LedgerPage");
+		D.RiddleNeeded = 3;
 		List.Add(D);
 		Frag(328, 1, LOCTEXT("328F1T", "Deed of sale, 1977"),
 			LOCTEXT("328F1", "The Bellwether Hotel, closed since the fire of December 1955, sold to Dr. E. Voss for use as a private clinic. Clause seven: the third floor to remain exactly as found. Clause eight: the bell captain's cap to remain on the front desk."));
@@ -409,7 +495,8 @@ FText FKamraAdventures::SealName(EKamraSealKind Kind)
 	case EKamraSealKind::Code: return LOCTEXT("SealCode", "the lock");
 	case EKamraSealKind::Portrait: return LOCTEXT("SealPortrait", "the portrait that is not watching");
 	case EKamraSealKind::Offering: return LOCTEXT("SealOffering", "the three things that were taken");
-	default: return LOCTEXT("SealCandles", "the four candles");
+	case EKamraSealKind::Candles: return LOCTEXT("SealCandles", "the four candles");
+	default: return LOCTEXT("SealSignature", "the room's own puzzle");
 	}
 }
 

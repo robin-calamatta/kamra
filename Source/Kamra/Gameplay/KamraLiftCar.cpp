@@ -183,7 +183,35 @@ FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
 	case EKamraFloor::Ground: return LOCTEXT("FloorG", "G - Grand hall");
 	case EKamraFloor::Third: return LOCTEXT("Floor3", "3 - Guest rooms");
 	case EKamraFloor::Roof: return LOCTEXT("FloorR", "R - Roof");
+	case EKamraFloor::WardC: return LOCTEXT("FloorW", "G - the grand hall (up)");
+	case EKamraFloor::TowerG: return LOCTEXT("FloorTG", "G - Lobby");
+	case EKamraFloor::TowerFirst: return LOCTEXT("FloorT1", "1 - Guest rooms 101-124");
+	case EKamraFloor::TowerSecond: return LOCTEXT("FloorT2", "2 - Guest rooms 201-224");
 	default: return LOCTEXT("Floor4", "4 -");
+	}
+}
+
+int32 AKamraLiftCar::Storey(EKamraFloor InFloor)
+{
+	switch (InFloor)
+	{
+	case EKamraFloor::Ground: case EKamraFloor::TowerG: return 0;
+	case EKamraFloor::TowerFirst: return 1;
+	case EKamraFloor::TowerSecond: return 2;
+	case EKamraFloor::Third: return 3;
+	case EKamraFloor::Roof: return 4;
+	default: return -2; // Ward C
+	}
+}
+
+EKamraFloor AKamraLiftCar::Destination(EKamraFloor From)
+{
+	switch (From)
+	{
+	case EKamraFloor::Ground: return EKamraFloor::Third;
+	case EKamraFloor::Third: return EKamraFloor::Ground;
+	case EKamraFloor::Roof: return EKamraFloor::Third;
+	default: return EKamraFloor::Ground;   // Ward C: back up to the grand hall
 	}
 }
 
@@ -292,11 +320,11 @@ void AKamraLiftCar::OpenPanel()
 	}
 	FKamraMenuPage Page;
 	Page.Title = LOCTEXT("PanelTitle", "THE LIFT");
-	Page.Body = Floor == EKamraFloor::WardC
-		? LOCTEXT("PanelBody4", "Brass buttons in a walnut panel. The lit one says 4. There is no 4 on the panel downstairs.")
-		: (AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power"))
-			? LOCTEXT("PanelBody", "Brass buttons in a walnut panel. Above the doors, a needle on a dial.")
-			: LOCTEXT("PanelBodyNoRoof", "Brass buttons in a walnut panel. The R button is dead: a card under it says ROOF MOTOR - SEE FUSE BOX, SERVICE CORRIDOR."));
+	Page.Body = IsTowerFloor(Floor)
+		? LOCTEXT("PanelBodyT", "A brass panel with a button for every floor of the guest tower. Some of the numbers have been rubbed almost smooth.")
+		: Floor == EKamraFloor::WardC
+		? LOCTEXT("PanelBody4", "A walnut panel with a single brass lever. Above it, a dial whose needle points at a 4. There is no 4 on any panel upstairs.")
+		: LOCTEXT("PanelBody", "A walnut panel with a single brass lever and a dial: this car only ever goes between two floors.");
 	TWeakObjectPtr<AKamraLiftCar> Weak(this);
 	FKamraMenuItem Doors;
 	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "[ CLOSE DOORS ]") : LOCTEXT("OpenDoors", "[ OPEN DOORS ]");
@@ -308,15 +336,35 @@ void AKamraLiftCar::OpenPanel()
 		if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
 	};
 	Page.Items.Add(Doors);
-	for (const EKamraFloor Dest : FloorsAvailable(this))
+	// The tower lift: a button for every other floor of the tower.
+	if (IsTowerFloor(Floor))
 	{
+		// (and from the third floor, the old car's lever down to the grand hall as well)
+		for (const EKamraFloor Dest : { EKamraFloor::TowerG, EKamraFloor::TowerFirst, EKamraFloor::TowerSecond, EKamraFloor::Third, EKamraFloor::Ground })
+		{
+			if (Dest == Floor || !FindCar(this, Dest) || (Dest == EKamraFloor::Ground && Floor != EKamraFloor::Third)) { continue; }
+			FKamraMenuItem Button;
+			Button.Label = FloorName(Dest);
+			Button.OnConfirm = [Weak, Dest]()
+			{
+				if (!Weak.IsValid()) { return; }
+				if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
+				Weak->Ride(Dest);
+			};
+			Page.Items.Add(Button);
+		}
+	}
+	// One car, one journey: the lever only has one other place to go.
+	else
+	{
+		const EKamraFloor Dest = Destination(Floor);
 		FKamraMenuItem Button;
-		Button.Label = Dest == Floor ? FText::Format(LOCTEXT("HereFloor", "{0}   (here)"), FloorName(Dest)) : FloorName(Dest);
+		Button.Label = FText::Format(LOCTEXT("TakeLift", "Pull the lever: {0}"), FloorName(Dest));
 		Button.OnConfirm = [Weak, Dest]()
 		{
 			if (!Weak.IsValid()) { return; }
 			if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
-			if (Dest != Weak->Floor) { Weak->Ride(Dest); }
+			Weak->Ride(Dest);
 		};
 		Page.Items.Add(Button);
 	}
@@ -343,7 +391,7 @@ void AKamraLiftCar::Ride(EKamraFloor Destination)
 	const float LocalYaw = Pawn->GetControlRotation().Yaw - GetActorRotation().Yaw;
 	TWeakObjectPtr<AKamraLiftCar> Weak(this);
 	TWeakObjectPtr<AKamraLiftCar> WeakDest(Dest);
-	const bool bDown = static_cast<int32>(Destination) < static_cast<int32>(Floor) || Destination == EKamraFloor::Ground;
+	const bool bDown = Storey(Destination) < Storey(Floor);
 	FTimerHandle Go;
 	GetWorldTimerManager().SetTimer(Go, FTimerDelegate::CreateWeakLambda(this, [Weak, WeakDest, Destination, bDown]()
 	{
