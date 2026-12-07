@@ -284,6 +284,10 @@ def build(mh, name):
             if not ("Cannot break link" in str(e) and unreal.EditorAssetLibrary.does_asset_exist(bp)):
                 raise
         unreal.EditorAssetLibrary.save_loaded_asset(ch, only_if_is_dirty=False)
+        # Save the build now: a later build can run out of video memory and take the editor down.
+        unreal.EditorAssetLibrary.save_directory(f"{BUILD_PATH}/MH_{name}", only_if_is_dirty=False, recursive=True)
+        unreal.EditorAssetLibrary.save_directory(COMMON_PATH, only_if_is_dirty=True, recursive=True)
+        log(f"{name}: built and saved")
     finally:
         mh.remove_object_to_edit(ch)
 
