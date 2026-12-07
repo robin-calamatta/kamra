@@ -75,3 +75,7 @@ Why: Robin asked for a hedge maze, and the story already had a "therapeutic laby
 
 ## 2026-12-07 — Voices: Kokoro-82M
 Kokoro-82M (Apache-2.0, runs locally) replaces the Windows SAPI placeholder voices. Robin approved this on 2026-12-07.
+
+## 2026-12-07 — MetaHuman renderer settings (Robin approved)
+
+Enabled the three settings MetaHuman faces need in `Config/DefaultEngine.ini`: `r.GPUSkin.UnlimitedBoneInfluences=True`, `r.GPUSkin.Support16BitBoneIndex=True`, `r.SkinCache.CompileShaders=True`. Cost: one large shader recompile on the next editor start. The Attendant is built by `Tools/MetaHuman/make_attendant.py`: headless for shaping, rig and textures, then a self-closing editor run (`KAMRA_MH_MODE=build`) for the build, because the texture baker only works in the full editor.
