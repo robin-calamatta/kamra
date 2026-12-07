@@ -15,8 +15,26 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "KamraFigureVisuals.generated.h"
 
+class UStaticMesh;
 class UStaticMeshComponent;
 class UAnimationAsset;
+
+/** A prop carried by a realistic figure (e.g. the Shear's blades), attached to a bone or socket of its body. */
+USTRUCT(BlueprintType)
+struct FKamraFigureAttachment
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	TSoftObjectPtr<UStaticMesh> Mesh;
+
+	/** Bone or socket on the body, e.g. hand_r. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	FName Socket = TEXT("hand_r");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	FTransform Offset;
+};
 
 /** How one placeholder mesh is shown for real. */
 USTRUCT(BlueprintType)
@@ -46,6 +64,10 @@ struct FKamraFigureVisual
 	/** Random start time in the pose so a crowd of the same figure doesn't move in lockstep. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
 	bool bRandomisePoseStart = true;
+
+	/** Props attached to the body (no collision). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	TArray<FKamraFigureAttachment> Attachments;
 };
 
 /** Placeholder mesh name -> realistic figure. Lives at /Game/Kamra/Characters/DA_FigureVisuals. */

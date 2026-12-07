@@ -79,3 +79,17 @@ Kokoro-82M (Apache-2.0, runs locally) replaces the Windows SAPI placeholder voic
 ## 2026-12-07 — MetaHuman renderer settings (Robin approved)
 
 Enabled the three settings MetaHuman faces need in `Config/DefaultEngine.ini`: `r.GPUSkin.UnlimitedBoneInfluences=True`, `r.GPUSkin.Support16BitBoneIndex=True`, `r.SkinCache.CompileShaders=True`. Cost: one large shader recompile on the next editor start. The Attendant is built by `Tools/MetaHuman/make_attendant.py`: headless for shaping, rig and textures, then a self-closing editor run (`KAMRA_MH_MODE=build`) for the build, because the texture baker only works in the full editor.
+
+## 2026-12-07 — Whole cast and creatures as MetaHumans (Robin: "do all of the characters", "more realistic creatures too")
+
+- Humans: Bellman, two Hollow Guests, Waitress, Charlotte, the bath ghost (Mrs Kell), Groundskeeper, Arthur, Evelyn, Harrow and Daniel (the Familiar). Each starts as a copy of one of Epic's MetaHuman Creator presets, chosen for sex and build from a probe of their measurements. It then gets its own sculpted face, height, skin and period hair. Script: `Tools/MetaHuman/make_cast.py`.
+- Creatures are the same people corrupted (Docs/STORY.md), so they are MetaHumans pushed past human:
+  - Stiltwalker: an emaciated grey giant, stretched to about 2.7 m.
+  - Shear: a hulking ashen man with the existing blade meshes on both hands.
+  - Drowned/Crawler: waterlogged blue-grey skin.
+  - Choir: the Waitress.
+- Figures play Epic's MetaHuman standing idle, or the walk loop for stalking creatures, instead of a T-pose.
+- Limits:
+  - Charlotte: the smallest MetaHuman body is 135 cm, so she is scaled to about 115 cm with adult proportions.
+  - Clothing: Core Data has one plain outfit, so period clothing needs assets Robin picks.
+  - The Stiltwalker's spider-like extra joints are not possible on a MetaHuman skeleton.

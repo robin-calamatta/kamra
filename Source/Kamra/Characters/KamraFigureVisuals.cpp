@@ -198,27 +198,42 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		}
 	}
 
-	if (UAnimationAsset* Pose = Visual.Pose.LoadSynchronous())
+	TInlineComponentArray<USkeletalMeshComponent*> Skeletal(Replacement);
+	USkeletalMeshComponent* Body = nullptr;
+	for (USkeletalMeshComponent* Mesh : Skeletal)
 	{
-		TInlineComponentArray<USkeletalMeshComponent*> Skeletal(Replacement);
-		USkeletalMeshComponent* Body = nullptr;
-		for (USkeletalMeshComponent* Mesh : Skeletal)
+		if (Mesh->GetFName() == TEXT("Body")) { Body = Mesh; break; }
+	}
+	if (!Body && Skeletal.Num() > 0)
+	{
+		Body = Skeletal[0];
+	}
+
+	UAnimationAsset* Pose = Visual.Pose.LoadSynchronous();
+	if (Pose && Body)
+	{
+		Body->PlayAnimation(Pose, Visual.bLoopPose);
+		const UAnimSequenceBase* Sequence = Cast<UAnimSequenceBase>(Pose);
+		if (Visual.bRandomisePoseStart && Sequence && Sequence->GetPlayLength() > 0.0f)
 		{
-			if (Mesh->GetFName() == TEXT("Body")) { Body = Mesh; break; }
+			Body->SetPosition(Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
 		}
-		if (!Body && Skeletal.Num() > 0)
+	}
+
+	for (const FKamraFigureAttachment& Attachment : Visual.Attachments)
+	{
+		UStaticMesh* PropMesh = Attachment.Mesh.LoadSynchronous();
+		if (!PropMesh || !Body)
 		{
-			Body = Skeletal[0];
+			continue;
 		}
-		if (Body)
-		{
-			Body->PlayAnimation(Pose, Visual.bLoopPose);
-			const UAnimSequenceBase* Sequence = Cast<UAnimSequenceBase>(Pose);
-			if (Visual.bRandomisePoseStart && Sequence && Sequence->GetPlayLength() > 0.0f)
-			{
-				Body->SetPosition(Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
-			}
-		}
+		UStaticMeshComponent* Prop = NewObject<UStaticMeshComponent>(Replacement, NAME_None, RF_Transient);
+		Prop->SetStaticMesh(PropMesh);
+		Prop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Prop->SetupAttachment(Body, Attachment.Socket);
+		Prop->SetRelativeTransform(Attachment.Offset);
+		Prop->RegisterComponent();
+		Replacement->AddInstanceComponent(Prop);
 	}
 
 	// Stop the placeholder rendering, but leave its visibility flags alone: game code uses those to show/hide figures,
