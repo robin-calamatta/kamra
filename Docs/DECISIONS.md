@@ -45,3 +45,33 @@ Robin confirmed the project is at `D:\Unreal Engine\Kamra\` and the engine is UE
 
 ## 2026-11-30 — Build with MSVC 14.52
 Only MSVC 14.52 is installed. `.vsconfig` lists 14.44, and Epic's preferred version is 14.50. The project builds with 14.52, so no extra toolset will be installed unless real compile errors appear.
+
+## 2026-12-03 — Title screen: from "Night Desk" to a horror title (Robin's request)
+- Robin asked for a scary title screen "kind of like the Resident Evil title screen", with opening credits to Robin Calamatta.
+  This supersedes the restrained concept in `Docs/TITLE_SCREEN.md` (which banned blood and red-on-black).
+- Built: opening credits on black ("ROBIN CALAMATTA presents", "A GAME BY ROBIN CALAMATTA"); the title over the darkened
+  night lobby, **KAMRA** in the game's own blood alphabet, lightning flashes, a drone; a dark menu with a blood-red highlight.
+  Nothing from Resident Evil is used: no logo, font, layout, music or wording - only the general genre mood.
+- Loading screens: black-and-white "police photographs" of the hotel (from in-game renders) with chalk outlines and
+  evidence markers, a small loading indicator bottom right.
+
+## 2026-12-07 — Realistic characters via MetaHuman (Robin's request)
+- Robin asked for characters and creatures that look like real humans and real creatures, and chose the MetaHuman route.
+- Enabled the engine's `MetaHumanCharacter` plugin (MetaHuman Creator) in `Kamra.uproject`, with Robin's approval.
+- Figures stay gameplay-driven by their named placeholder static meshes (`SM_Attendant`, `SM_HollowGuest_A`, ...).
+  `UKamraFigureVisualsSubsystem` swaps in a realistic actor per mesh name from `/Game/Kamra/Characters/DA_FigureVisuals`;
+  placeholders keep collision, sight checks and AI, and stop rendering. No data asset = no change.
+- Memory budget (16 GB): at most 12 live replacements by default, hair as cards not strands, 2K textures, lower LODs.
+- Faces must be original (brief §3): built in MetaHuman Creator, not from a scan or likeness of a real person.
+- Creatures (Stiltwalker, Shear, Choir) have no MetaHuman equivalent; realistic versions need rigged sculpts or Fab bases Robin picks.
+
+## 2026-12-07 — Floors: third-floor guest corridor lifted into a guest tower
+The third-floor guest corridor had been built at ground level since the slice. `KamraBuildTower` now lifts it to the third storey, with floors G, 1 and 2 of a guest tower built underneath, real windows and a multi-stop tower lift.
+Why: Robin found the third floor on the main level confusing.
+
+## 2026-12-07 — The hedge maze
+The Memory Walk is now a generated hedge maze: an original 13×13-cell layout with the little door at its heart, not modelled on any film's maze.
+Why: Robin asked for a hedge maze, and the story already had a "therapeutic labyrinth".
+
+## 2026-12-07 — Voices: Kokoro-82M
+Kokoro-82M (Apache-2.0, runs locally) replaces the Windows SAPI placeholder voices. Robin approved this on 2026-12-07.
