@@ -42,7 +42,9 @@ Always ask before:
 - changing engine version/association, `.uproject` plugins, or project-wide settings in `Config/*.ini`
 - installing plugins, packages, or tools
 - accepting licences, signing in, spending money, or acquiring assets (Robin does these himself)
-- `git commit`, `git push`, creating the GitHub repo, changing branches on `main`, force-pushing, rewriting history
+- merging into `main`, pushing to `main`, changing branches on `main`, force-pushing, rewriting history
+
+Standing permission (Robin, 7 Dec 2026): commit and push `feature/*` and `fix/*` branches and open pull requests without asking. Report the commit and push afterwards.
 
 Never:
 - claim an asset is downloaded, imported, licensed, or verified without inspecting the actual files or official listing
@@ -92,7 +94,7 @@ If a build dies with "paging file is too small" or VirtualAlloc errors, it's mem
 ## Git workflow
 
 - `main` stays buildable. Work on `feature/<short-name>` branches.
-- Small commits. Before asking to commit: show the diff summary and build/test result.
+- Small commits. When reporting a commit: give the diff summary and build/test result.
 - Binary assets go through Git LFS (see `.gitattributes`). `.gitignore` excludes `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/`, `.vs/`, `*.sln(x)`, raw `SourceAssets` ZIPs and audio.
 - Commit `.vsconfig` (it records the VS components the project needs).
 
