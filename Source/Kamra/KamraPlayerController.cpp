@@ -40,6 +40,29 @@ void AKamraPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// Play-In-Editor straight into a gameplay level is a fresh stay: the diary only lists what this stay has found.
+	// (The title's New Game does the same; KamraSetStage still fills the diary for QA.)
+	UGameInstance* GI = GetGameInstance();
+	UKamraRunSubsystem* Run = GI ? GI->GetSubsystem<UKamraRunSubsystem>() : nullptr;
+	if (Run && !Run->bStayChecked && IsLocalPlayerController())
+	{
+		Run->bStayChecked = true;
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		if (Profile && GetWorld() && GetWorld()->IsPlayInEditor())
+		{
+			int32 Cleared = 0;
+			for (const FKamraDocument& Doc : FKamraStory::Documents())
+			{
+				Cleared += Profile->GetProfile()->Discoveries.Remove(FKamraStory::DiscoveryName(Doc.Id));
+			}
+			if (Cleared > 0)
+			{
+				Profile->Save();
+				UE_LOG(LogKamra, Log, TEXT("Fresh editor stay: %d diary pages put back to be found."), Cleared);
+			}
+		}
+	}
+
 	
 	// only spawn touch controls on local player controllers
 	if (IsLocalPlayerController() && ShouldUseTouchControls())

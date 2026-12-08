@@ -171,3 +171,26 @@ Robin added 26 free Fab items (licences recorded in ASSET_LICENSES.md; CC-BY cre
   These events are kept out of guest-room nightmares. Runners do not freeze or stare.
 - Crash fix kept: figure classes are held by the garbage collector.
 
+
+## 2026-12-08 — Room 313, mirrors, hands, diary, blood, portraits (feature/room313-mirrors-inventory)
+
+Robin's fix list after playing room 313.
+
+- **Pipe board** (`FKamraStageDef::bPipeBoard`, `AKamraRoomChain::BuildBoard`):
+  - The State stage's parts now go in a row on a tiled panel on one wide wall, claimed by the expedition before the other wall spots (`AKamraRoomChain::WantsBoard`).
+  - Each part's target is written mirror-wise under it (`ATextRenderActor` with Y scale -1), with a mirror traced onto the opposite wall.
+  - The blood-writing clue is skipped for such a stage.
+  - Valves are built from engine shapes (no new mesh); the spoke shows the setting.
+- **Mirrors:** full-resolution target (capped at 1920 wide), and capture show flags turn off motion blur, DOF, grain, vignette, fringe and lens flares. The "Silver" parameter is set to 0.96 per mirror, so the material asset is unchanged.
+- **Own reflection:** when the MetaHuman Daniel is available, the mannequin is hidden and the reflection body is shown. The figure system plays the plain MetaHuman walk/idle for the owner-no-see body, not the Familiar's drunk walk.
+- **Still pose:** `Tools/MetaHuman/make_still_pose.py` picks the standing idle whose hands hang lowest beside the thighs and rolls neck_01/neck_02/head over (8/10/14 degrees). It saves the result as `AS_Kamra_Stand_HeadTilt`. It applies when idle to every `SM_BathGhost*` figure and to anything tagged `KamraFigureStill` (room 313's memory tableau). This is done in code, so `DA_FigureVisuals` is not edited.
+- **Blood:** `AKamraBleedingWall` runs are 1-7 cm wide (were up to 11), with a bead that follows the tip. `M_BloodDecal` (deferred decal; Splat/Darken/Opacity/Wet; `Tools/Textures/make_blood_decal.py`) puts spatter at the wounds and old marks at the skirting, and makes the floor pool a growing decal. Without the material, it falls back to the old pieces.
+- **Inventory:** selection is by tag; INDEX_NONE means hands empty, and the cycle includes the empty slot. The arm shows only while holding an item; the torch arm shows only while it is lit. Throw moved RB → RT so the bumpers can cycle.
+- **Diary:** profile discoveries persist across PIE sessions by design (Continue), which made the notebook look complete. Now a PIE session that starts directly in a gameplay level is a fresh stay:
+  - Its first `AKamraPlayerController::BeginPlay` removes the story-document discoveries, but only when no in-game level change has happened yet (`UKamraRunSubsystem::bStayChecked`, set in `UKamraLoadingScreen::OpenLevel`).
+  - Progress flags (Room312Unlocked, adventures) are kept.
+  - Packaged games are untouched; New Game already resets.
+- **Portraits:** `Tools/Portraits/`: `render_portraits.py` (GPU editor run: each MetaHuman, one warm key light, long lens, black ground), `make_portraits.py` (PIL: brushwork, varnish, vignette, weave, craquelure) and `import_portraits.py` (`T_Portrait_*` and `M_PortraitCanvas`, with local-position UVs so the canvas is never upside down).
+  - Each portrait in a world takes the next sitter, starting from its seed.
+  - The sculpted face remains as the fallback.
+  - The MetaHumans are the project's own characters, so there is no third-party or AI imagery.

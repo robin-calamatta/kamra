@@ -3,6 +3,7 @@
 #include "UI/KamraLoadingScreen.h"
 
 #include "Engine/GameInstance.h"
+#include "Game/KamraRun.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -192,6 +193,10 @@ void UKamraLoadingScreen::OpenLevel(const UObject* WorldContext, FName Level, co
 	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 	UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	if (UKamraRunSubsystem* Run = GI ? GI->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+	{
+		Run->bStayChecked = true; // reached through the game, not a direct editor start
+	}
 	const bool bPlain = !Self || Self->Photos.Num() == 0 || !World->GetGameViewport() || FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
 	if (bPlain)
 	{

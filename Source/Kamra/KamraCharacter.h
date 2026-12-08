@@ -124,6 +124,8 @@ protected:
 	void DoFlashlight();
 	void DoNextItem();
 	void DoPrevItem();
+	/** Put away whatever is in your hand (H / gamepad Y). */
+	void DoHolster();
 	/** Shows what you are holding (the selected inventory item) in your hand; keeps the selection valid. */
 	void UpdateHeldItem();
 
@@ -132,6 +134,8 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> RuntimePrevItemAction;
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> RuntimeHolsterAction;
 
 	/** The item in your hand, drawn in the first-person view. */
 	UPROPERTY(Transient)
@@ -158,8 +162,12 @@ protected:
 	FVector ArmsBase = FVector::ZeroVector;
 	bool bArmsBaseKnown = false;
 
-	int32 HeldIndex = 0;
+	/** What is in your hand, by its tag (empty: nothing). The index follows the tag as the inventory changes. */
 	FGameplayTag HeldTag;
+	/** The tag the hand mesh was last built for. */
+	FGameplayTag ShownTag;
+	/** Tells you what you are holding (or that your hands are empty). */
+	void AnnounceHeld() const;
 	float HeldRefresh = 0.0f;
 
 	UPROPERTY(Transient)
@@ -287,6 +295,7 @@ public:
 
 	/** Index of the item in your hand (into the inventory's items), or INDEX_NONE when your hands are empty. */
 	int32 GetHeldIndex() const;
+	/** Hold the item at Index (INDEX_NONE: put everything away). */
 	void SelectItem(int32 Index);
 
 };

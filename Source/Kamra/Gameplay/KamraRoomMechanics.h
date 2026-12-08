@@ -54,6 +54,8 @@ struct KAMRA_API FKamraStageDef
 	float WaitSeconds = 0.0f;  // Wait mode
 	bool bHint = false;        // Pick mode: the right one makes a sound now and then (a giggle, a scratch)
 	FName HintSound;
+	bool bPipeBoard = false;   // State mode: the parts sit in a row on a tiled board on one wall, each one's right setting
+	                           // scratched backwards in the grout under it, and a mirror across the room to read it in
 };
 
 struct KAMRA_API FKamraChainDef
@@ -95,7 +97,10 @@ public:
 	 * Builds the chain into a generated room: parts on the floor spots and wall spots given (each spot used once),
 	 * clue walls, the people of the memory. Spots are (location, yaw facing into the room).
 	 */
-	static AKamraRoomChain* Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed);
+	static AKamraRoomChain* Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed,
+		TOptional<TPair<FVector, float>> BoardSpot = TOptional<TPair<FVector, float>>());
+	/** True when a room's chain wants a pipe board (a wide free wall, ~250 cm, centred 120 cm up: pass it to Build). */
+	static bool WantsBoard(int32 Room);
 
 	/** A part was used. */
 	void PartUsed(AKamraChainPart* Part);
@@ -106,6 +111,8 @@ public:
 
 private:
 	void BeginStage(int32 Index);
+	void BuildBoard(int32 StageIndex, const TPair<FVector, float>& Spot, UMaterialInterface* BoxMat);
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> BoardActors;
 	void SolveStage();
 	void Remember();
 	void PlayOrder();
@@ -138,6 +145,8 @@ public:
 	bool bDone = false;
 	void Setup(const FKamraPartDef& Def, UStaticMesh* Mesh, UMaterialInterface* BoxMat);
 	void Flash(float Seconds);
+	/** Turns the part into a brass handwheel on a pipe (its spoke stands up when open, lies flat when shut). */
+	void MakeValve(UMaterialInterface* Brass);
 	/** The label with its current setting ("the second valve - turned left"). */
 	FText Describe() const;
 
@@ -153,4 +162,6 @@ public:
 
 private:
 	float FlashLeft = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Spoke;
+	void PoseSpoke();
 };

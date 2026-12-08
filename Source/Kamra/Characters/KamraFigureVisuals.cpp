@@ -402,6 +402,8 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	// Traits are stable per placeholder actor, so the same figure is always wrong in the same way.
 	Entry.Random.Initialize(static_cast<int32>(GetTypeHash(GetNameSafe(Component->GetOwner())) ^ GetTypeHash(MeshName)));
 	const bool bOwnBody = Component->bOwnerNoSee; // the player's mirror self stays normal
+	Entry.bOwnBody = bOwnBody;
+	Entry.bStill = !bOwnBody && (MeshName.ToString().StartsWith(TEXT("SM_BathGhost")) || (Component->GetOwner() && Component->GetOwner()->ActorHasTag(TEXT("KamraFigureStill"))));
 	Entry.bStutter = !bOwnBody && Entry.Random.FRand() < Visual.StutterChance;
 	const bool bHalfFace = !bOwnBody && Entry.Random.FRand() < Visual.HalfFaceChance;
 	Entry.StutterTimer = Entry.Random.FRandRange(0.5f, 3.0f);
@@ -470,7 +472,20 @@ void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureV
 		return;
 	}
 	UAnimationAsset* Anim = nullptr;
-	if (Entry.bCrawlNow && Motion != EMotion::Idle) { Anim = Visual.CrawlPose.LoadSynchronous(); }
+	if (Entry.bOwnBody)
+	{
+		// Your reflection is just a man in a coat: the plain MetaHuman walk and stand, not the figure's own gait.
+		static const TSoftObjectPtr<UAnimationAsset> PlainWalk(FSoftObjectPath(TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F")));
+		static const TSoftObjectPtr<UAnimationAsset> PlainIdle(FSoftObjectPath(TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")));
+		Anim = (Motion != EMotion::Idle ? PlainWalk : PlainIdle).LoadSynchronous();
+	}
+	else if (Entry.bStill && Motion == EMotion::Idle)
+	{
+		// Arms hanging, head over on one side (Tools/MetaHuman/make_still_pose.py).
+		static const TSoftObjectPtr<UAnimationAsset> Still(FSoftObjectPath(TEXT("/Game/Kamra/Characters/Anims/AS_Kamra_Stand_HeadTilt.AS_Kamra_Stand_HeadTilt")));
+		Anim = Still.LoadSynchronous();
+	}
+	if (!Anim && Entry.bCrawlNow && Motion != EMotion::Idle) { Anim = Visual.CrawlPose.LoadSynchronous(); }
 	if (!Anim && Motion == EMotion::Run) { Anim = Visual.RunPose.LoadSynchronous(); }
 	if (!Anim && Motion != EMotion::Idle) { Anim = Visual.WalkPose.LoadSynchronous(); }
 	if (!Anim) { Anim = Visual.Pose.LoadSynchronous(); }
@@ -484,7 +499,7 @@ void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureV
 	{
 		Body->SetPosition(Entry.Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
 	}
-	Body->SetPlayRate(Motion == EMotion::Idle ? Visual.IdleRate : 1.0f);
+	Body->SetPlayRate(Motion == EMotion::Idle ? (Entry.bOwnBody ? 1.0f : Visual.IdleRate) : 1.0f);
 }
 
 void UKamraFigureVisualsSubsystem::Remove(FApplied& Entry)
@@ -615,7 +630,7 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	}
 
 	// Play rate: follow the ground speed, then the wrongness on top.
-	float Rate = Visual->IdleRate;
+	float Rate = Entry.bOwnBody ? 1.0f : Visual->IdleRate;
 	if (Entry.Motion == EMotion::Walk) { Rate = FMath::Clamp(Entry.Speed / Visual->WalkLoopSpeed, 0.35f, 2.4f); }
 	if (Entry.Motion == EMotion::Run) { Rate = FMath::Clamp(Entry.Speed / Visual->RunLoopSpeed, 0.5f, 2.2f); }
 	if (Entry.bStutter && !bOwnBody)

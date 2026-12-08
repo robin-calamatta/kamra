@@ -6,6 +6,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/StaticMeshComponent.h"
@@ -185,6 +186,10 @@ void AKamraWatchingPortrait::BeginPlay()
 	N::Part(this, Root, Cube, Gilt, FVector(2.5f, 37, 0), FVector(0.05f, 0.08f, 1.0f));
 	N::Part(this, Root, Cube, Gilt, FVector(2.5f, -37, 0), FVector(0.05f, 0.08f, 1.0f));
 	N::Part(this, Root, Cube, N::Mat(TEXT("MI_Canvas_Dark")), FVector(1.0f, 0, 0), FVector(0.01f, 0.68f, 0.86f));
+	if (BuildPainted(Cube, Blood))
+	{
+		return;
+	}
 
 	// The sitter: shoulders, neck, a head in relief, painted flat but not quite.
 	const TCHAR* Coats[] = { TEXT("MI_Fabric_Black"), TEXT("MI_Fabric_Burgundy"), TEXT("MI_Fabric_ForestGreen"), TEXT("MI_Velvet_Burgundy"), TEXT("MI_Gown_White") };
@@ -234,6 +239,70 @@ void AKamraWatchingPortrait::BeginPlay()
 	}
 }
 
+bool AKamraWatchingPortrait::BuildPainted(UStaticMesh* Cube, UMaterialInterface* Blood)
+{
+	// The hotel's own people, painted (Tools/Portraits): a different sitter in every frame of a level, as far as they go.
+	static const TCHAR* Sitters[] = { TEXT("Arthur"), TEXT("Attendant"), TEXT("BathGhost"), TEXT("Bellman"), TEXT("Charlotte"), TEXT("Daniel"), TEXT("Drowned"),
+		TEXT("Evelyn"), TEXT("Groundskeeper"), TEXT("Harrow"), TEXT("HollowGuestA"), TEXT("HollowGuestB"), TEXT("Shear"), TEXT("Waitress") };
+	constexpr int32 Count = UE_ARRAY_COUNT(Sitters);
+	UMaterialInterface* Base = FKamraNightmare::Mat(TEXT("M_PortraitCanvas"));
+	if (!Base || !Cube)
+	{
+		return false;
+	}
+	static TWeakObjectPtr<UWorld> HungIn;
+	static int32 Start = 0, Next = 0;
+	if (HungIn.Get() != GetWorld())
+	{
+		HungIn = GetWorld();
+		Start = FMath::Abs(Seed) % Count;
+		Next = 0;
+	}
+	UTexture* Painting = nullptr;
+	for (int32 Try = 0; Try < Count && !Painting; ++Try)
+	{
+		const FString Name = FString::Printf(TEXT("T_Portrait_%s"), Sitters[(Start + Next++) % Count]);
+		const FString Package = FString::Printf(TEXT("/Game/Kamra/Textures/Portraits/%s"), *Name);
+		if (FPackageName::DoesPackageExist(Package))
+		{
+			Painting = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name));
+		}
+	}
+	if (!Painting)
+	{
+		return false;
+	}
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+	M->SetTextureParameterValue(TEXT("Painting"), Painting);
+	USceneComponent* Pivot = NewObject<USceneComponent>(this);
+	Pivot->SetupAttachment(GetRootComponent());
+	Pivot->SetRelativeLocation(FVector(1.7f, 0.0f, -30.0f)); // it tips from the bottom, like a picture slipping on its nail
+	Pivot->RegisterComponent();
+	AddInstanceComponent(Pivot);
+	Head = Pivot;
+	bPainted = true;
+	FKamraNightmare::Part(this, Head, Cube, M, FVector(0.0f, 0.0f, 30.0f), FVector(0.004f, 0.68f, 0.86f));
+	// The eyes sit about 29% of the way down the canvas, ~5 cm either side of centre (render_portraits.py frames them so).
+	const float EyeZ = 30.0f + 43.0f - 0.29f * 86.0f;
+	for (const float Y : { -5.2f, 5.2f })
+	{
+		if (bClosedEyes)
+		{
+			// Painted over, shut.
+			FKamraNightmare::Part(this, Head, Cube, FKamraNightmare::Mat(TEXT("MI_Canvas_Dark")), FVector(0.6f, Y, EyeZ), FVector(0.004f, 0.045f, 0.012f));
+		}
+		if ((bClosedEyes || bBleeding) && Blood)
+		{
+			if (UStaticMeshComponent* Tear = FKamraNightmare::Part(this, Head, Cube, Blood, FVector(0.8f, Y, EyeZ - 1.5f), FVector(0.004f, 0.008f, 0.001f)))
+			{
+				Tears.Add(Tear);
+				TearTop = EyeZ - 1.5f;
+			}
+		}
+	}
+	return true;
+}
+
 void AKamraWatchingPortrait::Tick(float DeltaSeconds)
 {
 	if (bOnlyInMirrors && !bMirrorOnlyApplied)
@@ -271,7 +340,7 @@ void AKamraWatchingPortrait::Tick(float DeltaSeconds)
 		for (UStaticMeshComponent* Tear : Tears)
 		{
 			const FVector L = Tear->GetRelativeLocation();
-			Tear->SetRelativeLocation(FVector(L.X, L.Y, 1.0f - TearGrow * 0.5f));
+			Tear->SetRelativeLocation(FVector(L.X, L.Y, TearTop - TearGrow * 0.5f));
 			Tear->SetRelativeScale3D(FVector(0.004f, 0.012f, FMath::Max(0.001f, TearGrow / 100.0f)));
 		}
 	}
@@ -291,7 +360,7 @@ void AKamraWatchingPortrait::Tick(float DeltaSeconds)
 		if (Unseen > 3.0f && Distance < 900.0f && Head && FMath::FRand() < DeltaSeconds * 0.15f)
 		{
 			bShifted = !bShifted;
-			Head->SetRelativeRotation(bShifted ? FRotator(0, FMath::FRandRange(-8.0f, 8.0f), FMath::FRandRange(-16.0f, 16.0f)) : FRotator::ZeroRotator);
+			Head->SetRelativeRotation(bShifted ? FRotator(0, bPainted ? 0.0f : FMath::FRandRange(-8.0f, 8.0f), FMath::FRandRange(-16.0f, 16.0f) * (bPainted ? 0.35f : 1.0f)) : FRotator::ZeroRotator);
 			Unseen = 0.01f;
 		}
 	}
@@ -320,32 +389,92 @@ void AKamraBleedingWall::BeginPlay()
 	Super::BeginPlay();
 	FRandomStream R(Seed);
 	UStaticMesh* Cube = FKamraNightmare::Shape(TEXT("Cube"));
+	UStaticMesh* Sphere = FKamraNightmare::Shape(TEXT("Sphere"));
 	UMaterialInterface* Blood = FKamraNightmare::Mat(TEXT("MI_Blood"));
 	UMaterialInterface* Dried = FKamraNightmare::Mat(TEXT("MI_Blood_Dried"));
+	UMaterialInterface* DecalBase = FKamraNightmare::Mat(TEXT("M_BloodDecal"));
+	// A splash of real blood: a splatter texture projected onto the wall or the floor, wet or old.
+	auto Splash = [&](const FVector& At, const FRotator& Rot, float Size, float Darken, float Wet) -> UDecalComponent*
+	{
+		if (!DecalBase) { return nullptr; }
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(DecalBase, this);
+		const int32 Which = R.RandRange(1, 6);
+		if (UTexture* Tex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Kamra/Textures/T_BloodSplat_%02d.T_BloodSplat_%02d"), Which, Which)))
+		{
+			M->SetTextureParameterValue(TEXT("Splat"), Tex);
+		}
+		M->SetScalarParameterValue(TEXT("Darken"), Darken);
+		M->SetScalarParameterValue(TEXT("Wet"), Wet);
+		UDecalComponent* D = NewObject<UDecalComponent>(this);
+		D->SetupAttachment(GetRootComponent());
+		D->SetDecalMaterial(M);
+		D->DecalSize = FVector(6.0f, Size * 0.5f, Size * 0.5f);
+		D->SetRelativeLocation(At);
+		D->SetRelativeRotation(Rot);
+		D->RegisterComponent();
+		AddInstanceComponent(D);
+		Held.Add(D);
+		return D;
+	};
+	TArray<FVector2D> Wounds; // (along, height) where it comes out of the wall
 	for (int32 Index = 0; Index < Runs; ++Index)
 	{
 		FRun Run;
-		Run.Width = R.FRandRange(2.5f, 11.0f);
+		// Real runs are narrow (a finger's width or less), thicker where they start, with a bead at the tip.
+		Run.Width = R.FRand() < 0.2f ? R.FRandRange(4.0f, 7.0f) : R.FRandRange(0.8f, 3.5f);
 		const float Y = R.FRandRange(-Width * 0.5f, Width * 0.5f);
-		const bool bFromWound = R.FRand() < 0.25f;
+		const bool bFromWound = R.FRand() < 0.35f;
 		const float Top = bFromWound ? R.FRandRange(Height * 0.4f, Height * 0.8f) : Height - 1.0f;
+		Run.Top = Top;
 		Run.Max = R.FRandRange(Top * 0.35f, Top - 2.0f);
 		Run.Speed = R.FRandRange(3.0f, 14.0f) * SpeedScale;
 		Run.Delay = R.FRandRange(0.0f, 25.0f) / SpeedScale;
 		Run.Length = R.FRand() < 0.4f ? Run.Max * R.FRandRange(0.3f, 1.0f) : 0.0f; // some have been running a while
-		Run.Mesh = FKamraNightmare::Part(this, GetRootComponent(), Cube, R.FRand() < 0.3f ? Dried : Blood, FVector(0.4f, Y, Top), FVector(0.006f, Run.Width / 100.0f, 0.001f));
+		const bool bOld = R.FRand() < 0.3f;
+		Run.Mesh = FKamraNightmare::Part(this, GetRootComponent(), Cube, bOld ? Dried : Blood, FVector(0.4f, Y, Top), FVector(0.004f, Run.Width / 100.0f, 0.001f));
 		if (Run.Mesh)
 		{
-			Run.Mesh->ComponentTags.Add(FName(*FString::SanitizeFloat(Top)));
+			Held.Add(Run.Mesh);
+			if (Sphere)
+			{
+				Run.Bead = FKamraNightmare::Part(this, GetRootComponent(), Sphere, bOld ? Dried : Blood, FVector(0.6f, Y, Top), FVector(0.012f, Run.Width * 1.5f / 100.0f, Run.Width * 2.2f / 100.0f));
+				if (Run.Bead) { Held.Add(Run.Bead); }
+			}
 			RunList.Add(Run);
 		}
 		if (bFromWound && Run.Mesh)
 		{
-			// The wound: a dark split in the paper.
-			FKamraNightmare::Part(this, GetRootComponent(), Cube, Dried, FVector(0.6f, Y, Top), FVector(0.008f, Run.Width / 60.0f, 0.03f), FRotator(0, 0, R.FRandRange(-30, 30)));
+			Wounds.Add(FVector2D(Y, Top));
+			if (!DecalBase)
+			{
+				// The wound: a dark split in the paper.
+				FKamraNightmare::Part(this, GetRootComponent(), Cube, Dried, FVector(0.6f, Y, Top), FVector(0.008f, Run.Width / 60.0f, 0.03f), FRotator(0, 0, R.FRandRange(-30, 30)));
+			}
 		}
 	}
-	Pool = FKamraNightmare::Part(this, GetRootComponent(), FKamraNightmare::Shape(TEXT("Cylinder")), Blood, FVector(20.0f, 0, 0.4f), FVector(0.01f, 0.01f, 0.004f));
+	// Spatter where it came out (or high on the wall if nothing did), some of it old and brown, some still wet.
+	if (Wounds.Num() == 0) { Wounds.Add(FVector2D(R.FRandRange(-Width * 0.3f, Width * 0.3f), Height * R.FRandRange(0.55f, 0.8f))); }
+	for (const FVector2D& W : Wounds)
+	{
+		Splash(FVector(0.0f, W.X, W.Y), FRotator(0.0f, 180.0f, R.FRandRange(0.0f, 360.0f)), R.FRandRange(35.0f, 90.0f), R.FRandRange(0.25f, 0.5f), 1.0f);
+		if (R.FRand() < 0.6f)
+		{
+			Splash(FVector(0.0f, W.X + R.FRandRange(-40.0f, 40.0f), W.Y + R.FRandRange(-30.0f, 30.0f)), FRotator(0.0f, 180.0f, R.FRandRange(0.0f, 360.0f)), R.FRandRange(20.0f, 50.0f), R.FRandRange(0.55f, 0.8f), 0.2f);
+		}
+	}
+	// Old marks along the skirting, where it has happened before.
+	for (int32 Index = R.RandRange(0, 2); Index > 0; --Index)
+	{
+		Splash(FVector(0.0f, R.FRandRange(-Width * 0.5f, Width * 0.5f), R.FRandRange(10.0f, 60.0f)), FRotator(0.0f, 180.0f, R.FRandRange(0.0f, 360.0f)), R.FRandRange(25.0f, 60.0f), 0.75f, 0.0f);
+	}
+	if (DecalBase)
+	{
+		PoolDecal = Splash(FVector(10.0f, 0.0f, 0.0f), FRotator(-90.0f, 0.0f, R.FRandRange(0.0f, 360.0f)), 1.0f, 0.4f, 1.0f);
+	}
+	else
+	{
+		Pool = FKamraNightmare::Part(this, GetRootComponent(), FKamraNightmare::Shape(TEXT("Cylinder")), Blood, FVector(20.0f, 0, 0.4f), FVector(0.01f, 0.01f, 0.004f));
+	}
 	FKamraNightmare::Loop(this, FKamraNightmare::Sound(TEXT("SFX_Blood_Drip_Loop")), 0.45f, 550.0f);
 }
 
@@ -364,20 +493,31 @@ void AKamraBleedingWall::Tick(float DeltaSeconds)
 		{
 			const float Terror = 1.0f + 3.5f * AKamraFearDirector::Level(this);
 			Run.Length = FMath::Min(Run.Max, Run.Length + Run.Speed * Terror * DeltaSeconds * (0.6f + 0.4f * FMath::Sin(GetWorld()->GetTimeSeconds() * 1.7f + Run.Width)));
-			const float Top = FCString::Atof(*Run.Mesh->ComponentTags[0].ToString());
-			Run.Mesh->SetRelativeLocation(FVector(0.4f, Run.Mesh->GetRelativeLocation().Y, Top - Run.Length * 0.5f));
-			Run.Mesh->SetRelativeScale3D(FVector(0.006f, Run.Width / 100.0f * (1.0f - 0.3f * Run.Length / FMath::Max(Run.Max, 1.0f)), Run.Length / 100.0f));
+			const float Y = Run.Mesh->GetRelativeLocation().Y;
+			Run.Mesh->SetRelativeLocation(FVector(0.4f, Y, Run.Top - Run.Length * 0.5f));
+			Run.Mesh->SetRelativeScale3D(FVector(0.004f, Run.Width / 100.0f * (1.0f - 0.35f * Run.Length / FMath::Max(Run.Max, 1.0f)), Run.Length / 100.0f));
+			if (Run.Bead) { Run.Bead->SetRelativeLocation(FVector(0.6f, Y, Run.Top - Run.Length)); }
 		}
 		if (Run.Length >= Run.Max - 1.0f && Run.Max > Height * 0.6f)
 		{
 			Reached += Run.Width;
 		}
 	}
-	if (Pool && Reached > 0.0f && PoolSize < FMath::Min(Width, 180.0f))
+	const float PoolMax = FMath::Min(Width, 180.0f);
+	if ((Pool || PoolDecal) && Reached > 0.0f && PoolSize < PoolMax)
 	{
-		PoolSize = FMath::Min(FMath::Min(Width, 180.0f), PoolSize + DeltaSeconds * Reached * 0.08f);
-		Pool->SetRelativeScale3D(FVector(PoolSize * 0.6f / 100.0f, PoolSize / 100.0f, 0.004f));
-		Pool->SetRelativeLocation(FVector(PoolSize * 0.3f + 2.0f, 0, 0.4f));
+		PoolSize = FMath::Min(PoolMax, PoolSize + DeltaSeconds * Reached * 0.08f);
+		if (PoolDecal)
+		{
+			PoolDecal->DecalSize = FVector(6.0f, PoolSize * 0.5f, PoolSize * 0.35f);
+			PoolDecal->SetRelativeLocation(FVector(PoolSize * 0.3f + 2.0f, 0.0f, 0.0f));
+			PoolDecal->MarkRenderStateDirty();
+		}
+		else
+		{
+			Pool->SetRelativeScale3D(FVector(PoolSize * 0.6f / 100.0f, PoolSize / 100.0f, 0.004f));
+			Pool->SetRelativeLocation(FVector(PoolSize * 0.3f + 2.0f, 0, 0.4f));
+		}
 	}
 }
 
@@ -910,7 +1050,9 @@ void AKamraMirror::SetLive(bool bOn)
 			Target = NewObject<UTextureRenderTarget2D>(this);
 			Target->RenderTargetFormat = RTF_RGBA8;
 			Target->ClearColor = FLinearColor::Black;
-			Target->InitAutoFormat(FMath::Max(64, (int32)(ViewSize.X * 0.5f)), FMath::Max(64, (int32)(ViewSize.Y * 0.5f)));
+			// Full resolution (capped at 1920 wide for memory): a mirror should be as sharp as the room it shows.
+			const float Fit = FMath::Min(1.0f, 1920.0f / ViewSize.X);
+			Target->InitAutoFormat(FMath::Max(64, (int32)(ViewSize.X * Fit)), FMath::Max(64, (int32)(ViewSize.Y * Fit)));
 			Target->UpdateResourceImmediate(true);
 			Capture = NewObject<USceneCaptureComponent2D>(this);
 			Capture->SetupAttachment(GetRootComponent());
@@ -932,6 +1074,22 @@ void AKamraMirror::SetLive(bool bOn)
 			Capture->PostProcessSettings.bOverride_AutoExposureBias = true;
 			Capture->PostProcessSettings.AutoExposureBias = 2.0f;   // matched by eye against the main view
 			Capture->PostProcessBlendWeight = 1.0f;
+			// Clear glass: none of the camera's grain, blur, vignette or fringing goes into the reflection (the main
+			// view adds its own on top when you look at it).
+			Capture->ShowFlags.SetMotionBlur(false);
+			Capture->ShowFlags.SetDepthOfField(false);
+			Capture->ShowFlags.SetGrain(false);
+			Capture->ShowFlags.SetVignette(false);
+			Capture->ShowFlags.SetSceneColorFringe(false);
+			Capture->ShowFlags.SetLensFlares(false);
+			Capture->PostProcessSettings.bOverride_FilmGrainIntensity = true;
+			Capture->PostProcessSettings.FilmGrainIntensity = 0.0f;
+			Capture->PostProcessSettings.bOverride_VignetteIntensity = true;
+			Capture->PostProcessSettings.VignetteIntensity = 0.0f;
+			Capture->PostProcessSettings.bOverride_SceneFringeIntensity = true;
+			Capture->PostProcessSettings.SceneFringeIntensity = 0.0f;
+			Capture->PostProcessSettings.bOverride_MotionBlurAmount = true;
+			Capture->PostProcessSettings.MotionBlurAmount = 0.0f;
 			Capture->RegisterComponent();
 			AddInstanceComponent(Capture);
 			// You see yourself: the reflection body, not the first-person arms or the template mannequin.
@@ -945,6 +1103,7 @@ void AKamraMirror::SetLive(bool bOn)
 			}
 			LiveMaterial = UMaterialInstanceDynamic::Create(Base, this);
 			LiveMaterial->SetTextureParameterValue(TEXT("Capture"), Target);
+			LiveMaterial->SetScalarParameterValue(TEXT("Silver"), 0.96f); // good silvering: barely darker than the room
 		}
 		Glass->SetMaterial(0, LiveMaterial);
 		UE_LOG(LogKamra, Display, TEXT("Mirror %s live (%dx%d)."), *GetName(), Target ? Target->SizeX : 0, Target ? Target->SizeY : 0);

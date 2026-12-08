@@ -989,7 +989,7 @@ namespace KamraDevMap
 		for (const FVector& Where : { FVector(-430, -380, 0.0f), FVector(90, 1260, 0.0f), FVector(400, 1420, 0.0f) })
 		{
 			AKamraPickup* Bottle = B.Pickup(TEXT("Pickup_Bottle"), BottleMesh, Where, FRotator::ZeroRotator, KamraTags::Item_Tool_Bottle,
-				TEXT("Empty bottle"), TEXT("Throw it (Q / RB). The crash will draw attention somewhere else."), false, /*bStackable*/ true, BottleScale);
+				TEXT("Empty bottle"), TEXT("Throw it (Q / RT). The crash will draw attention somewhere else."), false, /*bStackable*/ true, BottleScale);
 			if (!K.Bottle && K.GlassGreen)
 			{
 				Bottle->Mesh->SetMaterial(0, K.GlassGreen);

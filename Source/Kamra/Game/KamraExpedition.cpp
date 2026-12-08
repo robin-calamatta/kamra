@@ -653,7 +653,7 @@ void AKamraExpedition::Build()
 	{
 		UStaticMesh* Bottle = Kit.Mesh(TEXT("SM_GlassBottle"));
 		B.Pickup(Bottle, FloorSpot(Cell), 0.0f, KamraTags::Item_Tool_Bottle, LOCTEXT("Bottle", "Empty bottle"),
-			LOCTEXT("BottleText", "Throw it (Q / RB). The crash will draw attention somewhere else."), false, true, Bottle ? FVector::OneVector : FVector(0.07f, 0.07f, 0.26f));
+			LOCTEXT("BottleText", "Throw it (Q / RT). The crash will draw attention somewhere else."), false, true, Bottle ? FVector::OneVector : FVector(0.07f, 0.07f, 0.26f));
 	}
 
 	// ---- Creature routes: room centres and doorways
@@ -1417,6 +1417,13 @@ void AKamraExpedition::Build()
 		if (bChain)
 		{
 			TArray<TPair<FVector, float>> Floors, Walls;
+			// A wide stretch of tiled wall for a pipe board (room 313's valves), claimed before anything else takes it.
+			TOptional<TPair<FVector, float>> Board;
+			if (AKamraRoomChain::WantsBoard(Adv->Room))
+			{
+				FVector At; float Yaw = 0.0f;
+				if (AnyWallSpot(0, 120.0f, 130.0f, 85.0f, At, Yaw)) { Board = TPair<FVector, float>(At, Yaw); }
+			}
 			for (int32 Index = 0; Index < Reachable.Num(); ++Index)
 			{
 				const int32 Cell = Reachable[Index];
@@ -1429,7 +1436,7 @@ void AKamraExpedition::Build()
 					if (WallSpot(Cell, 0.0f, 45.0f, 70.0f, At, Yaw)) { Walls.Add({ At, Yaw }); }
 				}
 			}
-			AKamraRoomChain::Build(World, Adv->Room, Floors, Walls, Spec.Seed + Adv->Room);
+			AKamraRoomChain::Build(World, Adv->Room, Floors, Walls, Spec.Seed + Adv->Room, Board);
 		}
 		// The figures that watch you.
 		if (UStaticMesh* FigureMesh = Adv->FigureMesh.IsNone() ? nullptr : Kit.Mesh(*Adv->FigureMesh.ToString()))

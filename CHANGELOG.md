@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Room 313, mirrors, hands and the diary (feature/room313-mirrors-inventory)
+- **Room 313's valves are mounted:** a tiled panel on one wall with a copper pipe along it (brackets, risers to the ceiling) and four brass handwheels. Each wheel's bar stands up when open and lies flat when shut.
+- **The clue is in the grout, backwards:** under each valve, its setting is scratched mirror-wise into the tiles. A large mirror on the wall opposite reads it the right way round.
+- **Mirrors are clear:** full-resolution reflection with no grain, blur, vignette or fringing, and better silvering.
+- **Your reflection is a person:** your reflection is Daniel in his own clothes, walking and standing normally (the template mannequin is gone).
+- **Room 313's people stand still:** arms hanging, head over on one side (new pose `AS_Kamra_Stand_HeadTilt`).
+- **Blood looks like blood:** thin runs with a bead at the tip, wet and old spatter projected onto the wall where it comes out, and a glossy pool spreading on the floor (new `M_BloodDecal`).
+- **Hands only when carrying:** your hands show only when you hold something, or the torch when it is on.
+  - LB / RB, the mouse wheel or [ ] cycle what you hold, through "hands empty", and say what it is.
+  - Y or H puts everything away.
+  - Throwing moved to RT.
+- **The diary only lists what you have found:** starting Play-In-Editor straight in a level is a fresh stay. The notebook and inventory lists scroll, with "N more above/below".
+- **Portraits have real faces:** each frame holds a different member of the hotel's cast, painted (rendered MetaHumans, paint-graded: varnish, craquelure). The old sculpted face is the fallback.
+
+
 ### People and creatures that are wrong (feature/metahuman-attendant)
 - **Fixed:** realistic figures no longer lie on their sides; the old low-quality bodies no longer show.
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.

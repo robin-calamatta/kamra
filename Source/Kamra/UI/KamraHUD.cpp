@@ -762,9 +762,19 @@ void AKamraHUD::DrawInventory()
 
 	const AKamraCharacter* Holder = Cast<AKamraCharacter>(Pawn);
 	const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
-	DrawShadowedText(LOCTEXT("InventoryHelp", "Mouse wheel  [ ]  or d-pad left / right: choose what to hold").ToString(), X, Y - 14.0f * UIScale,
+	DrawShadowedText(LOCTEXT("InventoryHelp", "LB / RB, mouse wheel or [ ]: choose what to hold.   Y or H: hands empty").ToString(), X, Y - 14.0f * UIScale,
 		FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.55f), 0.7f * UIScale);
 	Y += 18.0f * UIScale;
+	{
+		const bool bEmpty = Held == INDEX_NONE;
+		if (bEmpty)
+		{
+			DrawRect(FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, 0.18f), X - 12.0f * UIScale, Y - 4.0f * UIScale, 480.0f * UIScale, 34.0f * UIScale);
+		}
+		const FString Line = (bEmpty ? TEXT("> ") : TEXT("   ")) + LOCTEXT("HandsEmptyRow", "(hands empty)").ToString();
+		DrawShadowedText(Line, X, Y, bEmpty ? AccentColor : FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.6f), UIScale);
+		Y += KamraType::Measure(Line, UIScale).Y + LineGap;
+	}
 	for (int32 ItemIndex = 0; ItemIndex < Inventory->GetItems().Num(); ++ItemIndex)
 	{
 		const FKamraInventoryItem& Item = Inventory->GetItems()[ItemIndex];
