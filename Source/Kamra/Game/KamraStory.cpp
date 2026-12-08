@@ -173,6 +173,13 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	Hub(TEXT("LabyrinthPlan"), LOCTEXT("DLabT", "Plan of the labyrinth"),
 		LOCTEXT("DLab", "A blueprint signed E. VOSS: 'Memory Walk - therapeutic labyrinth for the reconstruction of traumatic events. Each patient's walk to be dressed with personal objects.' One route is inked in red. It ends at a small wooden door."),
 		FText::GetEmpty(), FVector(1200, -2620, 0));
+	// The telephone on the desk in the snow at the heart of the Memory Walk (World/KamraHedgeMaze.cpp): written down when you answer it.
+	{
+		FKamraDocument D; D.Id = TEXT("MazePhone"); D.Chapter = -3;
+		D.Title = LOCTEXT("DMazePhoneT", "Telephone call, the Memory Walk");
+		D.Body = LOCTEXT("DMazePhone", "A telephone ringing on a desk in the snow, in the middle of the labyrinth. Dr. Voss, on a very bad line: 'The clock in the grand hall stopped at seventeen minutes past three, and that is where it has to stay. Set it back to 3:17.' Then: 'Come inside. You'll catch your death out there.'");
+		List.Add(D);
+	}
 	Hub(TEXT("Nursery312"), LOCTEXT("D312T", "Note on the cot, Room 312"),
 		LOCTEXT("D312", "A child's careful letters: THIS IS MY ROOM. DANNY HAS TO KNOCK."),
 		LOCTEXT("D312L", "Your own handwriting, pressed so hard the pencil tore through: DON'T GO TO ROOM 312."),

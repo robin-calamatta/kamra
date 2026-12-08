@@ -79,6 +79,8 @@ LINES = [
     ('KamraPuzzle', 'PhoneCharlotte', 'charlotte', "It's cold, Danny. Are you coming up?"),
     ('KamraPuzzle', 'PhoneEvelyn', 'evelyn', "Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am."),
     ('KamraPuzzle', 'PhoneVoss', 'voss_phone', "Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call."),
+    # The Memory Walk: the telephone on the desk in the snow (World/KamraHedgeMaze.cpp)
+    ('KamraHedgeMaze', 'MazePhoneVoss', 'voss_phone', "Daniel. You found the telephone. Good. The line is very bad, so listen. The clock in the grand hall: somebody keeps winding it on. It stopped at seventeen minutes past three, and that is where it has to stay. Set it back to three-seventeen. Then come inside. You'll catch your death out there."),
     ('KamraPuzzle', 'PhoneHarrow', 'harrow', "Harrow? Harrow's still at the piano."),
     # Endings
     (K, 'AcceptTitle', 'daniel', "I'm sorry. I should have come back."),

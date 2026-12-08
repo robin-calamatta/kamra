@@ -398,7 +398,10 @@ static void BuildGrounds(const FKamraRuntimeBuilder& B, FKamraHotelWingResult& R
 			}
 		}
 	};
-	HedgeRun(FVector2D(GMin.X, GMax.Y), FVector2D(GMax.X, GMax.Y), FVector2D(0, -1));       // north
+	// north, open at the labyrinth gate (X 2200, section 12) and the Memory Walk's staff gate (X 8500, KamraHedgeMaze.cpp)
+	HedgeRun(FVector2D(GMin.X, GMax.Y), FVector2D(1960.0f, GMax.Y), FVector2D(0, -1));
+	HedgeRun(FVector2D(2440.0f, GMax.Y), FVector2D(8280.0f, GMax.Y), FVector2D(0, -1));
+	HedgeRun(FVector2D(8720.0f, GMax.Y), FVector2D(GMax.X, GMax.Y), FVector2D(0, -1));
 	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GMin.X, GMax.Y), FVector2D(1, 0));        // west
 	HedgeRun(FVector2D(GMax.X, GMin.Y), FVector2D(GMax.X, GMax.Y), FVector2D(-1, 0));       // east
 	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GateX - GateW * 0.5f, GMin.Y), FVector2D(0, 1)); // south, either side of the gates

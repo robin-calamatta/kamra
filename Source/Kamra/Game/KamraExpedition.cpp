@@ -371,8 +371,8 @@ void AKamraExpedition::Build()
 		}
 		if (bLabyrinth)
 		{
-			FloorMat = TEXT("MI_Snow");     // dry-stone rows, snow underfoot, night overhead
-			WallMat = TEXT("MI_Stone_Grey");
+			FloorMat = TEXT("MI_Snow");     // hedge rows open to the sky, snow underfoot (Robin, 8 Dec: no glass roof)
+			WallMat = Kit.Mat(TEXT("MI_Hedge")) ? TEXT("MI_Hedge") : TEXT("MI_Stone_Grey");
 		}
 		else if (bWard && Theme != EKamraRoomTheme::Flooded)
 		{
@@ -384,8 +384,17 @@ void AKamraExpedition::Build()
 			FloorMat = Theme == EKamraRoomTheme::Flooded ? TEXT("MI_Tile_Ceramic") : *AdvFloor;
 			WallMat = *AdvWall;
 		}
-		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
-			Kit.Mat(bLabyrinth ? TEXT("MI_Glass_Night") : Adv ? *AdvCeil : TEXT("MI_Plaster_Cream")));
+		// The labyrinth is open-air: snow underfoot, the night overhead, hedges taller than the rooms.
+		const float WallH = bLabyrinth ? 560.0f : RoomHeight;
+		if (bLabyrinth)
+		{
+			B.Box(FVector(C.X, C.Y, -10.0f), FVector(CellSize, CellSize, 20.0f), Kit.Mat(FloorMat));
+		}
+		else
+		{
+			B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
+				Kit.Mat(Adv ? *AdvCeil : TEXT("MI_Plaster_Cream")));
+		}
 
 		TArray<FKamraRuntimeBuilder::FGap> GapN, GapS, GapE, GapW;
 		for (int32 EdgeIndex = 0; EdgeIndex < Layout.Edges.Num(); ++EdgeIndex)
@@ -398,7 +407,7 @@ void AKamraExpedition::Build()
 			const int32 Other = Edge.X == Index ? Edge.Y : Edge.X;
 			const FIntPoint Delta = Layout.Cells[Other] - Layout.Cells[Index];
 			const bool bDoor = Layout.EdgeHasDoor[EdgeIndex];
-			const FKamraRuntimeBuilder::FGap Gap = bDoor ? FKamraRuntimeBuilder::FGap{ 0.0f, 110.0f, 226.0f } : FKamraRuntimeBuilder::FGap{ 0.0f, 220.0f, 260.0f };
+			const FKamraRuntimeBuilder::FGap Gap = bDoor ? FKamraRuntimeBuilder::FGap{ 0.0f, 110.0f, 226.0f } : FKamraRuntimeBuilder::FGap{ 0.0f, 220.0f, bLabyrinth ? WallH + 20.0f : 260.0f }; // open rows go all the way up in the hedges
 			if (Delta.X == 1) { GapE.Add({ (float)C.Y, Gap.Width, Gap.Height }); }
 			else if (Delta.X == -1) { GapW.Add({ (float)C.Y, Gap.Width, Gap.Height }); }
 			else if (Delta.Y == 1) { GapN.Add({ (float)C.X, Gap.Width, Gap.Height }); }
@@ -410,10 +419,10 @@ void AKamraExpedition::Build()
 		}
 		UMaterialInterface* Walls = Kit.Mat(WallMat);
 		const float T = FKamraRuntimeBuilder::WallThickness * 0.5f;
-		B.Wall(false, C.Y - Half + T, C.X - Half, C.X + Half, RoomHeight, GapS, Walls);
-		B.Wall(false, C.Y + Half - T, C.X - Half, C.X + Half, RoomHeight, GapN, Walls);
-		B.Wall(true, C.X - Half + T, C.Y - Half, C.Y + Half, RoomHeight, GapW, Walls);
-		B.Wall(true, C.X + Half - T, C.Y - Half, C.Y + Half, RoomHeight, GapE, Walls);
+		B.Wall(false, C.Y - Half + T, C.X - Half, C.X + Half, WallH, GapS, Walls);
+		B.Wall(false, C.Y + Half - T, C.X - Half, C.X + Half, WallH, GapN, Walls);
+		B.Wall(true, C.X - Half + T, C.Y - Half, C.Y + Half, WallH, GapW, Walls);
+		B.Wall(true, C.X + Half - T, C.Y - Half, C.Y + Half, WallH, GapE, Walls);
 
 		// Light (or not: dark rooms get only a breath of cold light - bring the torch).
 		if (bLabyrinth)

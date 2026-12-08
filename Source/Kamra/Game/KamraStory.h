@@ -22,7 +22,8 @@ struct KAMRA_API FKamraDocument
 	FText Body;
 	/** What it says when you read it again once the Fracture is deep (stage 3+). Empty = unchanged. */
 	FText Late;
-	/** -1: lies somewhere in the hotel (Location). 0..5: found in that story chapter's rooms. -2: any random room. */
+	/** -1: lies somewhere in the hotel (Location). 0..5: found in that story chapter's rooms. -2: any random room.
+	 *  -3: recorded by its own actor (the Memory Walk's telephone). */
 	int32 Chapter = -1;
 	FVector Location = FVector::ZeroVector;
 };

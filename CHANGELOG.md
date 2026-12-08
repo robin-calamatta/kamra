@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### The Memory Walk, big (feature/hedge-maze)
+- **You can get into the hedge maze now.** The labyrinth gate in the north hedge used to open onto solid hedge. Now it leads up a torch-lit avenue to the Walk, and a staff gate further east is a second way in and out.
+- **Big and tall:** 12 rings of 5.4 m hedges round a clearing, about 146 m across, lit only by small torches on iron brackets. It's dark between the flames, and snow falls round you.
+- **A telephone ringing in the snow:** the middle is a room with no walls (rug, desk, lamp, chair, hat stand, all under snow). Follow the ringing, answer it, and Voss tells you something you need. It goes in your notebook.
+- **Doors in the hedge:** three stone rooms with combination locks. The codes are on brass plates somewhere deep in the rows.
+- **Things round corners:** come round a turn and a nurse, a Hollow Guest or someone in your coat is suddenly there and running at you, for a second or two, then gone. They can't hurt you. Odd furniture waits in the dead ends.
+- **The Groundskeeper walks the rows** with his shears, hears you, and hunts you. He can catch you. A checkpoint in the avenue brings you back.
+- **A mission:** find Charlotte's four things (a red mitten on a bench, and a block, a top and a music box behind the locks), then open the little bolted door at the heart, and get out any way you can.
+- **Night 3's labyrinth is open to the sky:** hedge rows under the night, no glass roof.
+- Design: `Docs/HEDGE_MAZE.md`.
+
 ### People and creatures that are wrong (feature/metahuman-attendant)
 - **Fixed:** realistic figures no longer lie on their sides; the old low-quality bodies no longer show.
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.
