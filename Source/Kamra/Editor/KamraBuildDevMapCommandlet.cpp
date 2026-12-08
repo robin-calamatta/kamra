@@ -1364,7 +1364,7 @@ namespace KamraDevMap
 			{
 				for (APointLight* Lamp : Lamps) { It->FlickerLights.AddUnique(Lamp); }
 			}
-			KamraPlaceChalkOutlines(World); // last: on floor that nothing else stands on
+			// No chalk outlines in the hotel (Robin): they live only on the noir loading screens (UI/KamraLoadingScreen).
 		}
 		KamraValidateLayout(World);
 

@@ -2,6 +2,7 @@
 
 
 #include "KamraPlayerController.h"
+#include "UI/KamraLoadingScreen.h"
 #include "Game/KamraStory.h"
 #include "TimerManager.h"
 #include "Gameplay/KamraStoryActors.h"
@@ -197,7 +198,7 @@ void AKamraPlayerController::KamraSetStage(int32 Stage, int32 PhotoTour)
 	Profile->GetProfile()->SeenStoryStage = FMath::Min(Stage, FKamraStory::MaxStage);
 	Profile->Save();
 	Run->bQAPhotoTourOnLoad = PhotoTour != 0;
-	UGameplayStatics::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
+	UKamraLoadingScreen::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
 }
 
 void AKamraPlayerController::KamraTestTravel(int32 QuitWhenDone)

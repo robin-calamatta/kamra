@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "KamraGameMode.h"
+#include "UI/KamraLoadingScreen.h"
 #include "Gameplay/KamraFear.h"
 #include "Gameplay/KamraNightmareFX.h"
 #include "Gameplay/KamraStoryActors.h"
@@ -185,7 +186,7 @@ void AKamraGameMode::TravelAfterDeath()
 		RestartExpedition();
 		return;
 	}
-	UGameplayStatics::OpenLevel(this, Run->AfterDeath());
+	UKamraLoadingScreen::OpenLevel(this, Run->AfterDeath());
 }
 
 void AKamraGameMode::HandleEnding(FName Ending)
@@ -316,7 +317,7 @@ void AKamraGameMode::HandleSliceComplete()
 	FTimerHandle Hub;
 	GetWorldTimerManager().SetTimer(FlowTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
-		UGameplayStatics::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
+		UKamraLoadingScreen::OpenLevel(this, UKamraRunSubsystem::HotelLevel);
 	}), 9.0f, false);
 }
 
@@ -324,7 +325,7 @@ void AKamraGameMode::RestartExpedition()
 {
 	GetWorldTimerManager().ClearTimer(FlowTimer);
 	const FString Map = UGameplayStatics::GetCurrentLevelName(this, /*bRemovePrefixString*/ true);
-	UGameplayStatics::OpenLevel(this, FName(*Map));
+	UKamraLoadingScreen::OpenLevel(this, FName(*Map));
 }
 
 void AKamraGameMode::ReturnToTitle()
@@ -332,7 +333,7 @@ void AKamraGameMode::ReturnToTitle()
 	GetWorldTimerManager().ClearTimer(FlowTimer);
 	if (FPackageName::DoesPackageExist(TitleLevel.ToString()))
 	{
-		UGameplayStatics::OpenLevel(this, TitleLevel);
+		UKamraLoadingScreen::OpenLevel(this, TitleLevel);
 	}
 	else
 	{

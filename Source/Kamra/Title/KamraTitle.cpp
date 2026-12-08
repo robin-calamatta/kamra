@@ -1,6 +1,7 @@
 // KAMRA — title screen "Night Desk": registration-card menu, slow drift, and one quiet wrongness per visit.
 
 #include "Title/KamraTitle.h"
+#include "UI/KamraLoadingScreen.h"
 #include "Components/AudioComponent.h"
 #include "CanvasItem.h"
 #include "Engine/Texture2D.h"
@@ -359,7 +360,7 @@ void AKamraTitleHUD::Begin(int32 Mode)
 		UKamraRunSubsystem* Run = WeakThis->GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
 		if (!Run)
 		{
-			UGameplayStatics::OpenLevel(WeakThis.Get(), Level);
+			UKamraLoadingScreen::OpenLevel(WeakThis.Get(), Level);
 		}
 		else if (Mode == 2)
 		{

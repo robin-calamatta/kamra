@@ -1,6 +1,7 @@
 // KAMRA — runs and modes: Story (hub + chapters), Nightmare (one seeded expedition), Endless Stay (chained).
 
 #include "Game/KamraRun.h"
+#include "UI/KamraLoadingScreen.h"
 #include "Game/KamraStory.h"
 
 #include "Engine/World.h"
@@ -114,7 +115,7 @@ void UKamraRunSubsystem::Open(FName Level)
 {
 	if (UWorld* World = GetWorld())
 	{
-		UGameplayStatics::OpenLevel(World, Level);
+		UKamraLoadingScreen::OpenLevel(World, Level);
 	}
 }
 

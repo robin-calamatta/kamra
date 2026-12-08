@@ -123,3 +123,10 @@ The corner note only gave the night's story goal ("Restore the power. Inspect th
 
 The line carries a floor hint ("two floors up"). A faint diamond, or a chevron at the screen edge, points the way for 8 s when a step is new, and for 7 s whenever you have made no progress towards it for 45 s. For expedition evidence it waits 90 s, because finding it is the point. Guest-room nightmares keep their own objective line.
 
+## 2026-12-08 — Chalk outlines only on the loading screens (Robin, repeated)
+
+- No chalk outlines on the hotel floors: `KamraBuildDevMap` no longer places them. Checked: 0 in L_Hotel, L_Expedition and L_Title.
+- They live on the loading screens: 12 black-and-white noir police plates (`Tools/Textures/make_loading_noir.py`). They have crushed blacks, venetian-blind window light, grain and a typed evidence label. Two are graded renders of the old chalk scenes with the HUD cropped out; ten are drawn top-down crime-scene plates on parquet, carpet and tile. Some have a man's long shadow across the floor.
+- While it loads, red blood splatters (6 generated) land across the plate one after another, swell on impact and darken as they dry. The photograph slowly pushes in, with a typewriter "LOADING..." in the corner.
+- Every level change now goes through `UKamraLoadingScreen::OpenLevel`. The plate is drawn as a game-viewport widget, so it shows when you Play in the editor too; the old movie-player screen never appeared there. Timing: about 1.4 s before the level opens, then 2.2 s after it has loaded, then a fade. A packaged build also runs it through the movie player during the load itself.
+
