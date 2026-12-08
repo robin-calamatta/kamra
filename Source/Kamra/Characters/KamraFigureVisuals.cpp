@@ -4,11 +4,13 @@
 
 #include "Animation/AnimationAsset.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectIterator.h"
 
@@ -17,6 +19,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogKamraFigures, Log, All);
 namespace KamraFigures
 {
 	constexpr float SweepInterval = 0.5f;
+	/** A placeholder that jumps further than this in one frame was placed, not walked (watchers step while unseen). */
+	constexpr float TeleportDistance = 60.0f;
+	/** Below this ground speed (cm/s) the figure counts as standing. */
+	constexpr float MovingAbove = 25.0f;
+	/** A live figure is only swapped out for a nearer one when it is this much further away (no flip-flopping). */
+	constexpr float SwapHysteresis = 1.25f;
 
 	static FName MeshNameOf(const UStaticMeshComponent* Component)
 	{
@@ -24,12 +32,40 @@ namespace KamraFigures
 		return Mesh ? Mesh->GetFName() : NAME_None;
 	}
 
-	static bool IsRenderedPlaceholderCandidate(const UStaticMeshComponent* Component)
+	static bool IsPlaceholderCandidate(const UStaticMeshComponent* Component)
 	{
 		// Skip our own replacement actors and anything already torn down.
 		return IsValid(Component) && !Component->IsBeingDestroyed() && Component->GetOwner()
 			&& !Component->GetOwner()->ActorHasTag(TEXT("KamraFigureReplacement"));
 	}
+
+	/** MetaHumans face +Y like the kit, so the offset carries no turn; this is the extra tilt for crawling. */
+	static FQuat FaceDownTilt()
+	{
+		return FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-82.0f)); // head (+Z) goes forward (+Y)
+	}
+}
+
+bool UKamraFigureVisualsSubsystem::HasFigureFor(const UObject* WorldContext, FName MeshName)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World || !(World->WorldType == EWorldType::Game || World->WorldType == EWorldType::PIE))
+	{
+		return false;
+	}
+	const UKamraFigureVisualsSubsystem* Self = World->GetSubsystem<UKamraFigureVisualsSubsystem>();
+	if (Self && Self->Data)
+	{
+		return Self->Data->Figures.Contains(MeshName);
+	}
+	// Asked before the subsystem's BeginPlay: read the asset directly.
+	const FString Package = FPackageName::ObjectPathToPackageName(FString(DataPath));
+	if (!FPackageName::DoesPackageExist(Package))
+	{
+		return false;
+	}
+	const UKamraFigureVisualsData* Asset = LoadObject<UKamraFigureVisualsData>(nullptr, DataPath);
+	return Asset && Asset->bEnabled && Asset->Figures.Contains(MeshName);
 }
 
 bool UKamraFigureVisualsSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -58,7 +94,7 @@ void UKamraFigureVisualsSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	Random.Initialize(static_cast<int32>(GetTypeHash(InWorld.GetName())));
 	SpawnHandle = InWorld.AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateUObject(this, &UKamraFigureVisualsSubsystem::OnActorSpawned));
 	Refresh();
-	UE_LOG(LogKamraFigures, Log, TEXT("Figure visuals: %d mapped, %d live in %s."), Data->Figures.Num(), Applied.Num(), *InWorld.GetName());
+	UE_LOG(LogKamraFigures, Log, TEXT("Figure visuals: %d mapped, %d placeholders, %d live in %s."), Data->Figures.Num(), Known.Num(), Applied.Num(), *InWorld.GetName());
 }
 
 void UKamraFigureVisualsSubsystem::Deinitialize()
@@ -69,9 +105,10 @@ void UKamraFigureVisualsSubsystem::Deinitialize()
 	}
 	for (TPair<TWeakObjectPtr<UStaticMeshComponent>, FApplied>& Pair : Applied)
 	{
-		Remove(Pair.Key.Get(), Pair.Value, /*bRestorePlaceholder*/ false);
+		Remove(Pair.Value);
 	}
 	Applied.Reset();
+	Known.Reset();
 	Data = nullptr;
 	Super::Deinitialize();
 }
@@ -87,11 +124,66 @@ void UKamraFigureVisualsSubsystem::OnActorSpawned(AActor* Actor)
 	{
 		return;
 	}
+	// Hide new placeholders at once so the greybox never shows; the sweep decides who gets a body.
 	TInlineComponentArray<UStaticMeshComponent*> Components(Actor);
 	for (UStaticMeshComponent* Component : Components)
 	{
-		ConsiderComponent(Component);
+		if (KamraFigures::IsPlaceholderCandidate(Component) && Data->Figures.Contains(KamraFigures::MeshNameOf(Component)))
+		{
+			Hide(Component);
+		}
 	}
+	SweepTimer = FMath::Min(SweepTimer, 0.05f);
+}
+
+void UKamraFigureVisualsSubsystem::Hide(UStaticMeshComponent* Component)
+{
+	if (Known.Contains(Component))
+	{
+		return;
+	}
+	FPlaceholder State;
+	State.bCastShadow = Component->CastShadow;
+	State.bRenderInMainPass = Component->bRenderInMainPass;
+	State.bRenderInDepthPass = Component->bRenderInDepthPass;
+	State.bVisibleInRayTracing = Component->bVisibleInRayTracing;
+	State.bVisibleInReflectionCaptures = Component->bVisibleInReflectionCaptures;
+	Known.Add(Component, State);
+
+	// Stop it rendering, but leave its visibility flags alone: game code uses those to show/hide figures,
+	// and they are mirrored onto the replacement every frame.
+	Component->SetCastShadow(false);
+	Component->SetRenderInMainPass(false);
+	Component->SetRenderInDepthPass(false);
+	Component->SetVisibleInRayTracing(false);
+	Component->bVisibleInReflectionCaptures = false;
+	Component->MarkRenderStateDirty();
+}
+
+void UKamraFigureVisualsSubsystem::Restore(UStaticMeshComponent* Component)
+{
+	FPlaceholder State;
+	if (!Known.RemoveAndCopyValue(Component, State) || !IsValid(Component))
+	{
+		return;
+	}
+	Component->SetCastShadow(State.bCastShadow);
+	Component->SetRenderInMainPass(State.bRenderInMainPass);
+	Component->SetRenderInDepthPass(State.bRenderInDepthPass);
+	Component->SetVisibleInRayTracing(State.bVisibleInRayTracing);
+	Component->bVisibleInReflectionCaptures = State.bVisibleInReflectionCaptures;
+	Component->MarkRenderStateDirty();
+}
+
+bool UKamraFigureVisualsSubsystem::ViewPoint(FVector& Eye, FRotator& View) const
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return false;
+	}
+	PC->PlayerCameraManager->GetCameraViewPoint(Eye, View);
+	return true;
 }
 
 void UKamraFigureVisualsSubsystem::Refresh()
@@ -102,50 +194,108 @@ void UKamraFigureVisualsSubsystem::Refresh()
 	}
 	UWorld* World = GetWorld();
 
-	// Drop entries whose placeholder died or now shows a different mesh.
+	// Placeholders that died or now show an unmapped mesh: drop their figure and let them render again.
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Gone;
+	for (const TPair<TWeakObjectPtr<UStaticMeshComponent>, FPlaceholder>& Pair : Known)
+	{
+		const UStaticMeshComponent* Component = Pair.Key.Get();
+		if (!KamraFigures::IsPlaceholderCandidate(Component) || !Data->Figures.Contains(KamraFigures::MeshNameOf(Component)))
+		{
+			Gone.Add(Pair.Key);
+		}
+	}
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Key : Gone)
+	{
+		if (FApplied* Entry = Applied.Find(Key))
+		{
+			Remove(*Entry);
+			Applied.Remove(Key);
+		}
+		if (UStaticMeshComponent* Component = Key.Get())
+		{
+			Restore(Component);
+		}
+		Known.Remove(Key);
+	}
+
+	// A placeholder that switched to another mapped mesh (e.g. SM_Bellman -> SM_Bellman_Raised) keeps its body when
+	// it is the same person, so there is no respawn hitch.
 	for (auto It = Applied.CreateIterator(); It; ++It)
 	{
 		UStaticMeshComponent* Component = It.Key().Get();
-		if (!KamraFigures::IsRenderedPlaceholderCandidate(Component) || KamraFigures::MeshNameOf(Component) != It.Value().MeshName
-			|| !It.Value().Replacement.IsValid())
+		const FName MeshName = KamraFigures::MeshNameOf(Component);
+		if (!Component || !It.Value().Replacement.IsValid())
 		{
-			Remove(Component, It.Value(), /*bRestorePlaceholder*/ true);
+			Remove(It.Value());
 			It.RemoveCurrent();
+			continue;
+		}
+		if (MeshName != It.Value().MeshName)
+		{
+			const FKamraFigureVisual* Visual = Data->Figures.Find(MeshName);
+			if (Visual && Visual->ActorClass.ToSoftObjectPath() == Data->Figures[It.Value().MeshName].ActorClass.ToSoftObjectPath())
+			{
+				It.Value().MeshName = MeshName;
+			}
+			else
+			{
+				Remove(It.Value());
+				It.RemoveCurrent();
+			}
 		}
 	}
 
-	// Pick up new placeholders (meshes are often set after spawn, so the spawn hook alone isn't enough).
+	// Every mapped placeholder in the world, nearest the player first.
+	FVector Eye = FVector::ZeroVector;
+	FRotator View;
+	const bool bHaveEye = ViewPoint(Eye, View);
+	TArray<TPair<float, UStaticMeshComponent*>> Candidates;
 	for (TObjectIterator<UStaticMeshComponent> It(RF_ClassDefaultObject, /*bIncludeDerivedClasses*/ true, EInternalObjectFlags::Garbage); It; ++It)
 	{
-		if (It->GetWorld() == World)
+		UStaticMeshComponent* Component = *It;
+		if (Component->GetWorld() != World || !KamraFigures::IsPlaceholderCandidate(Component)
+			|| !Data->Figures.Contains(KamraFigures::MeshNameOf(Component)))
 		{
-			ConsiderComponent(*It);
+			continue;
 		}
+		Hide(Component);
+		const float Distance = bHaveEye ? FVector::Dist(Eye, Component->GetComponentLocation()) : 0.0f;
+		Candidates.Emplace(Distance, Component);
 	}
-}
+	Candidates.Sort([](const TPair<float, UStaticMeshComponent*>& A, const TPair<float, UStaticMeshComponent*>& B) { return A.Key < B.Key; });
 
-void UKamraFigureVisualsSubsystem::ConsiderComponent(UStaticMeshComponent* Component)
-{
-	if (!KamraFigures::IsRenderedPlaceholderCandidate(Component) || Applied.Contains(Component))
+	const int32 Max = Data->MaxLiveFigures;
+	const float Cutoff = Candidates.IsValidIndex(Max - 1) ? Candidates[Max - 1].Key : BIG_NUMBER;
+
+	// Drop live figures that are now well behind the nearest Max, to make room for nearer ones.
+	for (int32 Index = Max; Index < Candidates.Num(); ++Index)
 	{
-		return;
-	}
-	const FName MeshName = KamraFigures::MeshNameOf(Component);
-	if (MeshName.IsNone())
-	{
-		return;
-	}
-	if (const FKamraFigureVisual* Visual = Data->Figures.Find(MeshName))
-	{
-		if (Applied.Num() < Data->MaxLiveFigures)
+		if (Candidates[Index].Key > Cutoff * KamraFigures::SwapHysteresis + 200.0f)
 		{
-			Apply(Component, MeshName, *Visual);
+			if (FApplied* Entry = Applied.Find(Candidates[Index].Value))
+			{
+				Remove(*Entry);
+				Applied.Remove(Candidates[Index].Value);
+			}
 		}
-		else if (!bWarnedCap)
+	}
+	for (const TPair<float, UStaticMeshComponent*>& Candidate : Candidates)
+	{
+		if (Applied.Contains(Candidate.Value))
 		{
-			bWarnedCap = true;
-			UE_LOG(LogKamraFigures, Log, TEXT("Figure cap (%d) reached; %s stays a placeholder."), Data->MaxLiveFigures, *MeshName.ToString());
+			continue;
 		}
+		if (Applied.Num() >= Max)
+		{
+			if (!bWarnedCap)
+			{
+				bWarnedCap = true;
+				UE_LOG(LogKamraFigures, Log, TEXT("Figure cap (%d) reached; further figures stay hidden until nearer."), Max);
+			}
+			break;
+		}
+		const FName MeshName = KamraFigures::MeshNameOf(Candidate.Value);
+		Apply(Candidate.Value, MeshName, Data->Figures[MeshName]);
 	}
 }
 
@@ -162,7 +312,7 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		LoadedClasses.Add(MeshName, Class);
 		if (!Class)
 		{
-			UE_LOG(LogKamraFigures, Warning, TEXT("Figure %s: actor class %s did not load; keeping the placeholder."),
+			UE_LOG(LogKamraFigures, Warning, TEXT("Figure %s: actor class %s did not load; it stays hidden."),
 				*MeshName.ToString(), *Visual.ActorClass.ToString());
 		}
 	}
@@ -198,27 +348,57 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		}
 	}
 
+	// The player's own mirror body must stay invisible to the player, like its placeholder.
+	TInlineComponentArray<UPrimitiveComponent*> Primitives(Replacement);
+	for (UPrimitiveComponent* Primitive : Primitives)
+	{
+		Primitive->SetOwnerNoSee(Component->bOwnerNoSee);
+		Primitive->SetOnlyOwnerSee(Component->bOnlyOwnerSee);
+	}
+
 	TInlineComponentArray<USkeletalMeshComponent*> Skeletal(Replacement);
 	USkeletalMeshComponent* Body = nullptr;
+	USkeletalMeshComponent* Face = nullptr;
 	for (USkeletalMeshComponent* Mesh : Skeletal)
 	{
-		if (Mesh->GetFName() == TEXT("Body")) { Body = Mesh; break; }
+		if (Mesh->GetFName() == TEXT("Body")) { Body = Mesh; }
+		if (Mesh->GetFName() == TEXT("Face")) { Face = Mesh; }
 	}
 	if (!Body && Skeletal.Num() > 0)
 	{
 		Body = Skeletal[0];
 	}
 
-	UAnimationAsset* Pose = Visual.Pose.LoadSynchronous();
-	if (Pose && Body)
+	FApplied Entry;
+	Entry.Replacement = Replacement;
+	Entry.Body = Body;
+	Entry.MeshName = MeshName;
+	Entry.Offset = Visual.Offset;
+	Entry.LastLocation = Component->GetComponentLocation();
+	// Traits are stable per placeholder actor, so the same figure is always wrong in the same way.
+	Entry.Random.Initialize(static_cast<int32>(GetTypeHash(GetNameSafe(Component->GetOwner())) ^ GetTypeHash(MeshName)));
+	const bool bOwnBody = Component->bOwnerNoSee; // the player's mirror self stays normal
+	Entry.bStutter = !bOwnBody && Entry.Random.FRand() < Visual.StutterChance;
+	const bool bHalfFace = !bOwnBody && Entry.Random.FRand() < Visual.HalfFaceChance;
+	Entry.StutterTimer = Entry.Random.FRandRange(0.5f, 3.0f);
+
+	if (bHalfFace && Face)
 	{
-		Body->PlayAnimation(Pose, Visual.bLoopPose);
-		const UAnimSequenceBase* Sequence = Cast<UAnimSequenceBase>(Pose);
-		if (Visual.bRandomisePoseStart && Sequence && Sequence->GetPlayLength() > 0.0f)
+		// Collapse every left-side facial joint: that half of the face caves in to nothing.
+		int32 Hidden = 0;
+		for (int32 Bone = 0; Bone < Face->GetNumBones(); ++Bone)
 		{
-			Body->SetPosition(Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
+			const FName BoneName = Face->GetBoneName(Bone);
+			if (BoneName.ToString().StartsWith(TEXT("FACIAL_L")))
+			{
+				Face->HideBoneByName(BoneName, PBO_None);
+				++Hidden;
+			}
 		}
+		UE_LOG(LogKamraFigures, Log, TEXT("Figure %s on %s: half face (%d joints)."), *MeshName.ToString(), *GetNameSafe(Component->GetOwner()), Hidden);
 	}
+
+	PlayLoop(Entry, Visual, EMotion::Idle);
 
 	for (const FKamraFigureAttachment& Attachment : Visual.Attachments)
 	{
@@ -232,27 +412,10 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		Prop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Prop->SetupAttachment(Body, Attachment.Socket);
 		Prop->SetRelativeTransform(Attachment.Offset);
+		Prop->SetOwnerNoSee(Component->bOwnerNoSee);
 		Prop->RegisterComponent();
 		Replacement->AddInstanceComponent(Prop);
 	}
-
-	// Stop the placeholder rendering, but leave its visibility flags alone: game code uses those to show/hide figures,
-	// and we mirror them onto the replacement every frame.
-	FApplied Entry;
-	Entry.Replacement = Replacement;
-	Entry.MeshName = MeshName;
-	Entry.bCastShadow = Component->CastShadow;
-	Entry.bRenderInMainPass = Component->bRenderInMainPass;
-	Entry.bRenderInDepthPass = Component->bRenderInDepthPass;
-	Entry.bVisibleInRayTracing = Component->bVisibleInRayTracing;
-	Entry.bVisibleInReflectionCaptures = Component->bVisibleInReflectionCaptures;
-
-	Component->SetCastShadow(false);
-	Component->SetRenderInMainPass(false);
-	Component->SetRenderInDepthPass(false);
-	Component->SetVisibleInRayTracing(false);
-	Component->bVisibleInReflectionCaptures = false;
-	Component->MarkRenderStateDirty();
 
 	SyncVisibility(Component, Replacement);
 	Applied.Add(Component, Entry);
@@ -260,22 +423,38 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		*Class->GetName(), *Replacement->GetActorLocation().ToCompactString(), Applied.Num());
 }
 
-void UKamraFigureVisualsSubsystem::Remove(UStaticMeshComponent* Component, FApplied& Entry, bool bRestorePlaceholder)
+void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureVisual& Visual, EMotion Motion)
+{
+	Entry.Motion = Motion;
+	USkeletalMeshComponent* Body = Entry.Body.Get();
+	if (!Body)
+	{
+		return;
+	}
+	UAnimationAsset* Anim = nullptr;
+	if (Motion == EMotion::Run) { Anim = Visual.RunPose.LoadSynchronous(); }
+	if (!Anim && Motion != EMotion::Idle) { Anim = Visual.WalkPose.LoadSynchronous(); }
+	if (!Anim) { Anim = Visual.Pose.LoadSynchronous(); }
+	if (!Anim)
+	{
+		return;
+	}
+	Body->PlayAnimation(Anim, Visual.bLoopPose || Motion != EMotion::Idle);
+	const UAnimSequenceBase* Sequence = Cast<UAnimSequenceBase>(Anim);
+	if (Visual.bRandomisePoseStart && Sequence && Sequence->GetPlayLength() > 0.0f)
+	{
+		Body->SetPosition(Entry.Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
+	}
+	Body->SetPlayRate(Motion == EMotion::Idle ? Visual.IdleRate : 1.0f);
+}
+
+void UKamraFigureVisualsSubsystem::Remove(FApplied& Entry)
 {
 	if (AActor* Replacement = Entry.Replacement.Get())
 	{
 		Replacement->Destroy();
 	}
 	Entry.Replacement.Reset();
-	if (bRestorePlaceholder && IsValid(Component))
-	{
-		Component->SetCastShadow(Entry.bCastShadow);
-		Component->SetRenderInMainPass(Entry.bRenderInMainPass);
-		Component->SetRenderInDepthPass(Entry.bRenderInDepthPass);
-		Component->SetVisibleInRayTracing(Entry.bVisibleInRayTracing);
-		Component->bVisibleInReflectionCaptures = Entry.bVisibleInReflectionCaptures;
-		Component->MarkRenderStateDirty();
-	}
 }
 
 void UKamraFigureVisualsSubsystem::SyncVisibility(UStaticMeshComponent* Component, AActor* Replacement) const
@@ -287,9 +466,150 @@ void UKamraFigureVisualsSubsystem::SyncVisibility(UStaticMeshComponent* Componen
 	}
 }
 
-void UKamraFigureVisualsSubsystem::Tick(float DeltaTime)
+bool UKamraFigureVisualsSubsystem::IsWatched(const UStaticMeshComponent* Component, const FApplied& Entry) const
 {
-	Super::Tick(DeltaTime);
+	FVector Eye;
+	FRotator View;
+	if (!ViewPoint(Eye, View))
+	{
+		return false;
+	}
+	// Chest and head height of whatever it is, scaled like the figure (low to the floor while crawling).
+	const float Height = 150.0f * Entry.Offset.GetScale3D().Z;
+	const FVector Base = Component->GetComponentLocation();
+	const FVector Points[2] = {
+		Base + FVector(0, 0, Entry.bCrawlNow ? 25.0f : Height),
+		Base + FVector(0, 0, Entry.bCrawlNow ? 25.0f : Height * 0.55f) };
+	FCollisionQueryParams Params(TEXT("KamraFigureWatched"), false);
+	Params.AddIgnoredActor(Component->GetOwner());
+	if (const AActor* Replacement = Entry.Replacement.Get())
+	{
+		Params.AddIgnoredActor(Replacement);
+	}
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		Params.AddIgnoredActor(PC->GetPawn());
+	}
+	const FVector Forward = View.Vector();
+	for (const FVector& Point : Points)
+	{
+		const FVector To = Point - Eye;
+		const float Distance = To.Size();
+		if (Distance > 5000.0f || FVector::DotProduct(To / FMath::Max(Distance, 1.0f), Forward) < 0.57f) // ~55 degrees
+		{
+			continue;
+		}
+		if (!GetWorld()->LineTraceTestByChannel(Eye, Point, ECC_Visibility, Params))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, FApplied& Entry, float DeltaSeconds)
+{
+	AActor* Replacement = Entry.Replacement.Get();
+	USkeletalMeshComponent* Body = Entry.Body.Get();
+	const FKamraFigureVisual* Visual = Data->Figures.Find(Entry.MeshName);
+	if (!Replacement || !Body || !Visual || DeltaSeconds <= 0.0f)
+	{
+		return;
+	}
+
+	// How fast is the placeholder really going? (Ignore teleports: a watcher's step happens while you can't see it.)
+	const FVector Location = Component->GetComponentLocation();
+	const float Step = FVector::Dist2D(Location, Entry.LastLocation);
+	Entry.LastLocation = Location;
+	const float RawSpeed = Step > KamraFigures::TeleportDistance ? 0.0f : Step / DeltaSeconds;
+	Entry.Speed = FMath::FInterpTo(Entry.Speed, RawSpeed, DeltaSeconds, 6.0f);
+
+	Entry.WatchTimer -= DeltaSeconds;
+	if (Entry.WatchTimer <= 0.0f)
+	{
+		Entry.WatchTimer = 0.1f;
+		Entry.bWatched = IsWatched(Component, Entry);
+	}
+
+	const bool bOwnBody = Component->bOwnerNoSee;
+	EMotion Wanted = EMotion::Idle;
+	if (Entry.Speed > KamraFigures::MovingAbove && !Visual->WalkPose.IsNull())
+	{
+		Wanted = (Entry.Speed > Visual->RunAbove && !Visual->RunPose.IsNull()) ? EMotion::Run : EMotion::Walk;
+	}
+	if (Wanted != Entry.Motion)
+	{
+		if (Entry.Motion == EMotion::Idle && Wanted != EMotion::Idle && !bOwnBody)
+		{
+			// Starting to move: sometimes it drops and goes along the floor instead. It stays down until it next moves.
+			Entry.bCrawlNow = Entry.Random.FRand() < Visual->CrawlChance;
+		}
+		PlayLoop(Entry, *Visual, Wanted);
+	}
+
+	// Play rate: follow the ground speed, then the wrongness on top.
+	float Rate = Visual->IdleRate;
+	if (Entry.Motion == EMotion::Walk) { Rate = FMath::Clamp(Entry.Speed / Visual->WalkLoopSpeed, 0.35f, 2.4f); }
+	if (Entry.Motion == EMotion::Run) { Rate = FMath::Clamp(Entry.Speed / Visual->RunLoopSpeed, 0.5f, 2.2f); }
+	if (Entry.bCrawlNow && Entry.Motion != EMotion::Idle) { Rate *= 0.6f; } // a slow, dragging pull along the floor
+	if (Entry.bStutter)
+	{
+		if (Entry.StutterHold > 0.0f)
+		{
+			Entry.StutterHold -= DeltaSeconds;
+		}
+		else
+		{
+			Entry.StutterRate = 1.0f;
+			Entry.StutterTimer -= DeltaSeconds;
+			if (Entry.StutterTimer <= 0.0f)
+			{
+				// Halt dead for a moment, or jerk on too fast.
+				const bool bHalt = Entry.Random.FRand() < 0.6f;
+				Entry.StutterRate = bHalt ? 0.0f : Entry.Random.FRandRange(2.5f, 3.5f);
+				Entry.StutterHold = bHalt ? Entry.Random.FRandRange(0.2f, 0.9f) : Entry.Random.FRandRange(0.12f, 0.3f);
+				Entry.StutterTimer = Entry.Random.FRandRange(0.6f, 3.5f);
+			}
+		}
+		Rate *= Entry.StutterRate;
+	}
+	if (Visual->bFreezeWhenWatched && Entry.bWatched && !bOwnBody)
+	{
+		Rate = 0.0f;
+	}
+	Body->SetPlayRate(Rate);
+
+	// Whole-body pose: upright or face-down along the floor; turned to stare only while you look away.
+	if (Visual->bStareWhenUnseen && !Entry.bWatched && !bOwnBody)
+	{
+		FVector Eye;
+		FRotator View;
+		if (ViewPoint(Eye, View) && FVector::DistSquared2D(Eye, Location) < FMath::Square(4000.0f))
+		{
+			// The body's front is +Y: yaw to the player, minus the placeholder's yaw, minus 90.
+			const float ToPlayer = (Eye - Location).Rotation().Yaw;
+			Entry.StareYaw = FRotator::NormalizeAxis(ToPlayer - Component->GetComponentRotation().Yaw - 90.0f - Entry.Offset.Rotator().Yaw);
+		}
+	}
+	FQuat Rotation = FQuat(FVector::ZAxisVector, FMath::DegreesToRadians(Entry.StareYaw)) * Entry.Offset.GetRotation();
+	FVector Offset = Entry.Offset.GetLocation();
+	if (Entry.bCrawlNow)
+	{
+		Rotation = Rotation * KamraFigures::FaceDownTilt();
+		Offset.Z += 14.0f;
+	}
+	if (USceneComponent* Root = Replacement->GetRootComponent())
+	{
+		if (!Root->GetRelativeRotation().Quaternion().Equals(Rotation, 1e-4f) || !Root->GetRelativeLocation().Equals(Offset, 0.1f))
+		{
+			Root->SetRelativeLocationAndRotation(Offset, Rotation);
+		}
+	}
+}
+
+void UKamraFigureVisualsSubsystem::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
 	if (!Data)
 	{
 		return;
@@ -301,9 +621,13 @@ void UKamraFigureVisualsSubsystem::Tick(float DeltaTime)
 		if (Component && Replacement)
 		{
 			SyncVisibility(Component, Replacement);
+			if (!Replacement->IsHidden())
+			{
+				TickFigure(Component, Pair.Value, DeltaSeconds);
+			}
 		}
 	}
-	SweepTimer -= DeltaTime;
+	SweepTimer -= DeltaSeconds;
 	if (SweepTimer <= 0.0f)
 	{
 		SweepTimer = KamraFigures::SweepInterval;

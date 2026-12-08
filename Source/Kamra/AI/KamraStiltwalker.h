@@ -127,6 +127,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
 	float BodyScale = 1.0f;
 
+	/** Placeholder mesh that DA_FigureVisuals maps to a realistic body. When it is mapped, the greybox parts are hidden
+	 *  and the realistic figure walks in their place (UKamraFigureVisualsSubsystem animates it from our movement). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Body")
+	FSoftObjectPath FigureMesh = FSoftObjectPath(TEXT("/Game/Kamra/Meshes/Creature/SM_Stiltwalker_Placeholder.SM_Stiltwalker_Placeholder"));
+
 	// ---- Sounds (soft so a missing file never blocks loading)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Audio")
 	TArray<TSoftObjectPtr<USoundBase>> StepSounds;
@@ -242,6 +247,13 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Body")
 	TArray<TObjectPtr<UStaticMeshComponent>> LimbParts;
+
+	/** Carries FigureMesh for the realistic body (never rendered itself). */
+	UPROPERTY(VisibleAnywhere, Category = "Stiltwalker|Body")
+	TObjectPtr<UStaticMeshComponent> Figure;
+
+	/** True when the realistic figure replaces the greybox parts. */
+	bool bRealFigure = false;
 
 	EKamraCreatureState State = EKamraCreatureState::Dormant;
 	float StateTime = 0.0f;

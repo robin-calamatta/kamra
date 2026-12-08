@@ -91,6 +91,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Lights")
 	float FlickerRadius = 700.0f;
 
+	/** Chance per light per director tick (4 a second) that it starts a short burst of blinks on its own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Lights", meta = (ClampMin = "0", ClampMax = "1"))
+	float IdleFlickerChance = 0.015f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Director|Audio")
 	TObjectPtr<USoundBase> FlickerSound;
 
@@ -166,6 +170,7 @@ private:
 
 	void TickFlicker(float DeltaSeconds);
 	TArray<float> BaseIntensities;
+	TArray<float> FlickerBurst;
 	float FlickerSoundCooldown = 0.0f;
 
 	float Intensity = 0.0f;

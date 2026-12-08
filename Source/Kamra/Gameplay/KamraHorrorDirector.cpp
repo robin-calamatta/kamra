@@ -124,9 +124,21 @@ void AKamraHorrorDirector::TickFlicker(float DeltaSeconds)
 		}
 		const float Distance = bCreatureOut ? FVector::Dist(Light->GetActorLocation(), Creature->GetActorLocation()) : BIG_NUMBER;
 		const float Nearness = FMath::Clamp(1.0f - Distance / FlickerRadius, 0.0f, 1.0f);
-		// Near the creature the bulb browns out and stutters; otherwise a very rare single blink.
-		const bool bStutter = Nearness > 0.0f ? Random.FRand() < 0.35f + Nearness * 0.5f : Random.FRand() < 0.002f;
-		const float Scale = bStutter ? Random.FRandRange(0.0f, 0.5f) : 1.0f - Nearness * 0.4f;
+		// Near the creature the bulb browns out and stutters. Otherwise old wiring: a constant faint waver, and every
+		// so often a short burst of blinks (a bulb in a burst stays unsteady for a second or two).
+		if (!FlickerBurst.IsValidIndex(Index))
+		{
+			FlickerBurst.SetNumZeroed(FlickerLights.Num());
+		}
+		float& Burst = FlickerBurst[Index];
+		Burst = FMath::Max(0.0f, Burst - DeltaSeconds);
+		if (Burst <= 0.0f && Random.FRand() < IdleFlickerChance)
+		{
+			Burst = Random.FRandRange(0.4f, 1.8f);
+		}
+		const bool bStutter = Nearness > 0.0f ? Random.FRand() < 0.35f + Nearness * 0.5f : (Burst > 0.0f && Random.FRand() < 0.55f);
+		const float Waver = 1.0f - Random.FRandRange(0.0f, 0.12f);
+		const float Scale = bStutter ? Random.FRandRange(0.0f, 0.45f) : Waver * (1.0f - Nearness * 0.4f);
 		Light->GetLightComponent()->SetIntensity(BaseIntensities[Index] * Scale);
 		if (bStutter && FlickerSound && FlickerSoundCooldown <= 0.0f)
 		{

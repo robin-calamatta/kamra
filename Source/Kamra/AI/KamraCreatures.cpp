@@ -66,6 +66,7 @@ AKamraShear::AKamraShear()
 	ArtUpper = TEXT("SM_Shear_Leg");
 	ArtLower = TEXT("SM_Shear_Leg");
 	ArtClaw = TEXT("SM_Shear_Blade");
+	FigureMesh = FSoftObjectPath(TEXT("/Game/Kamra/Meshes/Characters/SM_Shear_Placeholder.SM_Shear_Placeholder"));
 
 	StepSounds = { Sfx(TEXT("SFX_Shear_Step_01")), Sfx(TEXT("SFX_Shear_Step_02")), Sfx(TEXT("SFX_Shear_Step_03")) };
 	ClickSound = Sfx(TEXT("SFX_Shear_Snip_01"));

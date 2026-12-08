@@ -636,47 +636,45 @@ def _latch(rng, f0=1850):
     return nrm(strike(burst(rng, 0.004, 0.0012, hi=9000), metal(rng, f0, 0.06), 0.25))
 
 
-@sound("SFX_Door_Open", use="Hotel room door: handle turn, latch release, long hinge creak, air.")
+DOOR_DB = -17.0  # doors are background detail: quiet, never a bang (Robin, 7 Dec 2026)
+
+
+def _squeak(rng, dur, lo, hi, gain_curve=None):
+    """A thin, light hinge squeak: slow stick-slip glide through high, narrow resonances."""
+    rate = glide(secs(dur), [(0, lo), (0.35, hi), (0.7, hi * 0.8), (1, lo * 0.9)])
+    sq = creak(rng, dur, rate, [(2300, 22, 1), (3500, 26, .55), (5200, 30, .25)], jitter=0.08, grit=0.15,
+               env=gain_curve)
+    return nrm(hp(sq, 900))
+
+
+@sound("SFX_Door_Open", target_db=DOOR_DB,
+       use="Hotel room door, eased open: soft latch click, a light high hinge squeak, a breath of air. Quiet on purpose.")
 def door_open(rng):
-    buf = np.zeros(secs(3.0))
-    for tt in (0.02, 0.07, 0.11):  # handle spindle ticks
-        tick = strike(burst(rng, 0.003, 0.001, hi=8000), metal(rng, 2600 * rng.uniform(.9, 1.1), 0.03), 0.08)
-        place(buf, nrm(tick), tt, 0.15)
-    spring = creak(rng, 0.18, glide(secs(0.18), [(0, 380), (1, 520)]), [(2400, 14, 1), (3900, 18, .6)], jitter=0.05)
-    place(buf, nrm(spring), 0.02, 0.08)
-    place(buf, _latch(rng), 0.24, 0.55)
-    body = strike(lp(burst(rng, 0.01, 0.004), 1500), wood(rng, 92, 0.25), 0.6)
-    place(buf, nrm(body), 0.245, 0.35)
-    rate = glide(secs(1.4), [(0, 28), (0.25, 95), (0.55, 140), (0.8, 80), (1, 45)])
-    hinge = creak(rng, 1.4, rate, [(880, 14, 1), (1650, 16, .7), (2950, 20, .45), (155, 4, .5), (330, 5, .4)],
-                  jitter=0.2)
-    place(buf, nrm(hinge), 0.42, 0.5)
-    m = secs(1.6)
-    place(buf, nrm(lp(white(rng, m), 500) * hump(m)), 0.45, 0.06)
-    return reverb(buf, room_ir(rng, 0.7, hf=0.45), wet=0.22)
+    buf = np.zeros(secs(2.2))
+    tick = strike(burst(rng, 0.003, 0.001, hi=7000), metal(rng, 2500 * rng.uniform(.95, 1.05), 0.025), 0.06)
+    place(buf, nrm(tick), 0.02, 0.08)
+    place(buf, _latch(rng, 1900), 0.16, 0.22)
+    place(buf, _squeak(rng, 0.55, 55, 130), 0.32, 0.32)
+    if rng.uniform() < 0.8:  # a second, smaller chirp as the door settles
+        place(buf, _squeak(rng, 0.22, 70, 110), 0.95, 0.14)
+    m = secs(1.1)
+    place(buf, nrm(lp(white(rng, m), 400) * hump(m)), 0.3, 0.04)
+    return reverb(buf, room_ir(rng, 0.6, hf=0.4), wet=0.18)
 
 
-@sound("SFX_Door_Close", use="Hotel room door: swing, heavy wooden impact, latch catch, frame rattle.")
+@sound("SFX_Door_Close", target_db=DOOR_DB,
+       use="Hotel room door, closed carefully: short light squeak, soft wooden touch, latch catches. Quiet on purpose.")
 def door_close(rng):
-    buf = np.zeros(secs(3.0))
-    m = secs(0.38)
-    whoosh = bp(white(rng, m), 150, 900) * np.linspace(0, 1, m) ** 2
-    place(buf, nrm(whoosh), 0.02, 0.1)
-    c = creak(rng, 0.25, glide(secs(0.25), [(0, 60), (1, 30)]), [(880, 14, 1), (1650, 16, .6), (160, 4, .5)])
-    place(buf, nrm(c), 0.08, 0.2)
-    hit = 0.4
-    thud = strike(lp(burst(rng, 0.012, 0.004), 2200), wood(rng, 74, 0.45), 1.2)
-    place(buf, nrm(thud), hit, 1.0)
-    place(buf, nrm(lp(burst(rng, 0.06, 0.04), 120)), hit, 0.5)
-    place(buf, _latch(rng, 2100), hit + 0.012, 0.5)
-    place(buf, _latch(rng, 2150), hit + 0.031, 0.2)
-    for j in range(4):  # loose frame/escutcheon rattle
-        tick = strike(burst(rng, 0.002, 0.0006, hi=10000), metal(rng, 3300, 0.02), 0.06)
-        place(buf, nrm(tick), hit + 0.05 + j * rng.uniform(0.03, 0.05), 0.12 * 0.7 ** j)
-    return reverb(buf, room_ir(rng, 0.95, hf=0.45), wet=0.3)
+    buf = np.zeros(secs(2.0))
+    place(buf, _squeak(rng, 0.3, 80, 120), 0.02, 0.22)
+    hit = 0.38
+    thud = strike(lp(burst(rng, 0.01, 0.004), 1400), wood(rng, 82, 0.22), 0.6)
+    place(buf, nrm(thud), hit, 0.35)
+    place(buf, _latch(rng, 2100), hit + 0.012, 0.28)
+    return reverb(buf, room_ir(rng, 0.7, hf=0.4), wet=0.2)
 
 
-@sound("SFX_Door_Locked_Rattle", use="Player tries a locked door (Room 312): handle jiggles, bolt knocks the strike plate.")
+@sound("SFX_Door_Locked_Rattle", target_db=-12.0, use="Player tries a locked door (Room 312): handle jiggles, bolt knocks the strike plate.")
 def door_locked_rattle(rng):
     buf = np.zeros(secs(2.2))
     for t0, s, k in ((0.02, 1.0, 3), (0.42, 0.85, 2), (0.70, 1.1, 4), (1.15, 0.9, 3)):
@@ -990,7 +988,7 @@ def glass_break(rng):
     return reverb(buf, room_ir(rng, 0.9, hf=0.7), wet=0.25)
 
 
-@sound("SFX_Hide_Wardrobe", use="Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch.")
+@sound("SFX_Hide_Wardrobe", target_db=-13.0, use="Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch.")
 def hide_wardrobe(rng):
     buf = np.zeros(secs(2.6))
     place(buf, nrm(strike(burst(rng, 0.002, 0.0006), metal(rng, 2700, 0.02), 0.06)), 0.02, 0.2)
@@ -1186,7 +1184,7 @@ def _tip(rng, f=None, g=1.0):
     return g * mix(tip, 0.4 * thud)
 
 
-@sound("SFX_Door_Unlock", use="Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts.")
+@sound("SFX_Door_Unlock", target_db=-12.0, use="Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts.")
 def door_unlock(rng):
     buf = np.zeros(secs(1.6))
     m = secs(0.25)

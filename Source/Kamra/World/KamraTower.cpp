@@ -262,12 +262,17 @@ namespace KamraTowerLocal
 		const FVector2D Across(-S.In.Y, S.In.X);
 		C.Prop(TEXT("SM_Nightstand"), FVector(S.Back.X + Across.X * 125.0f, S.Back.Y + Across.Y * 125.0f, 0), S.BackFacing);
 		float Facing = 0.0f;
+		float WardrobeSide = 0.0f;
 		if (C.R.FRand() < 0.7f)
 		{
-			const FVector2D W = S.SidePoint(C.R.FRand() < 0.5f ? -1.0f : 1.0f, 250.0f, Facing);
+			WardrobeSide = C.R.FRand() < 0.5f ? -1.0f : 1.0f;
+			const FVector2D W = S.SidePoint(WardrobeSide, 250.0f, Facing);
 			C.B.WardrobeHide(FVector(W.X, W.Y, 0), Facing);
 		}
-		const FVector2D Chair = S.SidePoint(1.0f, bSuite ? 520.0f : 300.0f, Facing);
+		// The chair takes the other wall from the wardrobe (they used to share a wall 50 cm apart and overlap).
+		// Suites keep it on +1: their desk is on -1 and the wardrobe is far enough along.
+		const float ChairSide = (!bSuite && WardrobeSide > 0.0f) ? -1.0f : 1.0f;
+		const FVector2D Chair = S.SidePoint(ChairSide, bSuite ? 520.0f : 300.0f, Facing);
 		C.Prop(C.R.FRand() < 0.5f ? TEXT("SM_Armchair") : TEXT("SM_ReadingChair_Wingback"), FVector(Chair.X, Chair.Y, 0), Facing);
 		if (bSuite)
 		{
@@ -277,7 +282,8 @@ namespace KamraTowerLocal
 		}
 		if (C.R.FRand() < 0.35f)
 		{
-			const FVector2D Case = S.Centre() + Across * C.R.FRandRange(-60.0f, 60.0f) + S.In * 40.0f;
+			// At the foot of the bed, clear of it and of the door's swing (the room centre is inside the bed).
+			const FVector2D Case = S.Back - S.In * (bSuite ? 330.0f : 250.0f) + Across * C.R.FRandRange(-60.0f, 60.0f);
 			C.Prop(TEXT("SM_Suitcase_Old"), FVector(Case.X, Case.Y, 0), C.R.FRandRange(0.0f, 360.0f), true);
 		}
 		if (C.R.FRand() < 0.5f) { C.Prop(TEXT("SM_Rug_Oval"), FVector(S.Centre().X, S.Centre().Y, 0.5f), S.BackFacing, true); }

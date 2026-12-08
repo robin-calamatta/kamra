@@ -3,6 +3,7 @@
 #include "AI/KamraStiltwalker.h"
 
 #include "AIController.h"
+#include "Characters/KamraFigureVisuals.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/AudioComponent.h"
@@ -144,6 +145,13 @@ void AKamraStiltwalker::BuildBody()
 			LimbParts.Add(MakePart(*Name, bTip ? ConeMesh.Get() : CylinderMesh.Get()));
 		}
 	}
+
+	// The realistic body: a person-shaped placeholder standing on the feet, facing +X like the creature (kit faces +Y).
+	Figure = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Figure"));
+	Figure->SetupAttachment(BodyRoot);
+	Figure->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+	Figure->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Figure->SetCastShadow(false);
 }
 
 void AKamraStiltwalker::PlaceLimb(UStaticMeshComponent* Limb, const FVector& From, const FVector& To, float Radius)
@@ -223,6 +231,10 @@ void AKamraStiltwalker::AnimateBody(float DeltaSeconds)
 	}
 	BodySquash = FMath::FInterpTo(BodySquash, TargetSquash, DeltaSeconds, 4.0f);
 	BodyRoot->SetRelativeScale3D(FVector(BodyScale, BodyScale, BodySquash * BodyScale));
+	if (bRealFigure)
+	{
+		return; // the realistic body animates itself from our movement
+	}
 
 	const bool bAgitated = State == EKamraCreatureState::Chase || State == EKamraCreatureState::Attack;
 	const float Twitch = bAgitated ? FMath::Sin(WalkPhase * 9.0f) * 6.0f : FMath::Sin(WalkPhase * 0.7f) * 2.0f;
@@ -293,6 +305,21 @@ void AKamraStiltwalker::BeginPlay()
 	Random.GenerateNewSeed();
 
 	ApplyArtBody();
+	if (UKamraFigureVisualsSubsystem::HasFigureFor(this, FName(*FigureMesh.GetAssetName())))
+	{
+		if (UStaticMesh* Placeholder = Cast<UStaticMesh>(FigureMesh.TryLoad()))
+		{
+			// Hide the greybox; the figure subsystem swaps Figure for the realistic body and animates it.
+			bRealFigure = true;
+			Figure->SetStaticMesh(Placeholder);
+			Torso->SetVisibility(false);
+			Head->SetVisibility(false);
+			for (UStaticMeshComponent* Part : LimbParts)
+			{
+				Part->SetVisibility(false);
+			}
+		}
+	}
 	UMaterialInterface* Skin = bArtBody ? nullptr : KamraStilt::LoadIfPresent(KamraStilt::SkinMaterial);
 	UMaterialInterface* Bone = bArtBody ? nullptr : KamraStilt::LoadIfPresent(KamraStilt::BoneMaterial);
 	if (Skin)

@@ -310,7 +310,7 @@ def register(names):
         for mesh in spec["meshes"]:
             v = unreal.KamraFigureVisual()
             v.actor_class = bp.generated_class()
-            v.offset = unreal.Transform(location=[0, 0, 0], rotation=[0, 0, -90], scale=s3)
+            v.offset = unreal.Transform(location=[0, 0, 0], rotation=unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0), scale=s3)
             v.ignore_placeholder_scale = True
             if pose:
                 v.pose = pose
@@ -323,7 +323,7 @@ def register(names):
                 a = unreal.KamraFigureAttachment()
                 a.mesh = prop
                 a.socket = socket
-                a.offset = unreal.Transform(location=[0, 0, 0], rotation=list(rot), scale=[1, 1, 1])
+                a.offset = unreal.Transform(location=[0, 0, 0], rotation=unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]), scale=[1, 1, 1])  # rot is (pitch, yaw, roll)
                 props.append(a)
             v.attachments = props
             figures[mesh] = v

@@ -93,3 +93,24 @@ Enabled the three settings MetaHuman faces need in `Config/DefaultEngine.ini`: `
   - Charlotte: the smallest MetaHuman body is 135 cm, so she is scaled to about 115 cm with adult proportions.
   - Clothing: Core Data has one plain outfit, so period clothing needs assets Robin picks.
   - The Stiltwalker's spider-like extra joints are not possible on a MetaHuman skeleton.
+
+## 2026-12-08 — Figures that are alive, but wrong (Robin: "something is wrong with them")
+
+- The figures lay on their sides: the offset turn was written as a Python list, which Unreal read as roll -90. Kit meshes and MetaHumans both face +Y, so the offset now carries no turn. `Tools/MetaHuman/tune_figures.py` fixes the data; the build scripts are fixed too.
+- The nearest 16 figures get a realistic body. Mapped placeholders never render, so the old low-quality bodies are gone (they used to show past a 12-figure cap).
+- Figures animate from their placeholder's real movement: idle, MetaHuman walk, run.
+- Traits are rolled once per figure (stable per actor), tuned per character in `tune_figures.py`:
+  - half the face collapsed: the left facial joints are hidden;
+  - a stuttering gait that halts dead and then snaps on;
+  - going face-down along the floor when it starts to move;
+  - freezing mid-motion while watched;
+  - turning to stare at you only while your back is turned.
+- The Stiltwalker and Shear now use their MetaHuman bodies: the greybox parts are hidden when DA_FigureVisuals maps their placeholder.
+- Outfits are tinted to period staff and guest colours, worn and dirty. The geometry is still MetaHuman's one shirt and shorts; real uniforms, dresses and suits need outfit assets Robin chooses.
+
+## 2026-12-08 — Quieter doors, more flicker, furniture fixes
+
+- Door open/close are now about 14 dB quieter, with a soft latch and a light hinge squeak instead of a heavy creak and slam. Locked rattle, unlock and wardrobe are quieter too.
+- Lights waver slightly all the time, and each one now and then blinks in a short burst (`IdleFlickerChance`, about every 17 s per light). Near the creature they stutter as before.
+- Guest rooms: the chair no longer goes on the wardrobe's wall (they overlapped), and the suitcase sits at the foot of the bed instead of inside it. Found by a bounds scan of L_Hotel.
+

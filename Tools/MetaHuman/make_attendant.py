@@ -308,7 +308,7 @@ def register_figure():
     visual = unreal.KamraFigureVisual()
     visual.actor_class = bp.generated_class()
     # Placeholders face +X; MetaHumans face +Y. Both stand on their pivot.
-    visual.offset = unreal.Transform(location=[0, 0, 0], rotation=[0, 0, -90], scale=[1, 1, 1])
+    visual.offset = unreal.Transform(location=[0, 0, 0], rotation=unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0), scale=[1, 1, 1])
     visual.ignore_placeholder_scale = True
     figures = data.get_editor_property("figures")
     figures["SM_Attendant"] = visual

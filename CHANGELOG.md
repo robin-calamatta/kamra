@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### People and creatures that are wrong (feature/metahuman-attendant)
+- **Fixed:** realistic figures no longer lie on their sides; the old low-quality bodies no longer show.
+- **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.
+- **The Stiltwalker and Shear** are now realistic: a gaunt 2.7 m grey man and a hunched man with blades.
+- **Period colours** on every outfit, worn and dirty.
+- **Quieter doors** with a light squeak; **lights flicker** more on their own; guest-room furniture no longer overlaps.
+
 ### Room nightmares, the grounds, people (feature/room-nightmares)
 - **Every open guest room is its own nightmare.** Walk in: the door slams and locks, the lamps die, the walls bleed and breathe, the furniture lifts, and the room becomes that night. No second door.
 - **Three seals per room** (lock with blood-written numbers, the portrait that stopped watching, give back what was taken, candles in order). Each seal reads you a voiced fragment of the Bellwether's history; the last gives you the key. 36 fragments, 12 owners, 12 looks.

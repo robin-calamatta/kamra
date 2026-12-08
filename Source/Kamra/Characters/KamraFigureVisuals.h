@@ -7,6 +7,8 @@
 // actor attached in its place and stops the placeholder from rendering. No data asset or no entry = nothing changes.
 //
 // The replacement is presentation only: no collision, follows the placeholder, and copies its visibility every frame.
+// It also animates from the placeholder's motion (idle / walk / run) and carries the "wrong" traits: a collapsed half
+// face, a stuttering gait, crawling face-down, freezing while watched, and turning to stare while your back is turned.
 
 #pragma once
 
@@ -68,6 +70,53 @@ struct FKamraFigureVisual
 	/** Props attached to the body (no collision). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
 	TArray<FKamraFigureAttachment> Attachments;
+
+	// ---- Movement: the placeholder's own motion picks the loop (gameplay code only ever moves the placeholder).
+
+	/** Played while the figure moves (none = keep Pose). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TSoftObjectPtr<UAnimationAsset> WalkPose;
+
+	/** Played while it moves fast (none = WalkPose, faster). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TSoftObjectPtr<UAnimationAsset> RunPose;
+
+	/** Ground speed (cm/s) the walk loop was authored at; the play rate follows the real speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion", meta = (ClampMin = "1"))
+	float WalkLoopSpeed = 140.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion", meta = (ClampMin = "1"))
+	float RunLoopSpeed = 380.0f;
+
+	/** Above this speed (cm/s) the run loop plays. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion", meta = (ClampMin = "1"))
+	float RunAbove = 300.0f;
+
+	// ---- "Something is wrong with them". Chances are rolled once per figure (stable per placeholder actor name).
+
+	/** Chance the left half of the face has collapsed away. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong", meta = (ClampMin = "0", ClampMax = "1"))
+	float HalfFaceChance = 0.0f;
+
+	/** Chance it moves wrongly: halts dead mid-motion, then snaps on too fast. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong", meta = (ClampMin = "0", ClampMax = "1"))
+	float StutterChance = 0.0f;
+
+	/** Chance, each time it starts moving, that it goes face-down along the floor instead of walking. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong", meta = (ClampMin = "0", ClampMax = "1"))
+	float CrawlChance = 0.0f;
+
+	/** While you are not looking it turns to face you, so you always find it staring. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong")
+	bool bStareWhenUnseen = false;
+
+	/** Its animation stops dead while you look at it (statue rules). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong")
+	bool bFreezeWhenWatched = false;
+
+	/** Idle loop speed: below 1 is slow and heavy, like something only pretending to breathe. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion", meta = (ClampMin = "0"))
+	float IdleRate = 1.0f;
 };
 
 /** Placeholder mesh name -> realistic figure. Lives at /Game/Kamra/Characters/DA_FigureVisuals. */
@@ -85,9 +134,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
 	bool bEnabled = true;
 
-	/** Hard cap on live replacements: MetaHumans are heavy and this machine has 16 GB. Extra figures stay placeholders. */
+	/** Live replacements at once, nearest the player first: MetaHumans are heavy. Placeholders never render while mapped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure", meta = (ClampMin = "0"))
-	int32 MaxLiveFigures = 12;
+	int32 MaxLiveFigures = 16;
 };
 
 UCLASS()
@@ -111,11 +160,12 @@ public:
 
 	int32 NumLiveFigures() const { return Applied.Num(); }
 
+	/** Does the data asset give this placeholder mesh a realistic figure? (Creatures use it to drop their greybox body.) */
+	static bool HasFigureFor(const UObject* WorldContext, FName MeshName);
+
 private:
-	struct FApplied
+	struct FPlaceholder
 	{
-		TWeakObjectPtr<AActor> Replacement;
-		FName MeshName;
 		bool bCastShadow = true;
 		bool bRenderInMainPass = true;
 		bool bRenderInDepthPass = true;
@@ -123,15 +173,44 @@ private:
 		bool bVisibleInReflectionCaptures = true;
 	};
 
+	enum class EMotion : uint8 { Idle, Walk, Run };
+
+	struct FApplied
+	{
+		TWeakObjectPtr<AActor> Replacement;
+		TWeakObjectPtr<class USkeletalMeshComponent> Body;
+		FName MeshName;
+		FTransform Offset;
+		FVector LastLocation = FVector::ZeroVector;
+		float Speed = 0.0f;
+		EMotion Motion = EMotion::Idle;
+		bool bStutter = false;
+		bool bCrawlNow = false;
+		bool bWatched = false;
+		float WatchTimer = 0.0f;
+		float StutterTimer = 0.0f;
+		float StutterHold = 0.0f;
+		float StutterRate = 1.0f;
+		float StareYaw = 0.0f;
+		FRandomStream Random;
+	};
+
 	void OnActorSpawned(AActor* Actor);
-	void ConsiderComponent(UStaticMeshComponent* Component);
+	void Hide(UStaticMeshComponent* Component);
+	void Restore(UStaticMeshComponent* Component);
 	void Apply(UStaticMeshComponent* Component, FName MeshName, const FKamraFigureVisual& Visual);
-	void Remove(UStaticMeshComponent* Component, FApplied& Entry, bool bRestorePlaceholder);
+	void Remove(FApplied& Entry);
 	void SyncVisibility(UStaticMeshComponent* Component, AActor* Replacement) const;
+	void TickFigure(UStaticMeshComponent* Component, FApplied& Entry, float DeltaSeconds);
+	void PlayLoop(FApplied& Entry, const FKamraFigureVisual& Visual, EMotion Motion);
+	bool ViewPoint(FVector& Eye, FRotator& View) const;
+	bool IsWatched(const UStaticMeshComponent* Component, const FApplied& Entry) const;
 
 	UPROPERTY()
 	TObjectPtr<UKamraFigureVisualsData> Data;
 
+	/** Every mapped placeholder seen, with its own render flags (it is hidden while mapped). */
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FPlaceholder> Known;
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FApplied> Applied;
 	TMap<FName, TSubclassOf<AActor>> LoadedClasses;
 	FDelegateHandle SpawnHandle;
