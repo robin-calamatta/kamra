@@ -130,6 +130,130 @@ def tune_outfits():
         unreal.log(f"KAMRA_TUNE: {name}: {n} outfit materials tinted")
 
 
+
+
+
+# ---------------------------------------------------------------- condition: who is clean, who is dead
+# Clothes get blood (fresh, old), grime and tears through the garment's print slots (masks from
+# Tools/Textures/make_cloth_stains.py: R fresh blood, G old blood / grime, B tears); skin gets a pallor.
+STAINS = "/Game/Kamra/Textures"
+SKIN = {  # Basecolor multiply, scatter (blood flush) multiply
+    "clean": ((1.0, 1.0, 1.0), (1.0, 1.0, 1.0)),
+    "pallid": ((0.9, 0.9, 0.92), (0.75, 0.75, 0.8)),
+    "dead": ((0.7, 0.74, 0.8), (0.35, 0.35, 0.45)),
+    "drowned": ((0.6, 0.72, 0.8), (0.3, 0.4, 0.55)),
+}
+# character -> skin, graphic stain no. (0 none), graphic strength, tile no. (0 none), tile strength, wet
+CONDITION = {
+    "Attendant": ("pallid", 0, 0.0, 0, 0.0, False),      # unnervingly pristine
+    "Bellman": ("dead", 1, 1.0, 1, 0.6, False),          # sprayed, dirty cuffs
+    "Waitress": ("dead", 2, 1.0, 0, 0.0, False),         # blood down the front
+    "HollowGuestA": ("dead", 0, 0.0, 2, 0.9, False),     # 1955: ballroom dust and soot
+    "HollowGuestB": ("pallid", 3, 0.7, 1, 0.4, False),
+    "Charlotte": ("pallid", 0, 0.0, 2, 0.35, False),     # a clean nightdress, dirt at the hem
+    "BathGhost": ("drowned", 0, 0.0, 0, 0.0, True),
+    "Groundskeeper": ("clean", 2, 0.5, 2, 1.0, False),   # mud, and something on his hands
+    "Arthur": ("clean", 0, 0.0, 2, 0.3, False),
+    "Evelyn": ("clean", 0, 0.0, 0, 0.0, False),
+    "Harrow": ("pallid", 0, 0.0, 0, 0.0, False),
+    "Daniel": ("clean", 0, 0.0, 0, 0.0, False),
+    "Stiltwalker": ("dead", 3, 1.0, 1, 1.0, False),
+    "Shear": ("dead", 1, 1.0, 1, 1.0, False),            # soaked
+    "Drowned": ("drowned", 0, 0.0, 2, 0.6, True),
+}
+FRESH, OLD, TORN, GRIME = (0.16, 0.004, 0.004), (0.06, 0.022, 0.01), (0.008, 0.006, 0.006), (0.035, 0.028, 0.02)
+
+
+def _set(mi, kind, name, value):
+    mel = unreal.MaterialEditingLibrary
+    try:
+        if kind == "V":
+            mel.set_material_instance_vector_parameter_value(mi, name, unreal.LinearColor(value[0], value[1], value[2], 1.0))
+        elif kind == "S":
+            mel.set_material_instance_scalar_parameter_value(mi, name, float(value))
+        else:
+            mel.set_material_instance_texture_parameter_value(mi, name, value)
+    except Exception as e:
+        unreal.log_warning(f"KAMRA_TUNE: {mi.get_name()} {name}: {e}")
+
+
+def _instances(folder):
+    if not unreal.EditorAssetLibrary.does_directory_exist(folder):
+        return []
+    out = []
+    for path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        a = unreal.load_asset(path.split(".")[0])
+        if isinstance(a, unreal.MaterialInstanceConstant):
+            out.append(a)
+    return out
+
+
+def tune_condition():
+    mel = unreal.MaterialEditingLibrary
+    for name, (skin, gfx, gstr, tile, tstr, wet) in CONDITION.items():
+        base = f"{BUILT}/MH_{name}"
+        n = 0
+        for mi in _instances(f"{base}/Clothing"):
+            names = [str(p) for p in mel.get_texture_parameter_names(mi)]
+            if "PrintGraphicMap" in names:
+                if gfx:
+                    _set(mi, "T", "PrintGraphicMap", unreal.load_asset(f"{STAINS}/T_Stain_Graphic_{gfx:02d}"))
+                _set(mi, "S", "PrintGraphicStrength", gstr)
+                _set(mi, "V", "PrintGraphicColorA", FRESH)
+                _set(mi, "V", "PrintGraphicColorB", OLD)
+                _set(mi, "V", "PrintGraphicColorC", TORN)
+            if "Print1Map" in names:
+                if tile:
+                    _set(mi, "T", "Print1Map", unreal.load_asset(f"{STAINS}/T_Stain_Tile_{tile:02d}"))
+                _set(mi, "S", "Print1Strength", tstr)
+                _set(mi, "S", "Print1Tiling", 2.0)
+                _set(mi, "V", "Print1ColorA", OLD)
+                _set(mi, "V", "Print1ColorB", GRIME)
+                _set(mi, "V", "Print1ColorC", TORN)
+            if wet:
+                _set(mi, "S", "C_roughness value", 0.3)
+                _set(mi, "S", "RoughnessMap_MultValue", 0.45)
+            mel.update_material_instance(mi)
+            unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+            n += 1
+        k = 0
+        colour, scatter = SKIN[skin]
+        for folder in (f"{base}/Body/Materials", f"{base}/Face/Materials"):
+            for mi in _instances(folder):
+                vec = [str(p) for p in mel.get_vector_parameter_names(mi)]
+                if "Basecolor Global Multiply Post-Bake" in vec:
+                    _set(mi, "V", "Basecolor Global Multiply Post-Bake", colour)
+                    if "Scatter Color Global Multiply (PT) Post-Bake" in vec:
+                        _set(mi, "V", "Scatter Color Global Multiply (PT) Post-Bake", scatter)
+                    mel.update_material_instance(mi)
+                    unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+                    k += 1
+        unreal.log(f"KAMRA_TUNE: {name}: condition {skin}, {n} clothing / {k} skin materials")
+
+
+def import_stains():
+    import os
+    src = os.path.join(unreal.Paths.project_dir(), "SourceAssets", "Generated", "Textures")
+    names = [f"T_Stain_Graphic_{i:02d}" for i in range(1, 4)] + [f"T_Stain_Tile_{i:02d}" for i in range(1, 3)]
+    tasks = []
+    for n in names:
+        t = unreal.AssetImportTask()
+        t.filename = os.path.join(src, n + ".png")
+        t.destination_path = STAINS
+        t.destination_name = n
+        t.replace_existing = True
+        t.automated = True
+        tasks.append(t)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for n in names:
+        tex = unreal.load_asset(f"{STAINS}/{n}")
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+        unreal.EditorAssetLibrary.save_loaded_asset(tex, only_if_is_dirty=False)
+
+
 tune_data()
 tune_outfits()
+import_stains()
+tune_condition()
 unreal.log("KAMRA_TUNE: RESULT ok")
