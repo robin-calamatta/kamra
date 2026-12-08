@@ -102,7 +102,12 @@ struct FKamraFigureVisual
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong", meta = (ClampMin = "0", ClampMax = "1"))
 	float StutterChance = 0.0f;
 
-	/** Chance, each time it starts moving, that it goes face-down along the floor instead of walking. */
+	/** A real crawl loop (on all fours / dragging itself). Without one a figure never crawls: tipping a walking body
+	 *  over just looked like it had fallen and was sliding along the floor. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TSoftObjectPtr<UAnimationAsset> CrawlPose;
+
+	/** Chance, each time it starts moving, that it crawls instead of walking (needs CrawlPose). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Wrong", meta = (ClampMin = "0", ClampMax = "1"))
 	float CrawlChance = 0.0f;
 

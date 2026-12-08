@@ -39,11 +39,6 @@ namespace KamraFigures
 			&& !Component->GetOwner()->ActorHasTag(TEXT("KamraFigureReplacement"));
 	}
 
-	/** MetaHumans face +Y like the kit, so the offset carries no turn; this is the extra tilt for crawling. */
-	static FQuat FaceDownTilt()
-	{
-		return FQuat(FVector::XAxisVector, FMath::DegreesToRadians(-82.0f)); // head (+Z) goes forward (+Y)
-	}
 }
 
 bool UKamraFigureVisualsSubsystem::HasFigureFor(const UObject* WorldContext, FName MeshName)
@@ -446,7 +441,8 @@ void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureV
 		return;
 	}
 	UAnimationAsset* Anim = nullptr;
-	if (Motion == EMotion::Run) { Anim = Visual.RunPose.LoadSynchronous(); }
+	if (Entry.bCrawlNow && Motion != EMotion::Idle) { Anim = Visual.CrawlPose.LoadSynchronous(); }
+	if (!Anim && Motion == EMotion::Run) { Anim = Visual.RunPose.LoadSynchronous(); }
 	if (!Anim && Motion != EMotion::Idle) { Anim = Visual.WalkPose.LoadSynchronous(); }
 	if (!Anim) { Anim = Visual.Pose.LoadSynchronous(); }
 	if (!Anim)
@@ -576,14 +572,14 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	EMotion Wanted = EMotion::Idle;
 	if (Entry.Speed > KamraFigures::MovingAbove && !Visual->WalkPose.IsNull())
 	{
-		Wanted = (Entry.Speed > Visual->RunAbove && !Visual->RunPose.IsNull()) ? EMotion::Run : EMotion::Walk;
+		Wanted = (Entry.Speed > Visual->RunAbove && !Visual->RunPose.IsNull() && !Entry.bCrawlNow) ? EMotion::Run : EMotion::Walk;
 	}
 	if (Wanted != Entry.Motion)
 	{
 		if (Entry.Motion == EMotion::Idle && Wanted != EMotion::Idle && !bOwnBody)
 		{
 			// Starting to move: sometimes it drops and goes along the floor instead. It stays down until it next moves.
-			Entry.bCrawlNow = Entry.Random.FRand() < Visual->CrawlChance;
+			Entry.bCrawlNow = !Visual->CrawlPose.IsNull() && Entry.Random.FRand() < Visual->CrawlChance;
 		}
 		PlayLoop(Entry, *Visual, Wanted);
 	}
@@ -592,7 +588,6 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	float Rate = Visual->IdleRate;
 	if (Entry.Motion == EMotion::Walk) { Rate = FMath::Clamp(Entry.Speed / Visual->WalkLoopSpeed, 0.35f, 2.4f); }
 	if (Entry.Motion == EMotion::Run) { Rate = FMath::Clamp(Entry.Speed / Visual->RunLoopSpeed, 0.5f, 2.2f); }
-	if (Entry.bCrawlNow && Entry.Motion != EMotion::Idle) { Rate *= 0.6f; } // a slow, dragging pull along the floor
 	if (Entry.bStutter)
 	{
 		if (Entry.StutterHold > 0.0f)
@@ -634,11 +629,6 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	}
 	FQuat Rotation = FQuat(FVector::ZAxisVector, FMath::DegreesToRadians(Entry.StareYaw)) * Entry.Offset.GetRotation();
 	FVector Offset = Entry.Offset.GetLocation();
-	if (Entry.bCrawlNow)
-	{
-		Rotation = Rotation * KamraFigures::FaceDownTilt();
-		Offset.Z += 14.0f;
-	}
 	if (USceneComponent* Root = Replacement->GetRootComponent())
 	{
 		if (!Root->GetRelativeRotation().Quaternion().Equals(Rotation, 1e-4f) || !Root->GetRelativeLocation().Equals(Offset, 0.1f))
