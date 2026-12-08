@@ -2,6 +2,8 @@
 
 #include "Debug/KamraPhotoTour.h"
 
+#include "AI/KamraCreatures.h"
+#include "Game/KamraHub.h"
 #include "Camera/CameraActor.h"
 #include "Components/SpotLightComponent.h"
 #include "GameFramework/HUD.h"
@@ -157,6 +159,31 @@ void AKamraPhotoTour::BeginPlay()
 					if (Len > BestLen) { BestLen = Len; Best = Got; }
 				}
 				Views.Add({ FString::Printf(TEXT("Chalk_%d"), ++N), Best, C });
+			}
+		}
+		if (!bTitleMode)
+		{
+			// The people: up to eight figures (watchers, guests, staff) and the night manager, from a few metres in front.
+			int32 F = 0;
+			for (TActorIterator<AActor> It(GetWorld()); It && F < 8; ++It)
+			{
+				const bool bFigure = It->IsA<AKamraWatcher>() || It->IsA<AKamraAttendant>() || It->IsA<AKamraHollowGuest>();
+				if (!bFigure || It->IsHidden()) { continue; }
+				// Stand where there is room: of eight bearings (front first), the longest clear line from its head.
+				const FVector Head = It->GetActorLocation() + FVector(0, 0, 140.0f);
+				FCollisionQueryParams Q(TEXT("FigureShot"), false, *It);
+				FVector Best = Head + It->GetActorForwardVector() * 200.0f;
+				float BestLen = -1.0f;
+				for (int32 K = 0; K < 8; ++K)
+				{
+					const FVector Dir = It->GetActorForwardVector().RotateAngleAxis(45.0f * K, FVector::UpVector);
+					const FVector Want = Head + Dir * 320.0f + FVector(0, 0, 15.0f);
+					FHitResult Hit;
+					const FVector Got = GetWorld()->LineTraceSingleByChannel(Hit, Head, Want, ECC_Visibility, Q) ? Head + (Hit.Location - Head) * 0.85f : Want;
+					const float Len = FVector::Dist(Head, Got) - K * 5.0f; // prefer the front when it is nearly as good
+					if (Len > BestLen) { BestLen = Len; Best = Got; }
+				}
+				Views.Add({ FString::Printf(TEXT("Figure_%d_%s"), ++F, *It->GetClass()->GetName()), Best, Head - FVector(0, 0, 30.0f) });
 			}
 		}
 		if (!bTitleMode)

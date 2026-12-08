@@ -136,7 +136,7 @@ public:
 
 	/** Live replacements at once, nearest the player first: MetaHumans are heavy. Placeholders never render while mapped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure", meta = (ClampMin = "0"))
-	int32 MaxLiveFigures = 16;
+	int32 MaxLiveFigures = 8;
 };
 
 UCLASS()
@@ -179,6 +179,10 @@ private:
 	{
 		TWeakObjectPtr<AActor> Replacement;
 		TWeakObjectPtr<class USkeletalMeshComponent> Body;
+		TArray<TWeakObjectPtr<class USceneComponent>> Grooms;
+		TArray<TWeakObjectPtr<class USkinnedMeshComponent>> Skins;
+		bool bNear = true;
+		float LodTimer = 0.0f;
 		FName MeshName;
 		FTransform Offset;
 		FVector LastLocation = FVector::ZeroVector;
@@ -212,6 +216,9 @@ private:
 	/** Every mapped placeholder seen, with its own render flags (it is hidden while mapped). */
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FPlaceholder> Known;
 	TMap<TWeakObjectPtr<UStaticMeshComponent>, FApplied> Applied;
+	/** Loaded figure classes. A UPROPERTY so the garbage collector keeps them: a plain map let a class be collected
+	 *  once its last figure was retired, and the next spawn of it crashed. */
+	UPROPERTY(Transient)
 	TMap<FName, TSubclassOf<AActor>> LoadedClasses;
 	FDelegateHandle SpawnHandle;
 	float SweepTimer = 0.0f;

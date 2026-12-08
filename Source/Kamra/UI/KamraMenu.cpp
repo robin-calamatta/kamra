@@ -271,7 +271,7 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	const float TextWidth = Width - Pad * 2.0f;
 	const float BodyScale = Scale * 0.82f;
 	const float BodyLH = 29.0f * Scale;
-	const float FootScale = Scale * 0.7f;
+	const float FootScale = Scale * 0.85f;
 	const float FootLH = 24.0f * Scale;
 	const TArray<FString> BodyLines = WrapText(Page->Body, TextWidth, BodyScale, KamraType::Regular);
 	const TArray<FString> FootLines = WrapText(Page->Footer, TextWidth, FootScale, KamraType::Light);
@@ -280,16 +280,12 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	const float Height = HeaderH + BodyH + VisibleCount * LineH + 26.0f * Scale + (FootLines.Num() > 0 ? 18.0f * Scale + FootLines.Num() * FootLH : 0.0f);
 
 	// The sheet: dark and quiet, a thin accent rule along the top, fading out to the right so it never looks like a box.
-	const int32 Bands = 12;
-	for (int32 Band = 0; Band < Bands; ++Band)
-	{
-		const float T = static_cast<float>(Band) / Bands;
-		Box(Canvas, X + Width * T, Y, Width / Bands + 1.0f, Height, Paper * FLinearColor(1, 1, 1, FMath::Lerp(1.0f, 0.45f, T * T)));
-	}
+	// One smooth sheet (translucent bands showed seams at their edges).
+	Box(Canvas, X, Y, Width, Height, Paper);
 	Box(Canvas, X, Y, Width, FMath::Max(1.0f, 1.5f * Scale), Accent * FLinearColor(1, 1, 1, 0.8f));
 
 	// Title: light, widely spaced capitals.
-	KamraType::Draw(Canvas, Page->Title.ToString().ToUpper(), X + Pad, Y + 26.0f * Scale, Accent, Scale * 0.72f, KamraType::Regular, 260, false);
+	KamraType::Draw(Canvas, Page->Title.ToString().ToUpper(), X + Pad, Y + 26.0f * Scale, Accent, Scale * 0.95f, KamraType::Regular, 220, false);
 
 	float LineY = Y + HeaderH;
 	for (const FString& BodyLine : BodyLines)

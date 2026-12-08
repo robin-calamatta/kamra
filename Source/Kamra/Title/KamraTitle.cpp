@@ -436,7 +436,7 @@ void AKamraTitleHUD::DrawHUD()
 		{
 			const float A = FMath::Clamp(FMath::Min(CreditsTime - Start, End - CreditsTime) / 0.8f, 0.0f, 1.0f);
 			if (A <= 0.0f) { return; }
-			KamraType::DrawCentred(Canvas, Text, W * 0.5f, Y, FLinearColor(C.R, C.G, C.B, A), Scale * 0.8f * UIScale, KamraType::Light, 420, false);
+			KamraType::DrawCentred(Canvas, Text, W * 0.5f, Y, FLinearColor(C.R, C.G, C.B, A), Scale * 1.9f * UIScale, KamraType::Light, 420, false);
 		};
 		const FLinearColor Bone(0.85f, 0.82f, 0.74f);
 		Line(TEXT("ROBIN CALAMATTA"), H * 0.44f, 2.0f, 0.5f, 4.2f, Bone);
@@ -484,16 +484,16 @@ void AKamraTitleHUD::DrawHUD()
 	{
 		const float Lift = Flash > 0.0f ? 0.25f * FMath::Clamp(Flash / 0.35f, 0.0f, 1.0f) : 0.0f;
 		const FLinearColor Bone(0.86f + Lift, 0.83f + Lift, 0.76f + Lift, Appear);
-		const FVector2D Mark = KamraType::DrawCentred(Canvas, TEXT("KAMRA"), W * 0.5f, H * 0.15f, Bone, 4.4f * UIScale, KamraType::Light, 900, true);
+		const FVector2D Mark = KamraType::DrawCentred(Canvas, TEXT("KAMRA"), W * 0.5f, H * 0.15f, Bone, 12.0f * UIScale, KamraType::Light, 420, true);
 		const float Rule = Mark.X * 0.62f * FMath::Clamp((TitleTime - 0.6f) / 1.8f, 0.0f, 1.0f);
 		DrawRect(FLinearColor(0.55f, 0.03f, 0.03f, 0.85f * Appear), (W - Rule) * 0.5f, H * 0.15f + Mark.Y + 6.0f * UIScale, Rule, FMath::Max(1.0f, 2.0f * UIScale));
 		if (Appear > 0.5f)
 		{
 			const float SubA = (Appear - 0.5f) * 2.0f;
-			KamraType::DrawCentred(Canvas, TEXT("EVERY GUEST IS EXPECTED"), W * 0.5f, H * 0.15f + Mark.Y + 26.0f * UIScale,
-				FLinearColor(0.68f, 0.64f, 0.57f, SubA), 0.62f * UIScale, KamraType::Light, 620, false);
+			KamraType::DrawCentred(Canvas, TEXT("EVERY GUEST IS EXPECTED"), W * 0.5f, H * 0.15f + Mark.Y + 24.0f * UIScale,
+				FLinearColor(0.68f, 0.64f, 0.57f, SubA), 1.15f * UIScale, KamraType::Light, 520, false);
 			KamraType::DrawCentred(Canvas, TEXT("© 2026 ROBIN CALAMATTA"), W * 0.5f, H - 46.0f * UIScale,
-				FLinearColor(0.45f, 0.42f, 0.38f, 0.7f * SubA), 0.46f * UIScale, KamraType::Light, 300, false);
+				FLinearColor(0.45f, 0.42f, 0.38f, 0.7f * SubA), 0.9f * UIScale, KamraType::Light, 300, false);
 		}
 	}
 	if (Menu.IsOpen() && !bLeaving)

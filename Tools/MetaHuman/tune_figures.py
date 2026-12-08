@@ -102,7 +102,7 @@ def tune_data():
     if "SM_Daniel_Head" not in [str(k) for k in figs.keys()]:
         figs[unreal.Name("SM_Daniel_Head")] = unreal.KamraFigureVisual()
     da.set_editor_property("figures", figs)
-    da.set_editor_property("max_live_figures", 16)
+    da.set_editor_property("max_live_figures", 8)
     unreal.EditorAssetLibrary.save_loaded_asset(da, only_if_is_dirty=False)
     unreal.log(f"KAMRA_TUNE: data saved ({len(figs)} entries)")
 

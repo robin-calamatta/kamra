@@ -398,6 +398,20 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		UE_LOG(LogKamraFigures, Log, TEXT("Figure %s on %s: half face (%d joints)."), *MeshName.ToString(), *GetNameSafe(Component->GetOwner()), Hidden);
 	}
 
+	// Remember the costly parts so distant figures can drop them (hair grooms; top skeletal LODs).
+	TInlineComponentArray<USceneComponent*> Scene(Replacement);
+	for (USceneComponent* Part : Scene)
+	{
+		if (Part->GetClass()->GetName().Contains(TEXT("Groom")))
+		{
+			Entry.Grooms.Add(Part);
+		}
+		else if (USkinnedMeshComponent* Skin = Cast<USkinnedMeshComponent>(Part))
+		{
+			Entry.Skins.Add(Skin);
+		}
+	}
+
 	PlayLoop(Entry, Visual, EMotion::Idle);
 
 	for (const FKamraFigureAttachment& Attachment : Visual.Attachments)
@@ -452,7 +466,12 @@ void UKamraFigureVisualsSubsystem::Remove(FApplied& Entry)
 {
 	if (AActor* Replacement = Entry.Replacement.Get())
 	{
-		Replacement->Destroy();
+		// Not Destroy() here: this runs inside the subsystem's tick, and tearing a MetaHuman down mid-frame (its anim,
+		// grooms and rig) crashed the game. Hide it now; the engine destroys it on its own schedule a moment later.
+		Replacement->SetActorHiddenInGame(true);
+		Replacement->SetActorTickEnabled(false);
+		Replacement->SetLifeSpan(0.2f);
+		UE_LOG(LogKamraFigures, Verbose, TEXT("Figure %s retired."), *Entry.MeshName.ToString());
 	}
 	Entry.Replacement.Reset();
 }
@@ -515,6 +534,28 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	if (!Replacement || !Body || !Visual || DeltaSeconds <= 0.0f)
 	{
 		return;
+	}
+
+	// Video memory is tight: past about 12 m a figure loses its hair grooms and its two top levels of detail.
+	Entry.LodTimer -= DeltaSeconds;
+	if (Entry.LodTimer <= 0.0f)
+	{
+		Entry.LodTimer = 0.5f;
+		FVector Eye;
+		FRotator View;
+		const bool bNear = !ViewPoint(Eye, View) || FVector::DistSquared(Eye, Component->GetComponentLocation()) < FMath::Square(1200.0f);
+		if (bNear != Entry.bNear)
+		{
+			Entry.bNear = bNear;
+			for (const TWeakObjectPtr<USceneComponent>& Groom : Entry.Grooms)
+			{
+				if (USceneComponent* G = Groom.Get()) { G->SetVisibility(bNear); }
+			}
+			for (const TWeakObjectPtr<USkinnedMeshComponent>& Skin : Entry.Skins)
+			{
+				if (USkinnedMeshComponent* S = Skin.Get()) { S->SetForcedLOD(bNear ? 0 : 3); } // 0 = automatic; 3 = LOD 2
+			}
+		}
 	}
 
 	// How fast is the placeholder really going? (Ignore teleports: a watcher's step happens while you can't see it.)
