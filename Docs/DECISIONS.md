@@ -130,3 +130,16 @@ The line carries a floor hint ("two floors up"). A faint diamond, or a chevron a
 - While it loads, red blood splatters (6 generated) land across the plate one after another, swell on impact and darken as they dry. The photograph slowly pushes in, with a typewriter "LOADING..." in the corner.
 - Every level change now goes through `UKamraLoadingScreen::OpenLevel`. The plate is drawn as a game-viewport widget, so it shows when you Play in the editor too; the old movie-player screen never appeared there. Timing: about 1.4 s before the level opens, then 2.2 s after it has loaded, then a fade. A packaged build also runs it through the movie player during the load itself.
 
+## 2026-12-08 — Polish pass (Robin: "more professionally made", all six areas)
+
+- **Typography:** new `UI/KamraType`. Canvas text used to be rasterised at 24 px and stretched, so it blurred; now each line is drawn at its real size, in engine Roboto (Apache 2.0, Light/Regular/Bold/Italic), with a soft shadow and letter-spacing for capitals. Used by the HUD, menus, cards and title.
+- **Menus:** no ">" cursor and no flat box. The sheet fades to the right under a thin accent rule. The selection is a soft band with a short accent bar. Titles are spaced capitals and settings values are right-aligned. Registration cards get drawn tick boxes.
+- **Title:** the bubble-letter blood logo is replaced by a thin, widely spaced KAMRA wordmark in bone, with a red rule drawn out beneath it and the tagline under that. The snow is a blizzard of streaks, not a starfield.
+- **HUD:** the interaction key is a key cap. Night cards are light spaced capitals with a growing rule and an italic subtitle. The fear trace no longer sits on screen permanently: no label, no bar, and it fades in only when you are frightened.
+- **Sound mix:** every sound used to peak at -3 dB. The `MIX` table in `generate_audio.py` now masters by role: stings -3, creatures -4 to -14, your actions -8 to -12, foley and UI -13 to -18, footsteps -14/-16, room detail -20. All 130 sounds were reimported, and existing assets keep their settings.
+- **Lighting:** one grade in every map. Slower eye adaptation, soft bloom, no lens flares or fringing, light motion blur, warm highlights, cool shadows and a touch more contrast.
+- **Opening:** you hear the drive (new engine, wipers and a dying radio) instead of reading captions that describe it. The two story lines are centred titles over the dark. Sound captions are never read aloud. One quiet line of keys follows a little later.
+- **Transitions:** level changes go through the loading screen (earlier entry). Deaths were already staged.
+
+Not yet seen running: testing is paused. A font with more period character (an OFL typewriter or serif face) would need Robin to choose and download it.
+

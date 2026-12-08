@@ -2,6 +2,7 @@
 
 #include "UI/KamraMenu.h"
 
+#include "UI/KamraType.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -211,10 +212,10 @@ void AKamraMenuHUD::OnMenuOpenChanged(bool bOpen)
 namespace
 {
 	/** Greedy word wrap of Text to MaxWidth pixels (respects explicit newlines). */
-	TArray<FString> WrapText(UCanvas* Canvas, UFont* Font, const FText& Text, float MaxWidth, float Scale)
+	TArray<FString> WrapText(const FText& Text, float MaxWidth, float Scale, FName Face)
 	{
 		TArray<FString> Out;
-		if (Text.IsEmpty() || !Canvas || !Font)
+		if (Text.IsEmpty())
 		{
 			return Out;
 		}
@@ -228,9 +229,7 @@ namespace
 			for (const FString& Word : Words)
 			{
 				const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
-				float W = 0.0f, H = 0.0f;
-				Canvas->TextSize(Font, Try, W, H, Scale, Scale);
-				if (W > MaxWidth && !Line.IsEmpty())
+				if (KamraType::Measure(Try, Scale, Face).X > MaxWidth && !Line.IsEmpty())
 				{
 					Out.Add(Line);
 					Line = Word;
@@ -244,6 +243,13 @@ namespace
 		}
 		return Out;
 	}
+
+	void Box(UCanvas* Canvas, float X, float Y, float W, float H, const FLinearColor& C)
+	{
+		FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(W, H), C);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
 }
 
 void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearColor& Paper, const FLinearColor& Ink, const FLinearColor& Accent, bool bCardStyle)
@@ -253,53 +259,49 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	{
 		return;
 	}
-	EnsureFonts();
 	const float Scale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f) * MenuTextScale;
-	const float LineH = 34.0f * Scale;
+	const float LineH = 38.0f * Scale;
+	const float Pad = 34.0f * Scale;
 
 	int32 VisibleCount = 0;
 	for (const FKamraMenuItem& Item : Page->Items)
 	{
 		VisibleCount += Item.Visible() ? 1 : 0;
 	}
-	const float TextWidth = Width - 56.0f * Scale;
-	const float BodyScale = Scale * 0.85f;
-	const float BodyLH = 28.0f * Scale;
-	const float FootScale = Scale * 0.8f;
-	const float FootLH = 26.0f * Scale;
-	const TArray<FString> BodyLines = WrapText(Canvas, MenuFont, Page->Body, TextWidth, BodyScale);
-	const TArray<FString> FootLines = WrapText(Canvas, MenuFont, Page->Footer, TextWidth, FootScale);
-	const float BodyH = BodyLines.Num() > 0 ? BodyLines.Num() * BodyLH + 18.0f * Scale : 0.0f;
-	const float Height = (90.0f + 40.0f) * Scale + BodyH + VisibleCount * LineH + (FootLines.Num() > 0 ? 20.0f * Scale + FootLines.Num() * FootLH : 0.0f);
+	const float TextWidth = Width - Pad * 2.0f;
+	const float BodyScale = Scale * 0.82f;
+	const float BodyLH = 29.0f * Scale;
+	const float FootScale = Scale * 0.7f;
+	const float FootLH = 24.0f * Scale;
+	const TArray<FString> BodyLines = WrapText(Page->Body, TextWidth, BodyScale, KamraType::Regular);
+	const TArray<FString> FootLines = WrapText(Page->Footer, TextWidth, FootScale, KamraType::Light);
+	const float HeaderH = 78.0f * Scale;
+	const float BodyH = BodyLines.Num() > 0 ? BodyLines.Num() * BodyLH + 22.0f * Scale : 0.0f;
+	const float Height = HeaderH + BodyH + VisibleCount * LineH + 26.0f * Scale + (FootLines.Num() > 0 ? 18.0f * Scale + FootLines.Num() * FootLH : 0.0f);
 
-	// Paper
-	FCanvasTileItem Tile(FVector2D(X, Y), FVector2D(Width, Height), Paper);
-	Tile.BlendMode = SE_BLEND_Translucent;
-	Canvas->DrawItem(Tile);
-	if (bCardStyle)
+	// The sheet: dark and quiet, a thin accent rule along the top, fading out to the right so it never looks like a box.
+	const int32 Bands = 12;
+	for (int32 Band = 0; Band < Bands; ++Band)
 	{
-		// Thin printed rules like a registration card.
-		for (int32 Line = 0; Line < VisibleCount + 1; ++Line)
-		{
-			FCanvasTileItem Rule(FVector2D(X + 24 * Scale, Y + 88 * Scale + BodyH + Line * LineH), FVector2D(Width - 48 * Scale, 1.0f), Accent * FLinearColor(1, 1, 1, 0.35f));
-			Rule.BlendMode = SE_BLEND_Translucent;
-			Canvas->DrawItem(Rule);
-		}
+		const float T = static_cast<float>(Band) / Bands;
+		Box(Canvas, X + Width * T, Y, Width / Bands + 1.0f, Height, Paper * FLinearColor(1, 1, 1, FMath::Lerp(1.0f, 0.45f, T * T)));
 	}
+	Box(Canvas, X, Y, Width, FMath::Max(1.0f, 1.5f * Scale), Accent * FLinearColor(1, 1, 1, 0.8f));
 
-	FCanvasTextItem Title(FVector2D(X + 24 * Scale, Y + 26 * Scale), Page->Title, MenuTitleFont, Accent);
-	Title.Scale = FVector2D(Scale * 0.9f);
-	Canvas->DrawItem(Title);
+	// Title: light, widely spaced capitals.
+	KamraType::Draw(Canvas, Page->Title.ToString().ToUpper(), X + Pad, Y + 26.0f * Scale, Accent, Scale * 0.72f, KamraType::Regular, 260, false);
 
-	float LineY = Y + 96 * Scale;
+	float LineY = Y + HeaderH;
 	for (const FString& BodyLine : BodyLines)
 	{
-		FCanvasTextItem Text(FVector2D(X + 28 * Scale, LineY), FText::FromString(BodyLine), MenuFont, Ink * FLinearColor(1, 1, 1, 0.92f));
-		Text.Scale = FVector2D(BodyScale);
-		Canvas->DrawItem(Text);
+		KamraType::Draw(Canvas, BodyLine, X + Pad, LineY, Ink * FLinearColor(1, 1, 1, 0.9f), BodyScale, KamraType::Regular, 0, false);
 		LineY += BodyLH;
 	}
-	LineY += BodyLines.Num() > 0 ? 18.0f * Scale : 0.0f;
+	LineY += BodyLines.Num() > 0 ? 22.0f * Scale : 0.0f;
+	if (bCardStyle)
+	{
+		Box(Canvas, X + Pad, LineY - 8.0f * Scale, Width - Pad * 2.0f, 1.0f, Ink * FLinearColor(1, 1, 1, 0.2f));
+	}
 	for (int32 Index = 0; Index < Page->Items.Num(); ++Index)
 	{
 		const FKamraMenuItem& Item = Page->Items[Index];
@@ -308,23 +310,44 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 			continue;
 		}
 		const bool bSelected = Index == Page->Selected;
-		const FString Box = bCardStyle ? (bSelected ? TEXT("[X]  ") : TEXT("[ ]  ")) : (bSelected ? TEXT(">  ") : TEXT("   "));
-		FString Line = Box + Item.Label.ToString();
+		const float TextX = X + Pad + 18.0f * Scale;
+		if (bSelected)
+		{
+			// The selection: a soft highlight band and a short accent bar at its left edge.
+			Box(Canvas, X + 8.0f * Scale, LineY - 5.0f * Scale, Width - 16.0f * Scale, LineH - 4.0f * Scale, Accent * FLinearColor(1, 1, 1, 0.12f));
+			Box(Canvas, X + Pad - 2.0f * Scale, LineY - 1.0f * Scale, 3.0f * Scale, LineH - 12.0f * Scale, Accent);
+		}
+		if (bCardStyle)
+		{
+			// A printed tick box, filled for the line you are on.
+			const float Sq = 12.0f * Scale;
+			const float SqX = TextX - 2.0f * Scale, SqY = LineY + 8.0f * Scale;
+			Box(Canvas, SqX, SqY, Sq, 1.0f, Ink * FLinearColor(1, 1, 1, 0.6f));
+			Box(Canvas, SqX, SqY + Sq, Sq, 1.0f, Ink * FLinearColor(1, 1, 1, 0.6f));
+			Box(Canvas, SqX, SqY, 1.0f, Sq, Ink * FLinearColor(1, 1, 1, 0.6f));
+			Box(Canvas, SqX + Sq, SqY, 1.0f, Sq + 1.0f, Ink * FLinearColor(1, 1, 1, 0.6f));
+			if (bSelected) { Box(Canvas, SqX + 3.0f * Scale, SqY + 3.0f * Scale, Sq - 5.0f * Scale, Sq - 5.0f * Scale, Accent); }
+		}
+		const float LabelX = TextX + (bCardStyle ? 22.0f * Scale : 0.0f);
+		const FLinearColor Colour = bSelected ? Ink : Ink * FLinearColor(1, 1, 1, 0.58f);
+		KamraType::Draw(Canvas, Item.Label.ToString(), LabelX, LineY, Colour, Scale, bSelected ? KamraType::Regular : KamraType::Light, 30, false);
 		if (Item.Value)
 		{
-			Line += FString::Printf(TEXT("    %s"), *Item.Value().ToString());
+			// Settings values sit right-aligned, in the accent colour when selected.
+			const FString Value = Item.Value().ToString();
+			const float VW = KamraType::Measure(Value, Scale * 0.9f, KamraType::Regular).X;
+			KamraType::Draw(Canvas, Value, X + Width - Pad - VW, LineY + 2.0f * Scale, bSelected ? Accent : Colour, Scale * 0.9f, KamraType::Regular, 0, false);
 		}
-		FCanvasTextItem Text(FVector2D(X + 28 * Scale, LineY), FText::FromString(Line), MenuFont, bSelected ? Accent : Ink);
-		Text.Scale = FVector2D(Scale);
-		Canvas->DrawItem(Text);
 		LineY += LineH;
 	}
-	LineY += 14.0f * Scale;
+	LineY += 18.0f * Scale;
+	if (FootLines.Num() > 0)
+	{
+		Box(Canvas, X + Pad, LineY - 6.0f * Scale, 60.0f * Scale, 1.0f, Ink * FLinearColor(1, 1, 1, 0.35f));
+	}
 	for (const FString& FootLine : FootLines)
 	{
-		FCanvasTextItem Footer(FVector2D(X + 28 * Scale, LineY), FText::FromString(FootLine), MenuFont, Ink * FLinearColor(1, 1, 1, 0.7f));
-		Footer.Scale = FVector2D(FootScale);
-		Canvas->DrawItem(Footer);
+		KamraType::Draw(Canvas, FootLine, X + Pad, LineY + 4.0f * Scale, Ink * FLinearColor(1, 1, 1, 0.55f), FootScale, KamraType::Light, 40, false);
 		LineY += FootLH;
 	}
 }

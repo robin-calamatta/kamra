@@ -1,6 +1,7 @@
 // KAMRA — title screen "Night Desk": registration-card menu, slow drift, and one quiet wrongness per visit.
 
 #include "Title/KamraTitle.h"
+#include "UI/KamraType.h"
 #include "UI/KamraLoadingScreen.h"
 #include "Components/AudioComponent.h"
 #include "CanvasItem.h"
@@ -425,7 +426,6 @@ void AKamraTitleHUD::DrawHUD()
 	const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
 	const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
-	UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
 
 	// ---- The opening credits (once per launch, any key skips)
 	if (!KamraTitleLocal::GCreditsShown && !FString(FCommandLine::Get()).Contains(TEXT("KamraPhotoTour")))
@@ -435,10 +435,8 @@ void AKamraTitleHUD::DrawHUD()
 		auto Line = [&](const FString& Text, float Y, float Scale, float Start, float End, const FLinearColor& C)
 		{
 			const float A = FMath::Clamp(FMath::Min(CreditsTime - Start, End - CreditsTime) / 0.8f, 0.0f, 1.0f);
-			if (A <= 0.0f || !Font) { return; }
-			float TW = 0, TH = 0;
-			GetTextSize(Text, TW, TH, Font, Scale * UIScale);
-			DrawText(Text, FLinearColor(C.R, C.G, C.B, A), (W - TW) * 0.5f, Y, Font, Scale * UIScale);
+			if (A <= 0.0f) { return; }
+			KamraType::DrawCentred(Canvas, Text, W * 0.5f, Y, FLinearColor(C.R, C.G, C.B, A), Scale * 0.8f * UIScale, KamraType::Light, 420, false);
 		};
 		const FLinearColor Bone(0.85f, 0.82f, 0.74f);
 		Line(TEXT("ROBIN CALAMATTA"), H * 0.44f, 2.0f, 0.5f, 4.2f, Bone);
@@ -481,16 +479,22 @@ void AKamraTitleHUD::DrawHUD()
 		DrawRect(FLinearColor(0.75f, 0.8f, 0.9f, A), 0, 0, W, H);
 	}
 	const float Appear = FMath::Clamp(TitleTime / 2.5f, 0.0f, 1.0f);
-	DrawBloodText(TEXT("KAMRA"), W * 0.5f, H * 0.14f, 210.0f * UIScale, 1.5f * UIScale);
-	if (Font && Appear > 0.5f)
+	// The wordmark: thin, widely spaced capitals in bone, a red rule drawn out beneath, the tagline under it.
+	// Lightning lifts it for a moment; otherwise it sits very still.
 	{
-		const FString Sub = TEXT("E V E R Y   G U E S T   I S   E X P E C T E D");
-		float TW = 0, TH = 0;
-		GetTextSize(Sub, TW, TH, Font, 0.7f * UIScale);
-		DrawText(Sub, FLinearColor(0.7f, 0.66f, 0.58f, (Appear - 0.5f) * 2.0f), (W - TW) * 0.5f, H * 0.43f, Font, 0.7f * UIScale);
-		const FString Foot = TEXT("(C) 2026 ROBIN CALAMATTA");
-		GetTextSize(Foot, TW, TH, Font, 0.55f * UIScale);
-		DrawText(Foot, FLinearColor(0.45f, 0.42f, 0.38f, 0.8f), (W - TW) * 0.5f, H - 46.0f * UIScale, Font, 0.55f * UIScale);
+		const float Lift = Flash > 0.0f ? 0.25f * FMath::Clamp(Flash / 0.35f, 0.0f, 1.0f) : 0.0f;
+		const FLinearColor Bone(0.86f + Lift, 0.83f + Lift, 0.76f + Lift, Appear);
+		const FVector2D Mark = KamraType::DrawCentred(Canvas, TEXT("KAMRA"), W * 0.5f, H * 0.15f, Bone, 4.4f * UIScale, KamraType::Light, 900, true);
+		const float Rule = Mark.X * 0.62f * FMath::Clamp((TitleTime - 0.6f) / 1.8f, 0.0f, 1.0f);
+		DrawRect(FLinearColor(0.55f, 0.03f, 0.03f, 0.85f * Appear), (W - Rule) * 0.5f, H * 0.15f + Mark.Y + 6.0f * UIScale, Rule, FMath::Max(1.0f, 2.0f * UIScale));
+		if (Appear > 0.5f)
+		{
+			const float SubA = (Appear - 0.5f) * 2.0f;
+			KamraType::DrawCentred(Canvas, TEXT("EVERY GUEST IS EXPECTED"), W * 0.5f, H * 0.15f + Mark.Y + 26.0f * UIScale,
+				FLinearColor(0.68f, 0.64f, 0.57f, SubA), 0.62f * UIScale, KamraType::Light, 620, false);
+			KamraType::DrawCentred(Canvas, TEXT("© 2026 ROBIN CALAMATTA"), W * 0.5f, H - 46.0f * UIScale,
+				FLinearColor(0.45f, 0.42f, 0.38f, 0.7f * SubA), 0.46f * UIScale, KamraType::Light, 300, false);
+		}
 	}
 	if (Menu.IsOpen() && !bLeaving)
 	{

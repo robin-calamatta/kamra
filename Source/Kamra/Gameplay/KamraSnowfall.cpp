@@ -43,7 +43,7 @@ void AKamraSnowfall::BeginPlay()
 		Positions[Index] = FVector(Random.FRandRange(-Extent.X, Extent.X), Random.FRandRange(-Extent.Y, Extent.Y), Random.FRandRange(-Extent.Z, Extent.Z));
 		Speeds[Index] = Random.FRandRange(FallSpeed.X, FallSpeed.Y);
 		Phases[Index] = Random.FRandRange(0.0f, 2.0f * PI);
-		Transforms[Index] = FTransform(FQuat::Identity, Positions[Index], FVector(Scale * Random.FRandRange(0.6f, 1.3f)));
+		Transforms[Index] = FTransform(FQuat::Identity, Positions[Index], FVector(Scale * Random.FRandRange(0.6f, 1.3f)) * FlakeStretch);
 	}
 	Flakes->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ false);
 }

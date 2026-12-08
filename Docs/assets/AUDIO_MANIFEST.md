@@ -14,7 +14,7 @@ Levels: one-shots peak at -3 dBFS, ambience/drone loops at -12 dBFS, UI hover -9
 
 Licence for every row: **original, generated** — synthesised from scratch by the script above for KAMRA (no samples, no third-party audio, no AI generation services, no soundalikes). Owned by the project; no attribution required.
 
-Total size: 129.1 MB across 96 files.
+Total size: 142.4 MB across 116 files.
 
 | File | Ch | Duration (s) | Loop | Peak (dBFS) | Intended use | Generator | Licence |
 |---|---|---|---|---|---|---|---|
@@ -23,97 +23,117 @@ Total size: 129.1 MB across 96 files.
 | `SFX_RoomTone_Lobby_Loop.wav` | stereo | 30.00 | yes | -12.0 | Lobby/reception bed: large still room, boiler hum, storm through thick walls, building settling. | `roomtone_lobby()` | original, generated |
 | `SFX_RoomTone_Corridor_Loop.wav` | stereo | 30.00 | yes | -12.0 | Third-floor corridor bed: carpeted, close walls (flutter), wall-sconce buzz, ticking pipes. | `roomtone_corridor()` | original, generated |
 | `SFX_Dread_Bed_Loop.wav` | stereo | 60.00 | yes | -12.0 | Low tension drone layered under room tone when the creature is near / director raises intensity. | `dread_bed()` | original, generated |
-| `SFX_Footstep_Carpet_01.wav` | mono | 0.56 | no | -3.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=1)` | original, generated |
-| `SFX_Footstep_Carpet_02.wav` | mono | 0.50 | no | -3.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=2)` | original, generated |
-| `SFX_Footstep_Carpet_03.wav` | mono | 0.51 | no | -3.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=3)` | original, generated |
-| `SFX_Footstep_Carpet_04.wav` | mono | 0.54 | no | -3.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=4)` | original, generated |
-| `SFX_Footstep_Wood_01.wav` | mono | 0.55 | no | -3.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=1)` | original, generated |
-| `SFX_Footstep_Wood_02.wav` | mono | 0.63 | no | -3.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=2)` | original, generated |
-| `SFX_Footstep_Wood_03.wav` | mono | 0.62 | no | -3.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=3)` | original, generated |
-| `SFX_Footstep_Wood_04.wav` | mono | 0.65 | no | -3.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=4)` | original, generated |
-| `SFX_Door_Open.wav` | mono | 2.29 | no | -3.0 | Hotel room door: handle turn, latch release, long hinge creak, air. | `door_open()` | original, generated |
-| `SFX_Door_Close.wav` | mono | 1.49 | no | -3.0 | Hotel room door: swing, heavy wooden impact, latch catch, frame rattle. | `door_close()` | original, generated |
-| `SFX_Door_Locked_Rattle.wav` | mono | 1.94 | no | -3.0 | Player tries a locked door (Room 312): handle jiggles, bolt knocks the strike plate. | `door_locked_rattle()` | original, generated |
-| `SFX_Knock_Distant_01.wav` | mono | 2.99 | no | -3.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=1)` | original, generated |
-| `SFX_Knock_Distant_02.wav` | mono | 3.44 | no | -3.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=2)` | original, generated |
-| `SFX_Knock_Distant_03.wav` | mono | 5.00 | no | -3.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=3)` | original, generated |
-| `SFX_Wall_Scratch_Loop.wav` | mono | 12.00 | yes | -3.0 | Room 312 'sounds in walls': something scratching inside the wall cavity. Point source on the wall. | `wall_scratch()` | original, generated |
-| `SFX_Creature_Step_01.wav` | mono | 1.23 | no | -3.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=1)` | original, generated |
-| `SFX_Creature_Step_02.wav` | mono | 1.14 | no | -3.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=2)` | original, generated |
-| `SFX_Creature_Step_03.wav` | mono | 1.11 | no | -3.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=3)` | original, generated |
-| `SFX_Creature_Clicks.wav` | mono | 4.27 | no | -3.0 | Stiltwalker vocalisation: irregular accelerating bone/throat clicks over a breathy hiss. | `creature_clicks()` | original, generated |
+| `SFX_Footstep_Carpet_01.wav` | mono | 0.56 | no | -16.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=1)` | original, generated |
+| `SFX_Footstep_Carpet_02.wav` | mono | 0.50 | no | -16.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=2)` | original, generated |
+| `SFX_Footstep_Carpet_03.wav` | mono | 0.51 | no | -16.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=3)` | original, generated |
+| `SFX_Footstep_Carpet_04.wav` | mono | 0.54 | no | -16.0 | Player footstep on hotel carpet (lobby rugs, corridor). Randomise among 01-04. | `footstep_carpet(variant=4)` | original, generated |
+| `SFX_Footstep_Wood_01.wav` | mono | 0.55 | no | -14.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=1)` | original, generated |
+| `SFX_Footstep_Wood_02.wav` | mono | 0.63 | no | -14.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=2)` | original, generated |
+| `SFX_Footstep_Wood_03.wav` | mono | 0.62 | no | -14.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=3)` | original, generated |
+| `SFX_Footstep_Wood_04.wav` | mono | 0.65 | no | -14.0 | Player footstep on bare floorboards / parquet edges. Randomise among 01-04. | `footstep_wood(variant=4)` | original, generated |
+| `SFX_Door_Open.wav` | mono | 1.65 | no | -17.0 | Hotel room door, eased open: soft latch click, a light high hinge squeak, a breath of air. Quiet on purpose. | `door_open()` | original, generated |
+| `SFX_Door_Close.wav` | mono | 1.14 | no | -17.0 | Hotel room door, closed carefully: short light squeak, soft wooden touch, latch catches. Quiet on purpose. | `door_close()` | original, generated |
+| `SFX_Door_Locked_Rattle.wav` | mono | 1.94 | no | -12.0 | Player tries a locked door (Room 312): handle jiggles, bolt knocks the strike plate. | `door_locked_rattle()` | original, generated |
+| `SFX_Knock_Distant_01.wav` | mono | 2.99 | no | -10.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=1)` | original, generated |
+| `SFX_Knock_Distant_02.wav` | mono | 3.44 | no | -10.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=2)` | original, generated |
+| `SFX_Knock_Distant_03.wav` | mono | 5.00 | no | -10.0 | Knocking on a door somewhere else on the floor, heard through walls (director cue). | `knock_distant(variant=3)` | original, generated |
+| `SFX_Wall_Scratch_Loop.wav` | mono | 12.00 | yes | -14.0 | Room 312 'sounds in walls': something scratching inside the wall cavity. Point source on the wall. | `wall_scratch()` | original, generated |
+| `SFX_Creature_Step_01.wav` | mono | 1.23 | no | -8.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=1)` | original, generated |
+| `SFX_Creature_Step_02.wav` | mono | 1.14 | no | -8.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=2)` | original, generated |
+| `SFX_Creature_Step_03.wav` | mono | 1.11 | no | -8.0 | Stiltwalker footfall: pointed limb tip strikes, heavy weight transfer, floor groans, joint click. | `creature_step(variant=3)` | original, generated |
+| `SFX_Creature_Clicks.wav` | mono | 4.27 | no | -8.0 | Stiltwalker vocalisation: irregular accelerating bone/throat clicks over a breathy hiss. | `creature_clicks()` | original, generated |
 | `SFX_Scare_Sting_01.wav` | stereo | 4.49 | no | -3.0 | Authored scare cue (non-diegetic, 2D): riser into a struck-metal hit, sub drop and a dissonant decaying cluster. | `scare_sting()` | original, generated |
-| `SFX_Pickup.wav` | mono | 0.49 | no | -3.0 | Player picks up a collectible/evidence item: handling rustle, small object tick, light weight. | `pickup()` | original, generated |
-| `SFX_UI_Hover.wav` | mono | 0.09 | no | -9.0 | Menu item hover: tiny bakelite tick. Mastered quieter on purpose. | `ui_hover()` | original, generated |
-| `SFX_UI_Confirm.wav` | mono | 0.90 | no | -6.0 | Menu confirm: switch clack then a muted reception desk-bell tone. | `ui_confirm()` | original, generated |
-| `SFX_Bottle_Throw.wav` | mono | 0.64 | no | -3.0 | Distraction tool: glass bottle leaving the hand, spinning air whoosh. | `bottle_throw()` | original, generated |
-| `SFX_Glass_Break.wav` | mono | 1.89 | no | -3.0 | Bottle shatters on a hard floor. Loud distraction cue the Stiltwalker investigates. | `glass_break()` | original, generated |
-| `SFX_Hide_Wardrobe.wav` | mono | 2.20 | no | -3.0 | Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch. | `hide_wardrobe()` | original, generated |
-| `SFX_Hide_UnderBed.wav` | mono | 2.37 | no | -3.0 | Hiding: body sliding on carpet under a bed frame, fabric rustle, faint bedspring creak. | `hide_underbed()` | original, generated |
-| `SFX_Desk_Bell.wav` | mono | 3.20 | no | -3.0 | Reception service bell: one ding with a long natural decay (lobby desk, Attendant). | `desk_bell()` | original, generated |
-| `SFX_Typewriter_Key.wav` | mono | 0.32 | no | -3.0 | Title-menu selection: one 1970s typewriter key strike (key, typebar, platen, escapement). | `typewriter_key()` | original, generated |
-| `SFX_Clock_Tick_Loop.wav` | mono | 2.00 | yes | -3.0 | Wall clock ticking at 1 Hz (tick/tock); point source, 2 s seamless loop. | `clock_tick()` | original, generated |
-| `SFX_Flashlight_Click.wav` | mono | 0.31 | no | -3.0 | Heavy metal flashlight: chunky switch click with tube ring. | `flashlight_click()` | original, generated |
-| `SFX_Creature_Screech.wav` | mono | 2.90 | no | -3.0 | Stiltwalker alarm on spotting the player: dry accelerating bone clicks rising into a strained, inhuman hiss. | `creature_screech()` | original, generated |
+| `SFX_Pickup.wav` | mono | 0.49 | no | -14.0 | Player picks up a collectible/evidence item: handling rustle, small object tick, light weight. | `pickup()` | original, generated |
+| `SFX_UI_Hover.wav` | mono | 0.09 | no | -18.0 | Menu item hover: tiny bakelite tick. Mastered quieter on purpose. | `ui_hover()` | original, generated |
+| `SFX_UI_Confirm.wav` | mono | 0.90 | no | -13.0 | Menu confirm: switch clack then a muted reception desk-bell tone. | `ui_confirm()` | original, generated |
+| `SFX_Bottle_Throw.wav` | mono | 0.64 | no | -10.0 | Distraction tool: glass bottle leaving the hand, spinning air whoosh. | `bottle_throw()` | original, generated |
+| `SFX_Glass_Break.wav` | mono | 1.89 | no | -6.0 | Bottle shatters on a hard floor. Loud distraction cue the Stiltwalker investigates. | `glass_break()` | original, generated |
+| `SFX_Hide_Wardrobe.wav` | mono | 2.20 | no | -13.0 | Hiding: louvred wardrobe door eased open and pulled shut, wood creak, soft knock and catch. | `hide_wardrobe()` | original, generated |
+| `SFX_Hide_UnderBed.wav` | mono | 2.37 | no | -14.0 | Hiding: body sliding on carpet under a bed frame, fabric rustle, faint bedspring creak. | `hide_underbed()` | original, generated |
+| `SFX_Desk_Bell.wav` | mono | 3.20 | no | -10.0 | Reception service bell: one ding with a long natural decay (lobby desk, Attendant). | `desk_bell()` | original, generated |
+| `SFX_Typewriter_Key.wav` | mono | 0.32 | no | -16.0 | Title-menu selection: one 1970s typewriter key strike (key, typebar, platen, escapement). | `typewriter_key()` | original, generated |
+| `SFX_Clock_Tick_Loop.wav` | mono | 2.00 | yes | -20.0 | Wall clock ticking at 1 Hz (tick/tock); point source, 2 s seamless loop. | `clock_tick()` | original, generated |
+| `SFX_Flashlight_Click.wav` | mono | 0.31 | no | -18.0 | Heavy metal flashlight: chunky switch click with tube ring. | `flashlight_click()` | original, generated |
+| `SFX_Creature_Screech.wav` | mono | 2.90 | no | -4.0 | Stiltwalker alarm on spotting the player: dry accelerating bone clicks rising into a strained, inhuman hiss. | `creature_screech()` | original, generated |
 | `SFX_Death_Sting.wav` | stereo | 4.00 | no | -3.0 | Non-diegetic death cue (2D): low restrained dissonant cluster that dissolves into wind. | `death_sting()` | original, generated |
-| `SFX_Wall_Knock_Hollow.wav` | mono | 0.67 | no | -3.0 | Room 312 puzzle: player knocks on a wall with a hollow cavity behind it (boomy, ringing). | `wall_knock_hollow()` | original, generated |
-| `SFX_Wall_Knock_Solid.wav` | mono | 0.57 | no | -3.0 | Room 312 puzzle: the same knock on a solid wall (dull, short) for contrast. | `wall_knock_solid()` | original, generated |
-| `SFX_Door_Unlock.wav` | mono | 1.32 | no | -3.0 | Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts. | `door_unlock()` | original, generated |
-| `SFX_Key_Pickup.wav` | mono | 0.51 | no | -3.0 | Picking up a brass room key on a heavy fob: fob clack, ring jingle. | `key_pickup()` | original, generated |
-| `SFX_Creature_Breath_Loop.wav` | mono | 8.00 | yes | -3.0 | Stiltwalker idle presence: slow, airy, narrow-throat breathing with stray clicks. Spatialised, 8 s loop. | `creature_breath()` | original, generated |
-| `SFX_Creature_Crawl_Loop.wav` | mono | 6.00 | yes | -3.0 | Stiltwalker crawling on walls/ceiling: several limb tips tapping in shifting rhythms, short scrapes. 6 s loop. | `creature_crawl()` | original, generated |
-| `SFX_Creature_Charge.wav` | mono | 2.78 | no | -3.0 | Stiltwalker bursts into speed (chase start): accelerating limb strikes, heavy weight, skid. | `creature_charge()` | original, generated |
-| `SFX_Heartbeat_Loop.wav` | mono | 4.00 | yes | -6.0 | Player tension layer (2D) during chase/hiding: low heartbeat at 120 bpm, 4 s seamless loop. | `heartbeat()` | original, generated |
-| `SFX_Player_Breath_Hide_Loop.wav` | mono | 6.00 | yes | -6.0 | Player held, shaky nasal breathing while hiding (2D). 6 s loop. | `player_breath_hide()` | original, generated |
-| `SFX_SecondExit_Appear.wav` | mono | 3.39 | no | -3.0 | Room 312: the impossible second exit forms in the wall: pressure swell, wood groans, plaster crumble, settle. | `second_exit_appear()` | original, generated |
-| `SFX_Photo_Pickup.wav` | mono | 0.68 | no | -3.0 | Picking up the 1974 photograph: stiff paper slide, flex crackle. | `photo_pickup()` | original, generated |
-| `SFX_Nursery_MusicBox.wav` | mono | 8.80 | no | -3.0 | Room 312 nursery: music box playing an original tune, detuned with age, winding down. | `nursery_musicbox()` | original, generated |
-| `SFX_Light_Flicker.wav` | mono | 2.41 | no | -3.0 | Wall sconce / ceiling light flickering: ballast buzz gating on and off with switch ticks. | `light_flicker()` | original, generated |
-| `SFX_Shear_Blade_Scrape_Loop.wav` | mono | 4.00 | yes | -3.0 | The Shear: blade limb dragged along plaster while it searches. Spatialised, 4 s loop. | `shear_scrape()` | original, generated |
-| `SFX_Shear_Snip_01.wav` | mono | 0.77 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=1)` | original, generated |
-| `SFX_Shear_Snip_02.wav` | mono | 0.71 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=2)` | original, generated |
-| `SFX_Shear_Snip_03.wav` | mono | 0.78 | no | -3.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=3)` | original, generated |
-| `SFX_Shear_Lunge.wav` | mono | 1.23 | no | -3.0 | The Shear attacks: fast blade whoosh, clash and ring, heavy landing, skid. | `shear_lunge()` | original, generated |
-| `SFX_Shear_Step_01.wav` | mono | 0.58 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=1)` | original, generated |
-| `SFX_Shear_Step_02.wav` | mono | 0.52 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=2)` | original, generated |
-| `SFX_Shear_Step_03.wav` | mono | 0.58 | no | -3.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=3)` | original, generated |
-| `SFX_Hollow_Move_01.wav` | mono | 1.37 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=1)` | original, generated |
-| `SFX_Hollow_Move_02.wav` | mono | 1.91 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=2)` | original, generated |
-| `SFX_Hollow_Move_03.wav` | mono | 1.44 | no | -3.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=3)` | original, generated |
+| `SFX_Wall_Knock_Hollow.wav` | mono | 0.67 | no | -10.0 | Room 312 puzzle: player knocks on a wall with a hollow cavity behind it (boomy, ringing). | `wall_knock_hollow()` | original, generated |
+| `SFX_Wall_Knock_Solid.wav` | mono | 0.57 | no | -10.0 | Room 312 puzzle: the same knock on a solid wall (dull, short) for contrast. | `wall_knock_solid()` | original, generated |
+| `SFX_Door_Unlock.wav` | mono | 1.32 | no | -12.0 | Key turns in an old mortise lock (Room 312 door): pins, cam, heavy bolt retracts. | `door_unlock()` | original, generated |
+| `SFX_Key_Pickup.wav` | mono | 0.51 | no | -14.0 | Picking up a brass room key on a heavy fob: fob clack, ring jingle. | `key_pickup()` | original, generated |
+| `SFX_Creature_Breath_Loop.wav` | mono | 8.00 | yes | -12.0 | Stiltwalker idle presence: slow, airy, narrow-throat breathing with stray clicks. Spatialised, 8 s loop. | `creature_breath()` | original, generated |
+| `SFX_Creature_Crawl_Loop.wav` | mono | 6.00 | yes | -10.0 | Stiltwalker crawling on walls/ceiling: several limb tips tapping in shifting rhythms, short scrapes. 6 s loop. | `creature_crawl()` | original, generated |
+| `SFX_Creature_Charge.wav` | mono | 2.78 | no | -5.0 | Stiltwalker bursts into speed (chase start): accelerating limb strikes, heavy weight, skid. | `creature_charge()` | original, generated |
+| `SFX_Heartbeat_Loop.wav` | mono | 4.00 | yes | -9.0 | Player tension layer (2D) during chase/hiding: low heartbeat at 120 bpm, 4 s seamless loop. | `heartbeat()` | original, generated |
+| `SFX_Player_Breath_Hide_Loop.wav` | mono | 6.00 | yes | -12.0 | Player held, shaky nasal breathing while hiding (2D). 6 s loop. | `player_breath_hide()` | original, generated |
+| `SFX_SecondExit_Appear.wav` | mono | 3.39 | no | -6.0 | Room 312: the impossible second exit forms in the wall: pressure swell, wood groans, plaster crumble, settle. | `second_exit_appear()` | original, generated |
+| `SFX_Photo_Pickup.wav` | mono | 0.68 | no | -12.0 | Picking up the 1974 photograph: stiff paper slide, flex crackle. | `photo_pickup()` | original, generated |
+| `SFX_Nursery_MusicBox.wav` | mono | 8.80 | no | -12.0 | Room 312 nursery: music box playing an original tune, detuned with age, winding down. | `nursery_musicbox()` | original, generated |
+| `SFX_Light_Flicker.wav` | mono | 2.41 | no | -18.0 | Wall sconce / ceiling light flickering: ballast buzz gating on and off with switch ticks. | `light_flicker()` | original, generated |
+| `SFX_Shear_Blade_Scrape_Loop.wav` | mono | 4.00 | yes | -12.0 | The Shear: blade limb dragged along plaster while it searches. Spatialised, 4 s loop. | `shear_scrape()` | original, generated |
+| `SFX_Shear_Snip_01.wav` | mono | 0.77 | no | -7.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=1)` | original, generated |
+| `SFX_Shear_Snip_02.wav` | mono | 0.71 | no | -7.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=2)` | original, generated |
+| `SFX_Shear_Snip_03.wav` | mono | 0.78 | no | -7.0 | The Shear: blade limbs closing like shears (searching / threat). Randomise among 01-03. | `shear_snip(variant=3)` | original, generated |
+| `SFX_Shear_Lunge.wav` | mono | 1.23 | no | -5.0 | The Shear attacks: fast blade whoosh, clash and ring, heavy landing, skid. | `shear_lunge()` | original, generated |
+| `SFX_Shear_Step_01.wav` | mono | 0.58 | no | -8.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=1)` | original, generated |
+| `SFX_Shear_Step_02.wav` | mono | 0.52 | no | -8.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=2)` | original, generated |
+| `SFX_Shear_Step_03.wav` | mono | 0.58 | no | -8.0 | The Shear moving: a light ripple of many pointed legs. Randomise among 01-03. | `shear_step(variant=3)` | original, generated |
+| `SFX_Hollow_Move_01.wav` | mono | 1.37 | no | -9.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=1)` | original, generated |
+| `SFX_Hollow_Move_02.wav` | mono | 1.91 | no | -9.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=2)` | original, generated |
+| `SFX_Hollow_Move_03.wav` | mono | 1.44 | no | -9.0 | Hollow Guest has moved while unseen: porcelain grinding on porcelain, settling clink. Randomise 01-03. | `hollow_move(variant=3)` | original, generated |
 | `SFX_Hollow_Near_Loop.wav` | mono | 6.00 | yes | -12.0 | Hollow Guest proximity cue: faint high beating ring (2D or wide radius). 6 s exactly periodic loop. | `hollow_near()` | original, generated |
-| `SFX_Attendant_Hum_Loop.wav` | mono | 16.00 | yes | -3.0 | The Attendant: wordless closed-mouth hum of an original, never-resolving tune. Spatialised, 16 s loop. | `attendant_hum()` | original, generated |
-| `SFX_Attendant_Appear.wav` | mono | 2.25 | no | -3.0 | The Attendant appears: soft displacement of air, faint pressure bump. | `attendant_appear()` | original, generated |
-| `SFX_Elevator_Ding.wav` | mono | 2.40 | no | -3.0 | Hub elevator arrival chime: striker clunk and a single struck bar tone. | `elevator_ding()` | original, generated |
-| `SFX_Elevator_Doors.wav` | mono | 3.30 | no | -3.0 | Hub elevator doors: motor whine, rollers rumbling along the track, end-stop thump. | `elevator_doors()` | original, generated |
+| `SFX_Attendant_Hum_Loop.wav` | mono | 16.00 | yes | -22.0 | The Attendant: wordless closed-mouth hum of an original, never-resolving tune. Spatialised, 16 s loop. | `attendant_hum()` | original, generated |
+| `SFX_Attendant_Appear.wav` | mono | 2.25 | no | -10.0 | The Attendant appears: soft displacement of air, faint pressure bump. | `attendant_appear()` | original, generated |
+| `SFX_Elevator_Ding.wav` | mono | 2.40 | no | -12.0 | Hub elevator arrival chime: striker clunk and a single struck bar tone. | `elevator_ding()` | original, generated |
+| `SFX_Elevator_Doors.wav` | mono | 3.30 | no | -12.0 | Hub elevator doors: motor whine, rollers rumbling along the track, end-stop thump. | `elevator_doors()` | original, generated |
 | `SFX_Elevator_Travel_Loop.wav` | stereo | 10.00 | yes | -12.0 | Inside the moving elevator car (2D): motor drone, cable and rail rumble, rail-joint clicks. 10 s loop. | `elevator_travel()` | original, generated |
-| `SFX_EvidenceBoard_Pin.wav` | mono | 0.66 | no | -3.0 | Pinning evidence to the cork board: paper rustle, pin pushed into cork, head tick. | `evidence_pin()` | original, generated |
-| `SFX_Register_Sign.wav` | mono | 2.89 | no | -3.0 | Signing the guest register at the desk: pen-down taps and scribbled strokes on paper. | `register_sign()` | original, generated |
-| `SFX_Key_Handover.wav` | mono | 1.44 | no | -3.0 | The Attendant slides a room key across the desk: wood slide, fob tap, key jingle. | `key_handover()` | original, generated |
+| `SFX_EvidenceBoard_Pin.wav` | mono | 0.66 | no | -14.0 | Pinning evidence to the cork board: paper rustle, pin pushed into cork, head tick. | `evidence_pin()` | original, generated |
+| `SFX_Register_Sign.wav` | mono | 2.89 | no | -14.0 | Signing the guest register at the desk: pen-down taps and scribbled strokes on paper. | `register_sign()` | original, generated |
+| `SFX_Key_Handover.wav` | mono | 1.44 | no | -12.0 | The Attendant slides a room key across the desk: wood slide, fob tap, key jingle. | `key_handover()` | original, generated |
 | `SFX_Amb_Ballroom_Loop.wav` | stereo | 30.00 | yes | -12.0 | Ballroom expedition: vast empty hall, settling creaks, a faint band playing a waltz somewhere behind the walls. | `amb_ballroom()` | original, generated |
 | `SFX_Amb_Boiler_Loop.wav` | stereo | 30.00 | yes | -12.0 | Boiler-room expedition: burner roar, pump hum, ticking pipes, steam hisses, distant metal clanks. | `amb_boiler()` | original, generated |
 | `SFX_Amb_Bathrooms_Loop.wav` | stereo | 30.00 | yes | -12.0 | Communal bathrooms expedition: tiled reverb, several drips, water moving in pipes, occasional pipe knock. | `amb_bathrooms()` | original, generated |
 | `SFX_Amb_Linen_Loop.wav` | stereo | 30.00 | yes | -12.0 | Linen-room expedition: close, dead, fabric-damped air, muffled storm, the odd soft shift of cloth. | `amb_linen()` | original, generated |
 | `SFX_Amb_Nightmare_Loop.wav` | stereo | 30.00 | yes | -12.0 | Nightmare expeditions: wrongness bed, a slow detuned drone that bends against itself, distant metal groans. | `amb_nightmare()` | original, generated |
-| `SFX_Evidence_Found.wav` | stereo | 4.00 | no | -3.0 | Stinger (2D): evidence secured; soft low piano dyad and a cold metallic shimmer. | `evidence_found()` | original, generated |
-| `SFX_Expedition_Enter.wav` | stereo | 5.00 | no | -3.0 | Stinger (2D): entering an expedition; a door slams far away and the air pressure closes in. | `expedition_enter()` | original, generated |
-| `SFX_Expedition_Exit_Relief.wav` | stereo | 8.02 | no | -3.0 | Stinger (2D): back in the hotel hub; tension released, warm open chord, air let out. | `expedition_exit()` | original, generated |
+| `SFX_Evidence_Found.wav` | stereo | 4.00 | no | -8.0 | Stinger (2D): evidence secured; soft low piano dyad and a cold metallic shimmer. | `evidence_found()` | original, generated |
+| `SFX_Expedition_Enter.wav` | stereo | 5.00 | no | -6.0 | Stinger (2D): entering an expedition; a door slams far away and the air pressure closes in. | `expedition_enter()` | original, generated |
+| `SFX_Expedition_Exit_Relief.wav` | stereo | 8.02 | no | -8.0 | Stinger (2D): back in the hotel hub; tension released, warm open chord, air let out. | `expedition_exit()` | original, generated |
 | `MUS_Piano_Motif.wav` | stereo | 40.48 | no | -6.0 | Music: sparse low piano motif (original), about 40 s; title screen after the first death. | `mus_piano_motif()` | original, generated |
 | `MUS_Ending_Departure.wav` | stereo | 66.96 | no | -6.0 | Music: escape ending (original), about 60 s; bittersweet piano and pad, giving way to open wind. | `mus_ending_departure()` | original, generated |
 | `MUS_Ending_Residency.wav` | stereo | 61.86 | no | -6.0 | Music: 'you stay' ending (original), about 60 s; a slow waltz on a piano drifting out of tune over a low drone. | `mus_ending_residency()` | original, generated |
-| `SFX_Choir_Breath_Loop.wav` | mono | 6.00 | yes | -12.0 | The Choir nearby: many overlapping breaths, very quiet. Spatialised, 6 s loop. | `choir_breath()` | original, generated |
-| `SFX_Choir_Reveal.wav` | mono | 4.17 | no | -3.0 | The Choir turns towards the player: a chord of hums that slides apart out of tune. | `choir_reveal()` | original, generated |
-| `SFX_Choir_Lunge.wav` | mono | 1.76 | no | -3.0 | The Choir attacks: hum cluster spikes into a rushing breath, wild vibrato, air whoosh. | `choir_lunge()` | original, generated |
-| `SFX_Water_Wade_01.wav` | mono | 1.37 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=1)` | original, generated |
-| `SFX_Water_Wade_02.wav` | mono | 1.25 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=2)` | original, generated |
-| `SFX_Water_Wade_03.wav` | mono | 1.33 | no | -3.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=3)` | original, generated |
-| `SFX_Drowned_Surface.wav` | mono | 3.09 | no | -3.0 | The Drowned: something large breaks the water's surface, sheets of water fall back. | `drowned_surface()` | original, generated |
-| `SFX_Drowned_Grab.wav` | mono | 2.13 | no | -3.0 | The Drowned seizes the player: sudden splash, wet slap of a grip, churning drag. | `drowned_grab()` | original, generated |
-| `SFX_Water_Drip_Loop.wav` | mono | 8.00 | yes | -3.0 | Dripping water point source (flooded areas, bathrooms). 8 s exactly circular loop. | `water_drip()` | original, generated |
+| `SFX_Choir_Breath_Loop.wav` | mono | 6.00 | yes | -14.0 | The Choir nearby: many overlapping breaths, very quiet. Spatialised, 6 s loop. | `choir_breath()` | original, generated |
+| `SFX_Choir_Reveal.wav` | mono | 4.17 | no | -6.0 | The Choir turns towards the player: a chord of hums that slides apart out of tune. | `choir_reveal()` | original, generated |
+| `SFX_Choir_Lunge.wav` | mono | 1.76 | no | -5.0 | The Choir attacks: hum cluster spikes into a rushing breath, wild vibrato, air whoosh. | `choir_lunge()` | original, generated |
+| `SFX_Water_Wade_01.wav` | mono | 1.37 | no | -12.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=1)` | original, generated |
+| `SFX_Water_Wade_02.wav` | mono | 1.25 | no | -12.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=2)` | original, generated |
+| `SFX_Water_Wade_03.wav` | mono | 1.33 | no | -12.0 | Player footstep in shin-deep water (flooded areas). Randomise among 01-03. | `water_wade(variant=3)` | original, generated |
+| `SFX_Drowned_Surface.wav` | mono | 3.09 | no | -8.0 | The Drowned: something large breaks the water's surface, sheets of water fall back. | `drowned_surface()` | original, generated |
+| `SFX_Drowned_Grab.wav` | mono | 2.13 | no | -5.0 | The Drowned seizes the player: sudden splash, wet slap of a grip, churning drag. | `drowned_grab()` | original, generated |
+| `SFX_Water_Drip_Loop.wav` | mono | 8.00 | yes | -20.0 | Dripping water point source (flooded areas, bathrooms). 8 s exactly circular loop. | `water_drip()` | original, generated |
 | `SFX_Amb_Flooded_Loop.wav` | stereo | 30.00 | yes | -12.0 | Flooded-room expedition: lapping water, gurgles, dripping pipes, a large wet room. | `amb_flooded()` | original, generated |
-| `SFX_Familiar_Footsteps.wav` | mono | 3.28 | no | -3.0 | The Familiar: the player's own carpet footsteps, but slightly too slow. About 3 s. | `familiar_footsteps()` | original, generated |
-| `SFX_Familiar_Vanish.wav` | mono | 1.97 | no | -3.0 | The Familiar disappears: a soft intake of air, slight pressure dip. | `familiar_vanish()` | original, generated |
-| `SFX_Ending_DoorsOpen_Dawn.wav` | stereo | 14.00 | no | -3.0 | Escape ending (2D): heavy front doors unlatch and swing open onto quiet snow at dawn, birds far off. | `ending_doors_dawn()` | original, generated |
-| `SFX_UI_Back.wav` | mono | 0.21 | no | -6.0 | Menu back / cancel: a soft paper slide. | `ui_back()` | original, generated |
+| `SFX_Familiar_Footsteps.wav` | mono | 3.28 | no | -12.0 | The Familiar: the player's own carpet footsteps, but slightly too slow. About 3 s. | `familiar_footsteps()` | original, generated |
+| `SFX_Familiar_Vanish.wav` | mono | 1.97 | no | -10.0 | The Familiar disappears: a soft intake of air, slight pressure dip. | `familiar_vanish()` | original, generated |
+| `SFX_Ending_DoorsOpen_Dawn.wav` | stereo | 14.00 | no | -6.0 | Escape ending (2D): heavy front doors unlatch and swing open onto quiet snow at dawn, birds far off. | `ending_doors_dawn()` | original, generated |
+| `SFX_UI_Back.wav` | mono | 0.21 | no | -14.0 | Menu back / cancel: a soft paper slide. | `ui_back()` | original, generated |
+| `SFX_Camera_Flash.wav` | mono | 1.30 | no | -8.0 | Room 323: an old flashgun firing - capacitor whine rising, a pop, the bulb ticking as it cools. | `camera_flash()` | original, generated |
+| `SFX_Blood_Drip_Loop.wav` | mono | 8.00 | yes | -20.0 | A bleeding wall: thick slow drops into a pool, a wet trickle. Spatialised point source, 8 s exact loop. | `blood_drip()` | original, generated |
+| `SFX_Whispers_Loop.wav` | stereo | 12.00 | yes | -12.0 | Many people whispering just out of hearing, no words. Room-adventure bed. 12 s loop. | `whispers_loop()` | original, generated |
+| `SFX_Wall_Breath_Loop.wav` | mono | 8.00 | yes | -12.0 | Room 327: the wall breathing - one huge slow lung, wet and close. Spatialised, 8 s exact loop. | `wall_breath()` | original, generated |
+| `SFX_Candle_Light.wav` | mono | 1.37 | no | -16.0 | A match struck and a candle wick catching. | `candle_light()` | original, generated |
+| `SFX_Candle_Snuff.wav` | mono | 2.08 | no | -16.0 | Every candle in the room going out at once: a breath, a hiss, smoke. | `candle_snuff()` | original, generated |
+| `SFX_Seal_Break.wav` | stereo | 5.32 | no | -8.0 | A seal on the way out breaks: a deep wooden crack, a bolt drawing back somewhere far off, a sigh through the walls. | `seal_break()` | original, generated |
+| `SFX_Party_Murmur_Loop.wav` | stereo | 20.00 | yes | -12.0 | Room 314: a party in the next room - crowd murmur, glasses, a laugh that goes on a little too long. 20 s loop. | `party_murmur()` | original, generated |
+| `SFX_Portrait_Turn.wav` | mono | 1.10 | no | -14.0 | A painted face moving: dry canvas creak and a soft wet click, like an eye opening. | `portrait_turn()` | original, generated |
+| `SFX_Shriek_01.wav` | stereo | 2.64 | no | -4.0 | Something behind a door, or in the dark: an inhuman shriek. Four different throats. | `shriek(variant=1)` | original, generated |
+| `SFX_Shriek_02.wav` | stereo | 3.15 | no | -4.0 | Something behind a door, or in the dark: an inhuman shriek. Four different throats. | `shriek(variant=2)` | original, generated |
+| `SFX_Shriek_03.wav` | stereo | 2.24 | no | -4.0 | Something behind a door, or in the dark: an inhuman shriek. Four different throats. | `shriek(variant=3)` | original, generated |
+| `SFX_Shriek_04.wav` | stereo | 3.73 | no | -4.0 | Something behind a door, or in the dark: an inhuman shriek. Four different throats. | `shriek(variant=4)` | original, generated |
+| `SFX_Player_Gasp_01.wav` | mono | 1.40 | no | -10.0 | You, frightened: a sharp intake of breath, a whimper on the way out. | `gasp(variant=1)` | original, generated |
+| `SFX_Player_Gasp_02.wav` | mono | 1.51 | no | -10.0 | You, frightened: a sharp intake of breath, a whimper on the way out. | `gasp(variant=2)` | original, generated |
+| `SFX_Player_Gasp_03.wav` | mono | 1.59 | no | -10.0 | You, frightened: a sharp intake of breath, a whimper on the way out. | `gasp(variant=3)` | original, generated |
+| `SFX_Blood_Gurgle_01.wav` | mono | 2.40 | no | -12.0 | Dying: a choked, wet gurgle, bubbles in the throat. | `gurgle(variant=1)` | original, generated |
+| `SFX_Blood_Gurgle_02.wav` | mono | 2.40 | no | -12.0 | Dying: a choked, wet gurgle, bubbles in the throat. | `gurgle(variant=2)` | original, generated |
+| `SFX_Death_Scream.wav` | stereo | 1.97 | no | -3.0 | Your last scream, cut off. | `death_scream()` | original, generated |
+| `SFX_Blink_Scare.wav` | stereo | 2.96 | no | -4.0 | The lights go: a dead electrical clunk, a sub hit, a rush of air. | `blink_scare()` | original, generated |
 
 ## Notes for import (Milestone 4)
 

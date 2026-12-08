@@ -36,6 +36,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Snow")
 	float FlakeSize = 1.4f;
 
+	/** Per-axis stretch of each flake: tall flakes read as falling snow (motion streaks), round dots read as stars. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Snow")
+	FVector FlakeStretch = FVector(1.0f, 1.0f, 1.0f);
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Snow")
 	TObjectPtr<UMaterialInterface> FlakeMaterial;
 

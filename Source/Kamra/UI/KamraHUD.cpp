@@ -4,6 +4,7 @@
 #include "Gameplay/KamraFear.h"
 #include "Gameplay/KamraAdventure.h"
 #include "UI/KamraGuide.h"
+#include "UI/KamraType.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Internationalization/Text.h"
 #include "Sound/SoundBase.h"
@@ -107,9 +108,7 @@ void AKamraHUD::DrawShadowedText(const FString& Text, float X, float Y, const FL
 	{
 		return;
 	}
-	const float Alpha = Color.A;
-	DrawText(Text, FLinearColor(0.0f, 0.0f, 0.0f, 0.75f * Alpha), X + 1.5f, Y + 1.5f, HUDFont, Scale);
-	DrawText(Text, Color, X, Y, HUDFont, Scale);
+	KamraType::Draw(Canvas, Text, X, Y, Color, Scale); // crisp at its real size, soft shadow
 }
 
 void AKamraHUD::DrawHUD()
@@ -146,7 +145,7 @@ void AKamraHUD::DrawHUD()
 			const FString Name = KamraHUDLocal::ItemName(Item);
 			const FString Label = Item.Quantity > 1 ? FString::Printf(TEXT("%s  x%d"), *Name, Item.Quantity) : Name;
 			float W = 0.0f, H = 0.0f;
-			GetTextSize(Label, W, H, GetHUDFont(), 0.8f * UIScale * TextScale);
+			{ const FVector2D Sz = KamraType::Measure(Label, 0.8f * UIScale * TextScale); W = Sz.X; H = Sz.Y; }
 			DrawShadowedText(Label, Canvas->ClipX - W - 40.0f * UIScale, Canvas->ClipY - H - 34.0f * UIScale, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.6f), 0.8f * UIScale * TextScale);
 		}
 	}
@@ -425,13 +424,16 @@ void AKamraHUD::DrawFadeAndCard()
 		return;
 	}
 	UFont* HUDFont = GetHUDFont();
-	UFont* Large = GEngine ? GEngine->GetLargeFont() : HUDFont;
 	const float UIScale = Canvas->ClipY / 1080.0f;
 	const float Alpha = FMath::Clamp(static_cast<float>((Now - CardStart) / 1.5), 0.0f, 1.0f);
 	float W = 0.0f, H = 0.0f;
 	const FString Title = CardTitle.ToString();
-	GetTextSize(Title, W, H, Large, 1.6f * UIScale * TextScale);
-	DrawText(Title, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), (Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.38f, Large, 1.6f * UIScale * TextScale);
+	// Title cards: light, widely spaced capitals with a thin rule under them (film title, not a debug label).
+	const FVector2D TitleSize = KamraType::DrawCentred(Canvas, Title, Canvas->ClipX * 0.5f, Canvas->ClipY * 0.38f,
+		FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, Alpha), 1.35f * UIScale * TextScale, KamraType::Light, 320);
+	W = TitleSize.X; H = TitleSize.Y;
+	const float RuleW = FMath::Min(W, 360.0f * UIScale) * FMath::Clamp(static_cast<float>((Now - CardStart) / 2.0), 0.0f, 1.0f);
+	DrawRect(FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, 0.6f * Alpha), (Canvas->ClipX - RuleW) * 0.5f, Canvas->ClipY * 0.38f + H + 8.0f * UIScale, RuleW, FMath::Max(1.0f, UIScale));
 	// The subtitle wraps (endings say more than one line), each line centred.
 	const float SubAlpha = FMath::Clamp(static_cast<float>((Now - CardStart - 1.0) / 1.5), 0.0f, 1.0f);
 	const float MaxW = Canvas->ClipX * 0.62f;
@@ -447,7 +449,7 @@ void AKamraHUD::DrawFadeAndCard()
 		{
 			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
 			float TW = 0.0f, TH = 0.0f;
-			GetTextSize(Try, TW, TH, HUDFont, 1.0f * UIScale * TextScale);
+			{ const FVector2D Sz = KamraType::Measure(Try, 0.85f * UIScale * TextScale, KamraType::Italic); TW = Sz.X; TH = Sz.Y; }
 			if (TW > MaxW && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; }
 			else { Line = Try; }
 		}
@@ -457,8 +459,8 @@ void AKamraHUD::DrawFadeAndCard()
 	for (const FString& Sub : Lines)
 	{
 		float SW = 0.0f, SH = 0.0f;
-		GetTextSize(Sub.IsEmpty() ? FString(TEXT(" ")) : Sub, SW, SH, HUDFont, 1.0f * UIScale * TextScale);
-		DrawText(Sub, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha), (Canvas->ClipX - SW) * 0.5f, LineY, HUDFont, 1.0f * UIScale * TextScale);
+		{ const FVector2D Sz = KamraType::Measure(Sub.IsEmpty() ? FString(TEXT(" ")) : Sub, 0.85f * UIScale * TextScale, KamraType::Italic); SW = Sz.X; SH = Sz.Y; }
+		KamraType::Draw(Canvas, Sub, (Canvas->ClipX - SW) * 0.5f, LineY + 14.0f * UIScale, FLinearColor(TextColor.R, TextColor.G, TextColor.B, SubAlpha * 0.85f), 0.85f * UIScale * TextScale, KamraType::Italic);
 		LineY += FMath::Max(SH, 20.0f * UIScale) + 4.0f * UIScale;
 	}
 }
@@ -486,8 +488,14 @@ void AKamraHUD::DrawFear()
 	const float W = 240.0f * UIScale, H = 46.0f * UIScale;
 	const float X0 = 40.0f * UIScale, Y0 = Canvas->ClipY - 96.0f * UIScale;
 	const FLinearColor Calm(0.75f, 0.72f, 0.62f, 0.55f), Terror(0.85f, 0.08f, 0.06f, 0.9f);
-	const FLinearColor C = FLinearColor::LerpUsingHSV(Calm, Terror, Fear);
-	DrawShadowedText(TEXT("FEAR"), X0, Y0 - 20.0f * UIScale, C, 0.6f * UIScale);
+	FLinearColor C = FLinearColor::LerpUsingHSV(Calm, Terror, Fear);
+	// Quiet until it matters: the trace fades in only once you are actually frightened, and out again after.
+	FearShown = FMath::FInterpTo(FearShown, FMath::SmoothStep(0.12f, 0.3f, Fear), Dt, 2.0f);
+	C.A *= FearShown;
+	if (C.A < 0.01f)
+	{
+		return;
+	}
 	const int32 Steps = 80;
 	FVector2D Prev(X0, Y0 + H * 0.5f);
 	for (int32 I = 1; I <= Steps; ++I)
@@ -501,7 +509,6 @@ void AKamraHUD::DrawFear()
 		DrawLine(Prev.X, Prev.Y, Cur.X, Cur.Y, C, 2.0f * UIScale);
 		Prev = Cur;
 	}
-	DrawRect(FLinearColor(C.R, C.G, C.B, 0.25f), X0, Y0 + H + 4.0f * UIScale, W * Fear, 4.0f * UIScale);
 	// Near the top of it the edges of your sight go red.
 	if (Fear > 0.6f)
 	{
@@ -649,21 +656,30 @@ void AKamraHUD::DrawFocusAndPrompt()
 		return;
 	}
 
-	const FString Glyph = bUsingGamepad ? TEXT("[X]") : TEXT("[E]");
+	const FString Glyph = bUsingGamepad ? TEXT("X") : TEXT("E");
 	const FString Prompt = Interaction->GetFocusedPrompt().ToString();
 	const float Scale = 1.1f * UIScale * TextScale;
 
 	float GlyphW = 0.0f, GlyphH = 0.0f, PromptW = 0.0f, PromptH = 0.0f;
-	GetTextSize(Glyph, GlyphW, GlyphH, HUDFont, Scale);
-	GetTextSize(Prompt, PromptW, PromptH, HUDFont, Scale);
+	{ const FVector2D Sz = KamraType::Measure(Glyph, Scale); GlyphW = Sz.X; GlyphH = Sz.Y; }
+	{ const FVector2D Sz = KamraType::Measure(Prompt, Scale); PromptW = Sz.X; PromptH = Sz.Y; }
 
-	const float Gap = 10.0f * UIScale;
-	const float TotalW = GlyphW + Gap + PromptW;
+	// A small key cap (outlined square with the key in it), then the action.
+	const float Cap = FMath::Max(GlyphW, GlyphH * 0.8f) + 12.0f * UIScale;
+	const float Gap = 12.0f * UIScale;
+	const float TotalW = Cap + Gap + PromptW;
 	const float X = CX - TotalW * 0.5f;
 	const float Y = CY + 40.0f * UIScale;
-
-	DrawShadowedText(Glyph, X, Y, AccentColor, Scale);
-	DrawShadowedText(Prompt, X + GlyphW + Gap, Y, TextColor, Scale);
+	const float Line = FMath::Max(1.0f, 1.5f * UIScale);
+	const FLinearColor CapColour = AccentColor * FLinearColor(1, 1, 1, 0.85f);
+	const float CapY = Y + (PromptH - Cap) * 0.5f;
+	DrawRect(FLinearColor(0, 0, 0, 0.35f), X, CapY, Cap, Cap);
+	DrawRect(CapColour, X, CapY, Cap, Line);
+	DrawRect(CapColour, X, CapY + Cap - Line, Cap, Line);
+	DrawRect(CapColour, X, CapY, Line, Cap);
+	DrawRect(CapColour, X + Cap - Line, CapY, Line, Cap);
+	KamraType::Draw(Canvas, Glyph, X + (Cap - GlyphW) * 0.5f, CapY + (Cap - GlyphH) * 0.5f, AccentColor, Scale, KamraType::Bold, 0, false);
+	DrawShadowedText(Prompt, X + Cap + Gap, Y, TextColor, Scale);
 }
 
 void AKamraHUD::DrawMessages()
@@ -697,19 +713,19 @@ void AKamraHUD::DrawMessages()
 		{
 			const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
 			float TW = 0.0f, TH = 0.0f;
-			GetTextSize(Try, TW, TH, HUDFont, Scale);
+			{ const FVector2D Sz = KamraType::Measure(Try, Scale); TW = Sz.X; TH = Sz.Y; }
 			if (TW > MaxW && !Line.IsEmpty()) { Lines.Add({ Line, Alpha }); Line = Word; }
 			else { Line = Try; }
 		}
 		Lines.Add({ Line, Alpha });
 	}
 	float LineH = 0.0f, Dummy = 0.0f;
-	GetTextSize(TEXT("Hg"), Dummy, LineH, HUDFont, Scale);
+	{ const FVector2D Sz = KamraType::Measure(TEXT("Hg"), Scale); Dummy = Sz.X; LineH = Sz.Y; }
 	float Y = FMath::Min(Canvas->ClipY * 0.74f, Canvas->ClipY - 40.0f * UIScale - Lines.Num() * (LineH + 6.0f * UIScale));
 	for (const FLine& L : Lines)
 	{
 		float W = 0.0f, H = 0.0f;
-		GetTextSize(L.Text, W, H, HUDFont, Scale);
+		{ const FVector2D Sz = KamraType::Measure(L.Text, Scale); W = Sz.X; H = Sz.Y; }
 		FLinearColor Color = TextColor;
 		Color.A = L.Alpha;
 		DrawShadowedText(L.Text, (Canvas->ClipX - W) * 0.5f, Y, Color, Scale);
@@ -768,14 +784,14 @@ void AKamraHUD::DrawInventory()
 		}
 
 		float W = 0.0f, H = 0.0f;
-		GetTextSize(Line, W, H, HUDFont, UIScale);
+		{ const FVector2D Sz = KamraType::Measure(Line, UIScale); W = Sz.X; H = Sz.Y; }
 		DrawShadowedText(Line, X, Y, bHeld ? AccentColor : TextColor, UIScale);
 		Y += H + LineGap;
 
 		if (bHeld && !Item.Description.IsEmpty())
 		{
 			const FString Desc = Item.Description.ToString();
-			GetTextSize(Desc, W, H, HUDFont, 0.8f * UIScale);
+			{ const FVector2D Sz = KamraType::Measure(Desc, 0.8f * UIScale); W = Sz.X; H = Sz.Y; }
 			DrawShadowedText(Desc, X + 16.0f * UIScale, Y, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.7f), 0.8f * UIScale);
 			Y += H + LineGap * 2.0f;
 		}

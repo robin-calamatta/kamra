@@ -634,6 +634,28 @@ namespace KamraDevMap
 		S.AutoExposureBias = ExposureBias; // darker, horror-leaning exposure
 		S.bOverride_ColorSaturation = true;
 		S.ColorSaturation = FVector4(0.9f, 0.9f, 0.9f, 1.0f);
+		// One grade for every map (consistency reads as "made"): the eye adapts slowly like a real one, light blooms
+		// softly with no lens flares, highlights warm (tungsten), shadows cool and a touch deeper.
+		S.bOverride_AutoExposureSpeedUp = true;
+		S.AutoExposureSpeedUp = 1.2f;
+		S.bOverride_AutoExposureSpeedDown = true;
+		S.AutoExposureSpeedDown = 0.7f;
+		S.bOverride_BloomIntensity = true;
+		S.BloomIntensity = 0.35f;
+		S.bOverride_LensFlareIntensity = true;
+		S.LensFlareIntensity = 0.0f;
+		S.bOverride_SceneFringeIntensity = true;
+		S.SceneFringeIntensity = 0.0f;
+		S.bOverride_MotionBlurAmount = true;
+		S.MotionBlurAmount = 0.25f;
+		S.bOverride_ColorContrast = true;
+		S.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.0f);
+		S.bOverride_ColorGainHighlights = true;
+		S.ColorGainHighlights = FVector4(1.04f, 1.0f, 0.93f, 1.0f);
+		S.bOverride_ColorGammaShadows = true;
+		S.ColorGammaShadows = FVector4(0.97f, 0.99f, 1.04f, 1.0f);
+		S.bOverride_ColorSaturationShadows = true;
+		S.ColorSaturationShadows = FVector4(0.85f, 0.85f, 0.85f, 1.0f);
 		PostProcess->SetActorLabel(TEXT("PostProcess"));
 		PostProcess->SetFolderPath(TEXT("Lighting"));
 	}
@@ -1297,7 +1319,9 @@ namespace KamraDevMap
 		B.Light(TEXT("Title_StormLight"), FVector(560, 0, 260), 30.0f, Cold, 900.0f);
 		AKamraSnowfall* Snow = B.World->SpawnActor<AKamraSnowfall>(FVector(520, 0, 220), FRotator::ZeroRotator);
 		Snow->Extent = FVector(160, 520, 230);
-		Snow->FlakeCount = 700;
+		Snow->FlakeCount = 1800; // a blizzard, not a starfield
+		Snow->FlakeStretch = FVector(0.8f, 0.8f, 3.2f);
+		Snow->FlakeSize = 1.6f;
 		Snow->Wind = FVector(-40, 220, 0);
 		Snow->FlakeMaterial = K.SnowFlake;
 		Snow->SetActorLabel(TEXT("Title_Snowfall"));

@@ -69,12 +69,41 @@ class Spec:
 REGISTRY: list[Spec] = []
 
 
+# The mix (Robin, 8 Dec 2026: "more professionally made"). Every sound used to peak at -3 dB, so a menu tick hit as hard
+# as a scare. Peak targets by role: stings at the top, creatures present, foley and UI quiet, room detail far back.
+MIX = {
+    # stingers: the only things allowed at the top
+    "SFX_Scare_Sting_01": -3, "SFX_Death_Sting": -3, "SFX_Death_Scream": -3, "SFX_Blink_Scare": -4,
+    "SFX_SecondExit_Appear": -6, "SFX_Expedition_Enter": -6, "SFX_Ending_DoorsOpen_Dawn": -6, "SFX_Glass_Break": -6,
+    # creatures: present and close, not deafening
+    "SFX_Creature_Screech": -4, "SFX_Creature_Charge": -5, "SFX_Shear_Lunge": -5, "SFX_Choir_Lunge": -5, "SFX_Drowned_Grab": -5,
+    "SFX_Choir_Reveal": -6, "SFX_Creature_Clicks": -8, "SFX_Drowned_Surface": -8, "SFX_Creature_Crawl_Loop": -10,
+    "SFX_Familiar_Vanish": -10, "SFX_Creature_Breath_Loop": -12, "SFX_Shear_Blade_Scrape_Loop": -12, "SFX_Familiar_Footsteps": -12,
+    "SFX_Choir_Breath_Loop": -14, "SFX_Wall_Scratch_Loop": -14,
+    # events you cause: clear but below the creatures
+    "SFX_Camera_Flash": -8, "SFX_Seal_Break": -8, "SFX_Evidence_Found": -8, "SFX_Expedition_Exit_Relief": -8,
+    "SFX_Desk_Bell": -10, "SFX_Bottle_Throw": -10, "SFX_Wall_Knock_Hollow": -10, "SFX_Wall_Knock_Solid": -10, "SFX_Attendant_Appear": -10,
+    "SFX_Heartbeat_Loop": -9, "SFX_Photo_Pickup": -12, "SFX_Key_Handover": -12, "SFX_Elevator_Ding": -12, "SFX_Elevator_Doors": -12,
+    "SFX_Nursery_MusicBox": -12, "SFX_Player_Breath_Hide_Loop": -12,
+    # foley and UI: quiet
+    "SFX_Pickup": -14, "SFX_Key_Pickup": -14, "SFX_EvidenceBoard_Pin": -14, "SFX_Register_Sign": -14, "SFX_Hide_UnderBed": -14,
+    "SFX_Portrait_Turn": -14, "SFX_Typewriter_Key": -16, "SFX_Candle_Light": -16, "SFX_Candle_Snuff": -16,
+    "SFX_Flashlight_Click": -18, "SFX_Light_Flicker": -18, "SFX_UI_Hover": -18, "SFX_UI_Confirm": -13, "SFX_UI_Back": -14,
+    # room detail: far back
+    # variant groups (keyed by their template name)
+    "SFX_Footstep_Carpet_{v:02d}": -16, "SFX_Footstep_Wood_{v:02d}": -14, "SFX_Water_Wade_{v:02d}": -12,
+    "SFX_Knock_Distant_{v:02d}": -10, "SFX_Creature_Step_{v:02d}": -8, "SFX_Shear_Step_{v:02d}": -8, "SFX_Shear_Snip_{v:02d}": -7,
+    "SFX_Hollow_Move_{v:02d}": -9, "SFX_Shriek_{v:02d}": -4, "SFX_Player_Gasp_{v:02d}": -10, "SFX_Blood_Gurgle_{v:02d}": -12,
+    "SFX_Clock_Tick_Loop": -20, "SFX_Water_Drip_Loop": -20, "SFX_Blood_Drip_Loop": -20, "SFX_Attendant_Hum_Loop": -22,
+}
+
+
 def sound(name, *, loop=False, stereo=False, target_db=SFX_DB, use="", variants=None):
     def deco(fn):
         for v in (variants or [None]):
             kwargs = {} if v is None else {"variant": v}
-            REGISTRY.append(Spec(name.format(v=v) if v is not None else name, fn,
-                                 kwargs, loop, stereo, target_db, use))
+            full = name.format(v=v) if v is not None else name
+            REGISTRY.append(Spec(full, fn, kwargs, loop, stereo, MIX.get(full, MIX.get(name, target_db)), use))
         return fn
     return deco
 
@@ -626,6 +655,60 @@ def footstep_wood(rng, variant):
         c = creak(rng, 0.3, rate, [(f0 * 1.6, 7, 1), (f0 * 4.1, 9, .6), (2100, 12, .3)])
         place(buf, nrm(c), 0.03, 0.25)
     return reverb(buf, room_ir(rng, 0.6, hf=0.5), wet=0.15)
+
+
+# ---------------------------------------------------------------------------
+# The opening: the drive up the pass, in the dark (mono, 2D under the black screen)
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Car_Interior_Loop", loop=True, target_db=-10.0,
+       use="Opening: inside an old car climbing the pass: engine drone, road rumble, heater fan, snow on the roof.")
+def car_interior(rng):
+    L, F = secs(8.0), secs(1.0)
+    n = L + F
+    t = np.arange(n) / SR
+    rpm = 34 + 2.5 * control(rng, n, 0.4, -1, 1)          # firing rate wanders as the road climbs
+    phase = 2 * np.pi * np.cumsum(rpm) / SR
+    engine = np.sin(phase) + 0.55 * np.sin(2 * phase + 0.3) + 0.3 * np.sin(3 * phase + 1.1) + 0.15 * np.sin(4.5 * phase)
+    engine = lp(engine * (1 + 0.25 * control(rng, n, 3, -1, 1)), 260)
+    road = lp(brown(rng, n), 180) * (0.8 + 0.4 * control(rng, n, 1.2))
+    fan = bp(pink(rng, n), 300, 1800) * 0.25
+    roof = hp(white(rng, n), 3500) * 0.05 * control(rng, n, 2)
+    out = nrm(engine) * 0.7 + nrm(road) * 0.6 + nrm(fan) * 0.35 + nrm(roof) * 0.2
+    return loopify(out, L, F)
+
+
+@sound("SFX_Wipers_Loop", loop=True, target_db=-14.0,
+       use="Opening: windscreen wipers: rubber squeak across wet glass, a soft thunk at each end of the stroke.")
+def wipers(rng):
+    period = 1.25
+    L, F = secs(period * 4), secs(0.3)
+    buf = np.zeros(L + F)
+    for k in range(5):
+        t0 = k * period
+        for half in (0.0, period / 2):
+            sweep = bp(white(rng, secs(0.42)), 900, 4200) * hump(secs(0.42), 1.5)
+            place(buf, nrm(sweep), t0 + half + 0.02, 0.22)
+            thunk = strike(lp(burst(rng, 0.008, 0.003), 900), wood(rng, 70, 0.08), 0.18)
+            place(buf, nrm(thunk), t0 + half + 0.47, 0.5)
+    return loopify(buf, L, F)
+
+
+@sound("SFX_Radio_Static", target_db=-12.0,
+       use="Opening: the car radio losing the station: tuning whistle, a broadcast voice breaking up into static.")
+def radio_static(rng):
+    n = secs(4.5)
+    t = np.arange(n) / SR
+    hiss = bp(white(rng, n), 500, 5000) * (0.5 + 0.5 * control(rng, n, 6))
+    # a voice-like murmur: formant-filtered buzz, chopped by the bad signal
+    f0 = 120 + 25 * control(rng, n, 4, -1, 1)
+    buzz = np.sign(np.sin(2 * np.pi * np.cumsum(f0) / SR)) * 0.5
+    voice = sum(reson(buzz, f, 9) * g for f, g in ((700, 1.0), (1200, 0.6), (2500, 0.3)))
+    syll = (control(rng, n, 7) > 0.45).astype(float)
+    signal_ = np.clip(control(rng, n, 1.5, -0.3, 1.2), 0, 1) * np.clip(1.6 - t / 2.8, 0, 1)   # fades to only static
+    whistle = np.sin(2 * np.pi * np.cumsum(2600 + 400 * control(rng, n, 0.8, -1, 1)) / SR) * 0.04
+    out = nrm(bp(voice * syll, 300, 3200)) * 0.8 * signal_ + nrm(hiss) * (0.35 + 0.5 * (1 - signal_)) + whistle
+    return out * np.clip(np.minimum(t / 0.05, (4.5 - t) / 0.6), 0, 1)
 
 
 # ---------------------------------------------------------------------------

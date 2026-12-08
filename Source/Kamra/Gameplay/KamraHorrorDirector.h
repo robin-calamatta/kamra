@@ -191,4 +191,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<class UAudioComponent> OpeningWind;
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> OpeningCar;
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> OpeningWipers;
 };

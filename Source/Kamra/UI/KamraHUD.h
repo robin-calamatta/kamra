@@ -125,6 +125,8 @@ private:
 	float ObjectiveTimer = 0.0f;
 	int32 ObjectiveStage = -1;
 	float ObjectiveFlash = 0.0f;
+	/** 0..1: how visible the fear trace is (it fades in only when frightened). */
+	float FearShown = 0.0f;
 
 	/** The next concrete step (UI/KamraGuide), under the note, and a faint marker towards it when it is new or you are lost. */
 	void DrawGuide(float X, float Y, float Scale);

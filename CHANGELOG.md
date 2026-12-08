@@ -7,6 +7,7 @@
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.
 - **The Stiltwalker and Shear** are now realistic: a gaunt 2.7 m grey man and a hunched man with blades.
 - **Period colours** on every outfit, worn and dirty.
+- **Polish pass:** crisp typography everywhere, redesigned menus and title wordmark, a quiet HUD, a mastered sound mix, one colour grade across maps, and an opening you hear rather than read.
 - **Loading screens you actually see:** black-and-white noir police plates, with blood splattering across them while you wait (in the editor too). Chalk outlines are no longer on the hotel floors.
 - **Direction:** under the night's note, the next real step (with a floor hint), and a faint marker when the step is new or you seem lost.
 - **Quieter doors** with a light squeak; **lights flicker** more on their own; guest-room furniture no longer overlaps.

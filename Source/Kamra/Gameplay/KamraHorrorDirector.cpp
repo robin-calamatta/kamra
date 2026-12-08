@@ -207,6 +207,15 @@ void AKamraHorrorDirector::StartExpedition()
 							WeakFolder->ShowMessage(LOCTEXT("FolderNote", "Your folder from the desk: five nights, restore the heating, inspect the rooms. 'Do not enter the east wing.' Clipped to the front, in blue ink: 'Welcome back, Mr Mercer.'   (Pause: your notebook)"), 10.0f);
 						}
 					}), 7.0f + OpeningSeconds, false);
+					// Once, a little later: the keys, in one quiet line (the guide says what to do; this says how).
+					FTimerHandle KeysTimer;
+					GetWorldTimerManager().SetTimer(KeysTimer, FTimerDelegate::CreateWeakLambda(this, [WeakFolder]()
+					{
+						if (WeakFolder.IsValid())
+						{
+							WeakFolder->ShowMessage(LOCTEXT("Controls", "F  torch      Shift  run      C  crouch      Q  throw      Tab  what you carry      Esc  pause"), 9.0f);
+						}
+					}), 19.0f + OpeningSeconds, false);
 				}
 			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
@@ -562,31 +571,57 @@ void AKamraHorrorDirector::PlayOpening(AKamraHUD* HUD, float Seconds)
 	{
 		Character->SetControlLocked(true);
 	}
-	if (USoundBase* Wind = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Blizzard_Exterior_Loop.SFX_Blizzard_Exterior_Loop")))
+	// You hear the drive (real sounds, not captions describing them): engine, wipers, the storm outside, the radio dying.
+	auto Loop2D = [this](const TCHAR* Name, float Volume) -> UAudioComponent*
 	{
-		OpeningWind = UGameplayStatics::SpawnSound2D(this, Wind, 0.7f);
-	}
-	struct FLine { float At; FText Text; };
-	const TArray<FLine> Lines = {
-		{ 0.5f, LOCTEXT("Open0", "(the engine, the wind, the windscreen wipers)") },
-		{ 3.5f, LOCTEXT("Open1", "(the radio) \"...emergency broadcast... the pass road... until further...\" - then only static") },
-		{ 7.5f, LOCTEXT("Open2", "A woman is standing beside the road in the snow, in a white dress. She looks straight at you. You don't stop.") },
-		{ 11.5f, LOCTEXT("Open3", "Your paperwork, on the passenger seat. DANNY MERCER. You cross it out and write Daniel.") },
+		USoundBase* Sound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Kamra/Audio/SFX/%s.%s"), Name, Name));
+		UAudioComponent* Audio = Sound ? UGameplayStatics::SpawnSound2D(this, Sound, Volume) : nullptr;
+		if (Audio) { Audio->FadeIn(2.0f, Volume); }
+		return Audio;
 	};
+	OpeningWind = Loop2D(TEXT("SFX_Blizzard_Exterior_Loop"), 0.45f);
+	OpeningCar = Loop2D(TEXT("SFX_Car_Interior_Loop"), 0.8f);
+	OpeningWipers = Loop2D(TEXT("SFX_Wipers_Loop"), 0.7f);
 	TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
+	FTimerHandle Radio;
+	GetWorldTimerManager().SetTimer(Radio, FTimerDelegate::CreateWeakLambda(this, [this, WeakHUD]()
+	{
+		if (USoundBase* Static = LoadObject<USoundBase>(nullptr, TEXT("/Game/Kamra/Audio/SFX/SFX_Radio_Static.SFX_Radio_Static")))
+		{
+			UGameplayStatics::PlaySound2D(this, Static, 0.8f);
+		}
+		// A caption for the hard of hearing only: never read aloud.
+		UKamraProfileSubsystem* Profile = UKamraProfileSubsystem::Get(this);
+		if (WeakHUD.IsValid() && (!Profile || Profile->GetSettings().bSoundCaptions))
+		{
+			WeakHUD->ShowMessage(LOCTEXT("Open1", "[radio] \"...emergency broadcast... the pass road... until further...\""), 4.0f);
+		}
+	}), 3.0f, false);
+	// The two things that matter, as titles over the dark (and voiced).
+	struct FLine { float At; float Until; FText Text; };
+	const TArray<FLine> Lines = {
+		{ 7.0f, 11.0f, LOCTEXT("Open2", "A woman is standing beside the road in the snow, in a white dress. She looks straight at you. You don't stop.") },
+		{ 11.5f, 15.5f, LOCTEXT("Open3", "Your paperwork, on the passenger seat. DANNY MERCER. You cross it out and write Daniel.") },
+	};
 	for (const FLine& Line : Lines)
 	{
-		FTimerHandle Handle;
+		FTimerHandle Show, Hide;
 		const FText Text = Line.Text;
-		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakHUD, Text]()
+		GetWorldTimerManager().SetTimer(Show, FTimerDelegate::CreateWeakLambda(this, [WeakHUD, Text]()
 		{
-			if (WeakHUD.IsValid()) { WeakHUD->ShowMessage(Text, 4.0f); AKamraHUD::SpeakFor(WeakHUD.Get(), Text); }
+			if (WeakHUD.IsValid()) { WeakHUD->ShowCard(FText::GetEmpty(), Text); AKamraHUD::SpeakFor(WeakHUD.Get(), Text); }
 		}), Line.At, false);
+		GetWorldTimerManager().SetTimer(Hide, FTimerDelegate::CreateWeakLambda(this, [WeakHUD]()
+		{
+			if (WeakHUD.IsValid()) { WeakHUD->ShowCard(FText::GetEmpty(), FText::GetEmpty()); }
+		}), Line.Until, false);
 	}
 	FTimerHandle Arrive;
 	GetWorldTimerManager().SetTimer(Arrive, FTimerDelegate::CreateWeakLambda(this, [this, WeakHUD]()
 	{
 		if (OpeningWind) { OpeningWind->FadeOut(4.0f, 0.0f); }
+		if (OpeningCar) { OpeningCar->FadeOut(1.5f, 0.0f); }
+		if (OpeningWipers) { OpeningWipers->FadeOut(0.8f, 0.0f); }
 		if (AKamraCharacter* Character = Cast<AKamraCharacter>(PlayerPawn())) { Character->SetControlLocked(false); }
 		if (WeakHUD.IsValid())
 		{
