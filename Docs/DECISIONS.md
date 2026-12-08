@@ -171,3 +171,14 @@ Robin added 26 free Fab items (licences recorded in ASSET_LICENSES.md; CC-BY cre
   These events are kept out of guest-room nightmares. Runners do not freeze or stare.
 - Crash fix kept: figure classes are held by the garbage collector.
 
+
+## 2026-12-08 — The backstory intro (feature/intro-story)
+
+Robin asked for "some type of a back story when you enter the game with a little video or something to make the whole thing legit".
+
+- **What:** a captioned intro of seven plates plays on the title screen after **Check In**, before the hotel loads (`Title/KamraIntro.*`, script in `Docs/INTRO.md`). It covers the Bellwether in 1955, the Winter Ball, and the inquest. Then comes the letter from "The Management", typed out and read in the night manager's voice, and one closing line: "You have never been up the mountain before. You are almost sure of it."
+- **Extends the existing opening and does not replace it:** the drive up the pass (`AKamraHorrorDirector::PlayOpening`) still plays in the hotel straight after. The intro is part I and II and the drive is part III.
+- **Plates, not a video file:** the intro is drawn on the canvas over the dark title scene, with a letterbox, grain and existing sounds. There is no new art, no media player and no movie asset. It stays dark, costs almost nothing in memory and is easy to rewrite.
+- **Tells only the public story.** Nothing about the asylum, Ward C or Charlotte is stated (the STORY.md rule). It only plants the date (14 December), Voss's voice and the "almost".
+- **Skippable:** hold E / gamepad A (or Enter) for 1 s, or press Esc / B. It is skipped automatically in autoplay, the photo tour, `-unattended` and with `-NoIntro`.
+- **New files only, plus a small hook in `Title/KamraTitle.*`**, to stay clear of the HUD and character files being edited on other branches. The voice lines are added to `Tools/Voice/make_voices.py` (`VO_KamraIntro_L1..L3`). They are generated (Kokoro, placeholder like the rest) and imported.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The backstory intro (feature/intro-story)
+- **An intro before the hotel:** Check In now plays a short captioned intro (about 100 s) over the dark lobby. It covers the Bellwether in 1955, the Winter Ball and its forty-one guests, and the inquest's "boiler fire". Then comes the letter from "The Management", typed out (and read aloud once the voice lines are imported). It ends with one line about you. The drive up the pass follows, as before. Script: `Docs/INTRO.md`.
+- **Skip:** hold E / gamepad A for a second, or press Esc.
+
 ### People and creatures that are wrong (feature/metahuman-attendant)
 - **Fixed:** realistic figures no longer lie on their sides; the old low-quality bodies no longer show.
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.

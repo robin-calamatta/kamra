@@ -18,6 +18,9 @@ using the same names, then run the importer.
 | `VO_KamraStory_V4` | You shouldn't have come up. ... There's one room left on the board. You know which. Your room's ready, Mister Mercer. |
 | `VO_Kamra_WhatAnswer` | You keep asking what happened here. You've never once asked what you did. |
 | `VO_Kamra_VossAnswer` | I'm the only one who ever understood you, Daniel. I'm also the reason you're still here. Both are true. Pick the one you can live with. |
+| `VO_KamraIntro_L1` | Dear Mister Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights. Restore the heating, and inspect the rooms, the electrical plant, and the grounds. |
+| `VO_KamraIntro_L2` | The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable. Do not enter the east wing. |
+| `VO_KamraIntro_L3` | You are expected on the fourteenth of December. Your room has been made ready. ... The Management. |
 | `VO_KamraAdventure_328Intro` | Mister Mercer. Checking out? ... I'm afraid there's the matter of the bill. There is always the matter of the bill. |
 | `VO_KamraAdventure_328Escape` | The ledger closes by itself. Across your name, a red stamp: SETTLED. Underneath, in Voss's small neat hand: For tonight. |
 | `VO_KamraAdventure_328F1` | The Bellwether Hotel, closed since the fire of December 1955, sold to Dr. E. Voss for use as a private clinic. Clause seven: the third floor to remain exactly as found. Clause eight: the bell captain's cap to remain on the front desk. |

@@ -1,0 +1,87 @@
+# KAMRA: the intro ("Before the Bellwether")
+
+The backstory that plays when you choose **Check In** (new story) on the title screen, before the hotel loads.
+It is the first of three parts of the opening; the second and third already existed in the hotel level.
+
+Built on `Docs/STORY.md` (the Bellwether, the Winter Ball of 14 December 1955, the inquest, the five-night job,
+the east wing) and kept to its rule: **the truth is never stated outright.** The intro tells the hotel's *public*
+story and the job Daniel was given. Nothing in it says asylum, Ward C, Voss or Charlotte. It only leaves three
+splinters for later: the date, the voice that reads the letter, and the last line.
+
+## The three parts of the opening
+
+| Part | Where | What | Length |
+|---|---|---|---|
+| I. The Bellwether | Title screen (`Title/KamraIntro.cpp`) | The hotel, the Winter Ball, the inquest | about 30 s |
+| II. The letter | Title screen (`Title/KamraIntro.cpp`) | The job offer, typed out and read aloud; then one line about you | about 55 s (the voice sets the pace) |
+| III. The drive | Hotel level (`AKamraHorrorDirector::PlayOpening`, existing) | Over black: engine, wipers, the radio, the woman by the road, DANNY crossed out | 16 s |
+
+Then Night 1 begins at the front desk ("We've been expecting you").
+
+## The script
+
+Everything below is shown as captioned plates over the dark lobby (the title scene, at 10 % brightness), with a
+letterbox, faint film grain and a projector's slight flutter. Text is original. Sound in *italics*.
+
+### I. The Bellwether
+
+*The storm, rising. Very far off, a waltz, as if from a ballroom at the other end of the building.*
+
+> **THE NORTHERN RANGES, CANADA**
+> Above the pass, in the pines, stands the Bellwether Hotel. In the winter of 1955 it was the finest retreat in the country.
+
+> **14 DECEMBER 1955 · THE WINTER BALL**
+> A storm closed the road during the ball. For the guests' safety, the bell captain locked the ballroom doors from outside. There were forty-one guests.
+> *(after a moment)* None of them checked out.
+
+*The waltz stops in the middle of a bar. A lamp somewhere flickers. A clock is ticking.*
+
+> **THE INQUEST**
+> The inquest called it a boiler fire. The Bellwether closed its doors, and stood empty in the snow for twenty-three years.
+> *(after a moment)* In the valley they say the lights still come on, every fourteenth of December.
+
+### II. The letter
+
+*The clock. A typewriter, softly. The letter is read in a calm, unhurried voice, a little too close to the
+microphone: the voice of the night manager the player will meet at the front desk (Dr. Voss's voice, never named).*
+
+> **NOVEMBER 1978**
+> Dear Mr. Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights: restore the heating, and inspect the rooms, the electrical plant and the grounds.
+
+> The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable: do not enter the east wing.
+
+> You are expected on the fourteenth of December. Your room has been made ready. The Management.
+
+*The clock fades. Only the wind.*
+
+> You have never been up the mountain before.
+> *(after a moment)* You are almost sure of it.
+
+*Black. The hotel loads, and the drive begins.*
+
+## What each line is for
+
+- **"None of them checked out."** The public version of the Winter Ball (Silas Orme, the forty-one guests) and the
+  first echo of Mr. Harrow's "I never checked out".
+- **"every fourteenth of December"** and **"You are expected on the fourteenth of December."** Daniel arrives on the
+  anniversary. Every December the fourteenth, the building keeps someone (the twelve rooms; the 1999 fire).
+- **The voice of the letter** is Voss's. The player hears it again at the desk ("Mister Mercer. We've been expecting
+  you."), and may or may not notice.
+- **"Your room has been made ready"** pays off at Night 5 ("Mr Mercer, your room is ready").
+- **"You have never been up the mountain before. You are almost sure of it."** Daniel has been here every winter.
+  This is the first crack, before the folder's "Welcome back, Mr Mercer".
+- The three readings all survive: a haunted hotel (the ball, the lights), a man's mind (the "almost"), and a
+  conspiracy (owners who won't give their names, a letter from "The Management").
+
+## Behaviour
+
+- Plays after **Check In** only (not Return to Room, Night Shift or Endless Stay), every time a new story starts.
+- Skip: **hold E** (or **gamepad A**, or Enter) for one second (a bar fills under the hint), or press **Esc** (or
+  gamepad B) to skip at once. The hint sits dim in the bottom-right corner.
+- Not played in automated runs (`KamraAutoplay`, `KamraPhotoTour`, `-unattended`) or with `-NoIntro`.
+- Voice: the three letter plates play `VO_KamraIntro_L1`, `_L2`, `_L3` if those assets exist, and the plate stays up
+  until the line finishes (they are imported: placeholder Kokoro voices like the rest). The lines are in `Tools/Voice/make_voices.py`
+  (speaker `voss`).
+- Reduce Motion: nothing in the intro moves the camera; the title scene's drift already obeys the setting.
+- Audio used (all existing): `SFX_Blizzard_Exterior_Loop`, `MUS_Ballroom_Waltz_Loop`, `SFX_Clock_Tick_Loop`,
+  `SFX_Typewriter_Key`.

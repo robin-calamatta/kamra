@@ -1,6 +1,7 @@
 // KAMRA — title screen "Night Desk": registration-card menu, slow drift, and one quiet wrongness per visit.
 
 #include "Title/KamraTitle.h"
+#include "Title/KamraIntro.h"
 #include "UI/KamraType.h"
 #include "UI/KamraLoadingScreen.h"
 #include "Components/AudioComponent.h"
@@ -322,6 +323,14 @@ bool AKamraTitleHUD::HandleMenuInput(EKamraMenuInput Input)
 		KamraTitleLocal::GCreditsShown = true;
 		return true;
 	}
+	if (Intro && Intro->IsRunning())
+	{
+		if (Input == EKamraMenuInput::Back)
+		{
+			Intro->Skip(); // Esc / B skips at once; E / A must be held (KamraIntro.cpp)
+		}
+		return true;
+	}
 	if (bLeaving)
 	{
 		return true;
@@ -362,37 +371,50 @@ void AKamraTitleHUD::Begin(int32 Mode)
 	PlaySoft(BellSound, 1.0f);
 	FadeTarget = 1.0f;
 
-	FName Level = TEXT("/Game/Kamra/Maps/L_Hotel");
-	if (const AKamraTitleGameMode* GameMode = Cast<AKamraTitleGameMode>(UGameplayStatics::GetGameMode(this)))
-	{
-		Level = GameMode->HotelLevel;
-	}
 	FTimerHandle Handle;
 	TWeakObjectPtr<AKamraTitleHUD> WeakThis(this);
-	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Level, Mode]()
+	GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [WeakThis, Mode]()
 	{
 		if (!WeakThis.IsValid())
 		{
 			return;
 		}
-		UKamraRunSubsystem* Run = WeakThis->GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
-		if (!Run)
+		// A new story opens with what the Bellwether was, and the letter (Docs/INTRO.md). The drive up the pass follows in the hotel.
+		if (Mode == 0 && UKamraIntro::ShouldPlay())
 		{
-			UKamraLoadingScreen::OpenLevel(WeakThis.Get(), Level);
+			if (WeakThis->Drone) { WeakThis->Drone->FadeOut(2.5f, 0.0f); }
+			WeakThis->Intro = NewObject<UKamraIntro>(WeakThis.Get());
+			WeakThis->Intro->Start(WeakThis->GetOwningPlayerController());
+			return;
 		}
-		else if (Mode == 2)
-		{
-			Run->StartNightmare();
-		}
-		else if (Mode == 3)
-		{
-			Run->StartEndless();
-		}
-		else
-		{
-			Run->StartStory();
-		}
+		WeakThis->Launch(Mode);
 	}), 2.5f, false);
+}
+
+void AKamraTitleHUD::Launch(int32 Mode)
+{
+	FName Level = TEXT("/Game/Kamra/Maps/L_Hotel");
+	if (const AKamraTitleGameMode* GameMode = Cast<AKamraTitleGameMode>(UGameplayStatics::GetGameMode(this)))
+	{
+		Level = GameMode->HotelLevel;
+	}
+	UKamraRunSubsystem* Run = GetGameInstance()->GetSubsystem<UKamraRunSubsystem>();
+	if (!Run)
+	{
+		UKamraLoadingScreen::OpenLevel(this, Level);
+	}
+	else if (Mode == 2)
+	{
+		Run->StartNightmare();
+	}
+	else if (Mode == 3)
+	{
+		Run->StartEndless();
+	}
+	else
+	{
+		Run->StartStory();
+	}
 }
 
 void AKamraTitleHUD::DrawFade()
@@ -467,6 +489,19 @@ void AKamraTitleHUD::DrawHUD()
 		return;
 	}
 
+	// ---- The intro, after Check In: it draws the whole screen; once it ends the screen stays black until the hotel loads.
+	if (Intro)
+	{
+		if (!Intro->Draw(Canvas, Dt))
+		{
+			Intro = nullptr;
+			FadeAlpha = 1.0f;
+			FadeTarget = 1.0f;
+			DrawRect(FLinearColor::Black, 0, 0, W, H);
+			Launch(0);
+		}
+		return;
+	}
 	// ---- The title: the dark, the drone, KAMRA in blood, a flash of lightning now and then
 	TitleTime += Dt;
 	if (!Drone)

@@ -85,6 +85,10 @@ LINES = [
     (K, 'ClosingTitle', 'daniel', "I remember now."),
     (K, 'SecretTitle', 'evelyn', "You finally found me."),
     (K, 'LoopTitle', 'voss_phone', "Welcome back, Mister Mercer."),
+    # The intro's letter (Title/KamraIntro.cpp, Docs/INTRO.md): "The Management", in the night manager's voice
+    ('KamraIntro', 'L1', 'voss', "Dear Mister Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights. Restore the heating, and inspect the rooms, the electrical plant, and the grounds."),
+    ('KamraIntro', 'L2', 'voss', "The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable. Do not enter the east wing."),
+    ('KamraIntro', 'L3', 'voss', "You are expected on the fourteenth of December. Your room has been made ready. ... The Management."),
 ]
 
 import re as _re
