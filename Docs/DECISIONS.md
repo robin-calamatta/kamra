@@ -114,3 +114,12 @@ Enabled the three settings MetaHuman faces need in `Config/DefaultEngine.ini`: `
 - Lights waver slightly all the time, and each one now and then blinks in a short burst (`IdleFlickerChance`, about every 17 s per light). Near the creature they stutter as before.
 - Guest rooms: the chair no longer goes on the wardrobe's wall (they overlapped), and the suitcase sits at the foot of the bed instead of inside it. Found by a bounds scan of L_Hotel.
 
+## 2026-12-08 — Direction (Robin: "there was no direction for the game")
+
+The corner note only gave the night's story goal ("Restore the power. Inspect the third floor."), never what to actually do. `UI/KamraGuide` now works out the real next step from game state and shows it under the note:
+- **First night:** find the key to 312, then unlock 312, then return the toys (n/3), then knock for the hollow panel, then take the door that wasn't there, then get out by the front doors.
+- **Between nights:** the night manager at the front desk has a key for you. Carrying evidence: bring it down to the lobby. All seven pieces: the register.
+- **Expeditions:** find the evidence (named), then the door standing on its own with light under it.
+
+The line carries a floor hint ("two floors up"). A faint diamond, or a chevron at the screen edge, points the way for 8 s when a step is new, and for 7 s whenever you have made no progress towards it for 45 s. For expedition evidence it waits 90 s, because finding it is the point. Guest-room nightmares keep their own objective line.
+

@@ -3,6 +3,8 @@
 #include "UI/KamraHUD.h"
 #include "Gameplay/KamraFear.h"
 #include "Gameplay/KamraAdventure.h"
+#include "UI/KamraGuide.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Internationalization/Text.h"
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
@@ -218,7 +220,122 @@ void AKamraHUD::DrawObjective()
 		}
 		return;
 	}
-	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha), 0.9f * Scale * TextScale);
+	// The night's note (the story), dim; under it the next real step, which is what you actually do.
+	DrawShadowedText(FKamraStory::Objective(ObjectiveStage).ToString(), 40.0f * Scale, 36.0f * Scale, TextColor * FLinearColor(1, 1, 1, Alpha * 0.75f), 0.75f * Scale * TextScale);
+	DrawGuide(40.0f * Scale, 36.0f * Scale + 24.0f * Scale * TextScale, Scale);
+}
+
+void AKamraHUD::DrawGuide(float X, float Y, float Scale)
+{
+	const float Delta = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+	GuideTimer -= Delta;
+	if (GuideTimer <= 0.0f)
+	{
+		GuideTimer = 0.5f;
+		const FKamraGuideStep Step = FKamraGuide::Next(this);
+		if (Step.Id != GuideId)
+		{
+			// A new step: show the way once (unless finding it is the point).
+			GuideId = Step.Id;
+			GuideMarkerTime = Step.bSearch ? 0.0f : 8.0f;
+			GuideLostTime = 0.0f;
+			GuideBestDistance = BIG_NUMBER;
+		}
+		GuideText = Step.Text;
+		GuideTarget = Step.Target;
+		bGuideHasTarget = Step.bHasTarget;
+		bGuideSearch = Step.bSearch;
+	}
+	if (GuideText.IsEmpty())
+	{
+		return;
+	}
+
+	FVector Eye = FVector::ZeroVector;
+	FRotator View = FRotator::ZeroRotator;
+	const bool bView = PlayerOwner && PlayerOwner->PlayerCameraManager;
+	if (bView)
+	{
+		PlayerOwner->PlayerCameraManager->GetCameraViewPoint(Eye, View);
+	}
+	FString Line = GuideText.ToString();
+	if (bGuideHasTarget && bView)
+	{
+		const FText Floor = FKamraGuide::FloorHint(GuideTarget.Z - (Eye.Z - 160.0f));
+		if (!Floor.IsEmpty())
+		{
+			Line += FString::Printf(TEXT("  (%s)"), *Floor.ToString());
+		}
+		// Lost: no real progress towards it for a while. Then show the way for a few seconds.
+		const float Distance = FVector::Dist(Eye, GuideTarget);
+		if (Distance < GuideBestDistance - 300.0f)
+		{
+			GuideBestDistance = Distance;
+			GuideLostTime = 0.0f;
+		}
+		GuideLostTime += Delta;
+		if (GuideLostTime > (bGuideSearch ? 90.0f : 45.0f))
+		{
+			GuideLostTime = 0.0f;
+			GuideBestDistance = Distance;
+			GuideMarkerTime = 7.0f;
+		}
+		GuideMarkerTime = FMath::Max(0.0f, GuideMarkerTime - Delta);
+		if (GuideMarkerTime > 0.0f && Distance > 250.0f)
+		{
+			DrawGuideMarker(GuideTarget, FMath::Clamp(GuideMarkerTime, 0.0f, 1.0f));
+		}
+	}
+	DrawShadowedText(Line, X, Y, TextColor * FLinearColor(1, 1, 1, 0.85f), 0.85f * Scale * TextScale);
+}
+
+void AKamraHUD::DrawGuideMarker(const FVector& Target, float Alpha)
+{
+	if (!Canvas || !PlayerOwner || !PlayerOwner->PlayerCameraManager)
+	{
+		return;
+	}
+	FVector Eye;
+	FRotator View;
+	PlayerOwner->PlayerCameraManager->GetCameraViewPoint(Eye, View);
+	const FVector2D Centre(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.5f);
+	const float Size = FMath::Max(6.0f, Canvas->ClipY / 120.0f);
+	const FLinearColor Colour = TextColor * FLinearColor(1, 1, 1, 0.55f * Alpha);
+	const bool bAhead = FVector::DotProduct(View.Vector(), (Target - Eye).GetSafeNormal()) > 0.0f;
+	const FVector Projected = Canvas->Project(Target);
+	const FVector2D Point(Projected.X, Projected.Y);
+	const float Margin = 70.0f * Canvas->ClipY / 1080.0f;
+	if (bAhead && Point.X > Margin && Point.X < Canvas->ClipX - Margin && Point.Y > Margin && Point.Y < Canvas->ClipY - Margin)
+	{
+		// On screen: a small faint diamond over it.
+		DrawLine(Point.X, Point.Y - Size, Point.X + Size, Point.Y, Colour, 1.5f);
+		DrawLine(Point.X + Size, Point.Y, Point.X, Point.Y + Size, Colour, 1.5f);
+		DrawLine(Point.X, Point.Y + Size, Point.X - Size, Point.Y, Colour, 1.5f);
+		DrawLine(Point.X - Size, Point.Y, Point.X, Point.Y - Size, Colour, 1.5f);
+		return;
+	}
+	// Off screen (or behind): a chevron at the edge, pointing the way to turn.
+	FVector2D Dir;
+	if (bAhead)
+	{
+		Dir = (Point - Centre).GetSafeNormal();
+	}
+	else
+	{
+		const FVector Local = View.UnrotateVector(Target - Eye);
+		Dir = FVector2D(Local.Y, -Local.Z).GetSafeNormal();
+		if (Dir.IsNearlyZero()) { Dir = FVector2D(1.0f, 0.0f); }
+		Dir.Y = FMath::Clamp(Dir.Y, -0.3f, 0.3f); // behind you: mostly left or right
+		Dir.Normalize();
+	}
+	const FVector2D Radius(Centre.X - Margin, Centre.Y - Margin);
+	const float T = 1.0f / FMath::Max(FMath::Abs(Dir.X) / Radius.X, FMath::Abs(Dir.Y) / Radius.Y);
+	const FVector2D Tip = Centre + Dir * T;
+	const FVector2D Side(-Dir.Y, Dir.X);
+	const FVector2D A = Tip - Dir * Size * 1.6f + Side * Size;
+	const FVector2D B = Tip - Dir * Size * 1.6f - Side * Size;
+	DrawLine(A.X, A.Y, Tip.X, Tip.Y, Colour, 2.0f);
+	DrawLine(B.X, B.Y, Tip.X, Tip.Y, Colour, 2.0f);
 }
 
 void AKamraHUD::ShowCaptionFor(const UObject* WorldContext, const FText& Caption)

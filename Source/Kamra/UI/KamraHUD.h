@@ -125,6 +125,20 @@ private:
 	float ObjectiveTimer = 0.0f;
 	int32 ObjectiveStage = -1;
 	float ObjectiveFlash = 0.0f;
+
+	/** The next concrete step (UI/KamraGuide), under the note, and a faint marker towards it when it is new or you are lost. */
+	void DrawGuide(float X, float Y, float Scale);
+	void DrawGuideMarker(const FVector& Target, float Alpha);
+	float GuideTimer = 0.0f;
+	FName GuideId;
+	FText GuideText;
+	FVector GuideTarget = FVector::ZeroVector;
+	bool bGuideHasTarget = false;
+	bool bGuideSearch = false;
+	/** Seconds the marker still shows; time since the player last got noticeably closer; the closest they have been. */
+	float GuideMarkerTime = 0.0f;
+	float GuideLostTime = 0.0f;
+	float GuideBestDistance = BIG_NUMBER;
 	UFont* GetHUDFont() const;
 
 	TArray<FTimedMessage> Messages;
