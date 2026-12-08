@@ -48,6 +48,14 @@ struct FKamraFigureVisual
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
 	TSoftClassPtr<AActor> ActorClass;
 
+	/** Or a plain animated mesh (a creature with its own skeleton, e.g. Whisper): used when ActorClass is empty. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	TSoftObjectPtr<class USkeletalMesh> SkeletalMesh;
+
+	/** Extra meshes on the same skeleton that follow SkeletalMesh (clothes, e.g. the nurse's uniform). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
+	TArray<TSoftObjectPtr<class USkeletalMesh>> SkeletalParts;
+
 	/** Offset from the placeholder's pivot (placeholders stand on their base, facing +X). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure")
 	FTransform Offset;

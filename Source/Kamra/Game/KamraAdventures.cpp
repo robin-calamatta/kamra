@@ -189,11 +189,12 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.AltarName = LOCTEXT("320Altar", "the toy shelf");
 		D.AltarIntro = LOCTEXT("320AltarI", "A shelf of toys, every one facing the wall. There's a gap for three wooden blocks, and the dust around the gap has small fingerprints in it.");
 		D.AltarMesh = TEXT("SM_ToyShelf");
-		D.Writings = { LOCTEXT("320W1", "YOU'RE IT"), LOCTEXT("320W2", "READY OR NOT") };
+		D.Writings = { LOCTEXT("320W1", "YOU'RE IT"), LOCTEXT("320W2", "READY OR NOT"), LOCTEXT("320W3", "MISTER POCKETS IS IT NOW") };
 		D.FloorMat = TEXT("MI_Wood_Walnut"); D.WallMat = TEXT("MI_Paint_Teal"); D.CeilMat = TEXT("MI_Plaster_Cream");
 		D.Light = FLinearColor(1.0f, 0.78f, 0.52f); D.LightScale = 0.5f;
 		D.Themes = { T::GuestRoom, T::Linen, T::Corridor, T::GuestRoom };
-		D.Portraits = 4; D.FigureMesh = TEXT("SM_Charlotte"); D.Figures = 5; D.bToys = true;
+		// Mister Pockets, the children's entertainer, still counting to a hundred in his paint (the clown).
+		D.Portraits = 4; D.FigureMesh = TEXT("SM_Clown"); D.Figures = 4; D.bToys = true;
 		D.Ambience = TEXT("SFX_Whispers_Loop");
 		D.Seals = { S::Code, S::Signature, S::Offering };
 		D.Riddle = EKamraRiddle::Decoys;
@@ -206,9 +207,9 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.RiddleNeeded = 4;
 		List.Add(D);
 		Frag(320, 1, LOCTEXT("320F1T", "Leaflet: the Little Bellwether Club"),
-			LOCTEXT("320F1", "Leave the little ones with us during the Winter Ball! Games, songs, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain."));
+			LOCTEXT("320F1", "Leave the little ones with us during the Winter Ball! Games, songs, Mister Pockets the clown, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain."));
 		Frag(320, 2, LOCTEXT("320F2T", "Written in crayon on the back of the leaflet"),
-			LOCTEXT("320F2", "the tall man is it. he is very good at it. he found sally and he found peter and he took them somewhere to wait. I am hiding in the wall. I am the best at hiding. I am going to win."));
+			LOCTEXT("320F2", "the tall man is it. he is very good at it. he found sally and he found peter and he took them somewhere to wait. mister pockets helps him look now. his face is still painted but it is wrong underneath. I am hiding in the wall. I am the best at hiding. I am going to win."));
 		Frag(320, 3, LOCTEXT("320F3T", "Newspaper cutting, January 1956"),
 			LOCTEXT("320F3", "SEARCH ENDS AT MOUNTAIN HOTEL. The search for three children missing since the Bellwether fire has been called off. Staff say the children were heard playing in the walls as late as Christmas Day."));
 	}
@@ -299,7 +300,8 @@ const TArray<FKamraAdventureDef>& FKamraAdventures::All()
 		D.FloorMat = TEXT("MI_Plastic_Ivory"); D.WallMat = TEXT("MI_Tile_Ceramic"); D.CeilMat = TEXT("MI_Plaster_Cream");
 		D.Light = FLinearColor(0.7f, 0.85f, 1.0f); D.LightScale = 0.75f;
 		D.Themes = { T::Bathroom, T::Flooded, T::Corridor, T::GuestRoom };
-		D.Portraits = 3; D.FigureMesh = TEXT("SM_Attendant"); D.Figures = 3; D.bBleeding = true;
+		// The night nurses are still on their rounds (the zombie nurse).
+		D.Portraits = 3; D.FigureMesh = TEXT("SM_Nurse"); D.Figures = 4; D.bBleeding = true;
 		D.Ambience = TEXT("SFX_Amb_Bathrooms_Loop");
 		D.Seals = { S::Code, S::Signature, S::Offering };
 		D.Riddle = EKamraRiddle::Decoys;

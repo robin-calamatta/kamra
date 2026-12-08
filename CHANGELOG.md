@@ -7,6 +7,8 @@
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.
 - **The Stiltwalker and Shear** are now realistic: a gaunt 2.7 m grey man and a hunched man with blades.
 - **Period colours** on every outfit, worn and dirty.
+- **New characters:** Whisper (the Stiltwalker), the clown (the Shear; Mister Pockets in 320), the Ward C nurse (324), bats; real gowns in 322; real crawls, shambles and limps; period clothes for the cast; a Credits page.
+- **Hallway scares:** runners crossing from door to door, figures that vanish when a light flickers, distant slams, children laughing, bats.
 - **Polish pass:** crisp typography everywhere, redesigned menus and title wordmark, a quiet HUD, a mastered sound mix, one colour grade across maps, and an opening you hear rather than read.
 - **Loading screens you actually see:** black-and-white noir police plates, with blood splattering across them while you wait (in the editor too). Chalk outlines are no longer on the hotel floors.
 - **Direction:** under the night's note, the next real step (with a floor hint), and a faint marker when the step is new or you seem lost.

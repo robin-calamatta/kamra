@@ -1223,11 +1223,19 @@ void AKamraExpedition::Build()
 						Piece->bRight = Pieces[I].Value;
 						Piece->Label = Pieces[I].Key;
 						Piece->FinishSpawning(FTransform(FRotator(0, R.FRandRange(0, 360), 0), At + FVector(0, 0, PieceHalf)));
-						if (Mesh)
+						// Room 322: real gowns, two cuts in turn, as if someone invisible were still wearing them.
+						UStaticMesh* PieceMesh = Mesh;
+						if (Adv->Room == 322)
 						{
-							Piece->Body->SetStaticMesh(Mesh);
-							Piece->Body->SetRelativeLocation(FVector(0, 0, -PieceHalf));
-							const FVector E = Mesh->GetBounds().BoxExtent;
+							if (UStaticMesh* Gown = Kit.Mesh(I % 2 ? TEXT("SM_Dress_Rose") : TEXT("SM_Dress_Formal"))) { PieceMesh = Gown; }
+						}
+						if (PieceMesh)
+						{
+							Piece->Body->SetStaticMesh(PieceMesh);
+							const FBox Box = PieceMesh->GetBoundingBox();
+							// Kit meshes have their pivot at the floor; the gowns may not, so stand their hem on the floor.
+							Piece->Body->SetRelativeLocation(FVector(0, 0, -PieceHalf - (PieceMesh == Mesh ? 0.0f : static_cast<float>(Box.Min.Z))));
+							const FVector E = PieceMesh->GetBounds().BoxExtent;
 							Piece->Volume->SetBoxExtent(FVector(FMath::Max(E.X, 25.0f), FMath::Max(E.Y, 25.0f), PieceHalf));
 						}
 						if (Adv->Room == 322)

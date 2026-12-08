@@ -8,6 +8,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/SkeletalMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -228,7 +230,8 @@ void UKamraFigureVisualsSubsystem::Refresh()
 		if (MeshName != It.Value().MeshName)
 		{
 			const FKamraFigureVisual* Visual = Data->Figures.Find(MeshName);
-			if (Visual && Visual->ActorClass.ToSoftObjectPath() == Data->Figures[It.Value().MeshName].ActorClass.ToSoftObjectPath())
+			const FKamraFigureVisual& Was = Data->Figures[It.Value().MeshName];
+			if (Visual && Visual->ActorClass.ToSoftObjectPath() == Was.ActorClass.ToSoftObjectPath() && Visual->SkeletalMesh.ToSoftObjectPath() == Was.SkeletalMesh.ToSoftObjectPath())
 			{
 				It.Value().MeshName = MeshName;
 			}
@@ -303,7 +306,7 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	}
 	else
 	{
-		Class = Visual.ActorClass.LoadSynchronous();
+		Class = Visual.ActorClass.IsNull() && !Visual.SkeletalMesh.IsNull() ? TSubclassOf<AActor>(ASkeletalMeshActor::StaticClass()) : TSubclassOf<AActor>(Visual.ActorClass.LoadSynchronous());
 		LoadedClasses.Add(MeshName, Class);
 		if (!Class)
 		{
@@ -327,6 +330,28 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 		return;
 	}
 	Replacement->Tags.Add(TEXT("KamraFigureReplacement"));
+	if (ASkeletalMeshActor* Plain = Cast<ASkeletalMeshActor>(Replacement))
+	{
+		// A creature mesh with its own skeleton and animations.
+		USkeletalMeshComponent* Skin = Plain->GetSkeletalMeshComponent();
+		Skin->SetMobility(EComponentMobility::Movable);
+		Skin->SetSkeletalMeshAsset(Visual.SkeletalMesh.LoadSynchronous());
+		Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Skin->SetComponentTickEnabled(true);
+		for (const TSoftObjectPtr<USkeletalMesh>& PartMesh : Visual.SkeletalParts)
+		{
+			if (USkeletalMesh* Loaded = PartMesh.LoadSynchronous())
+			{
+				USkeletalMeshComponent* Part = NewObject<USkeletalMeshComponent>(Replacement, NAME_None, RF_Transient);
+				Part->SetSkeletalMeshAsset(Loaded);
+				Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Part->SetupAttachment(Skin);
+				Part->RegisterComponent();
+				Part->SetLeaderPoseComponent(Skin);
+				Replacement->AddInstanceComponent(Part);
+			}
+		}
+	}
 	Replacement->SetActorEnableCollision(false);
 	Replacement->AttachToComponent(Component, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 	if (USceneComponent* Root = Replacement->GetRootComponent())
@@ -358,6 +383,10 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	{
 		if (Mesh->GetFName() == TEXT("Body")) { Body = Mesh; }
 		if (Mesh->GetFName() == TEXT("Face")) { Face = Mesh; }
+	}
+	if (ASkeletalMeshActor* Plain = Cast<ASkeletalMeshActor>(Replacement))
+	{
+		Body = Plain->GetSkeletalMeshComponent(); // its parts follow it
 	}
 	if (!Body && Skeletal.Num() > 0)
 	{
@@ -568,7 +597,8 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 		Entry.bWatched = IsWatched(Component, Entry);
 	}
 
-	const bool bOwnBody = Component->bOwnerNoSee;
+	// The player's mirror self, and figures that just run or stand (hallway events), do no tricks.
+	const bool bOwnBody = Component->bOwnerNoSee || (Component->GetOwner() && Component->GetOwner()->ActorHasTag(TEXT("KamraFigurePlain")));
 	EMotion Wanted = EMotion::Idle;
 	if (Entry.Speed > KamraFigures::MovingAbove && !Visual->WalkPose.IsNull())
 	{
@@ -588,7 +618,7 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	float Rate = Visual->IdleRate;
 	if (Entry.Motion == EMotion::Walk) { Rate = FMath::Clamp(Entry.Speed / Visual->WalkLoopSpeed, 0.35f, 2.4f); }
 	if (Entry.Motion == EMotion::Run) { Rate = FMath::Clamp(Entry.Speed / Visual->RunLoopSpeed, 0.5f, 2.2f); }
-	if (Entry.bStutter)
+	if (Entry.bStutter && !bOwnBody)
 	{
 		if (Entry.StutterHold > 0.0f)
 		{

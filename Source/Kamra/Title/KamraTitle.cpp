@@ -265,6 +265,23 @@ void AKamraTitleHUD::OpenCard()
 	};
 	Page.Items.Add(Services);
 
+	// Credits, including the third-party assets whose licences (CC-BY) require attribution (Docs/CREDITS.md).
+	FKamraMenuItem Credits;
+	Credits.Label = LOCTEXT("Credits", "Credits");
+	Credits.OnConfirm = [WeakThis]()
+	{
+		if (!WeakThis.IsValid()) { return; }
+		FKamraMenuPage CreditsPage;
+		CreditsPage.Title = LOCTEXT("CreditsTitle", "Credits");
+		CreditsPage.Body = LOCTEXT("CreditsBody", "A game by Robin Calamatta.\n\nClown monster by Dima3dartist (CC BY). Bat by matisosanimation (CC BY). Dress Rose by Pocolov (CC BY). Formal Dress by Paradoox (CC BY). Soft punk sweater by Kurmanin Tailor (CC BY). Bra and panties by Leo3DCG (CC BY).\n\nWhisper by Leks. Zombie Female: Nurse by RamsterZ. Zombie Animation Pack by QuokkaVoid. MC Sample Animation Pack by MoCap Central. MetaHuman and MetaHuman clothing by Epic Games. Clothing by 3DKam, WhiteBoxx, QuingKhaos, polycornStudio, Paradoox, canerhalavurt, Sousinho Games and myjpal.\n\nVoices: Kokoro-82M by hexgrad (Apache-2.0). Made with Unreal Engine.");
+		FKamraMenuItem Back;
+		Back.Label = LOCTEXT("CreditsBack", "Back");
+		Back.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Menu.Pop(); } };
+		CreditsPage.Items.Add(Back);
+		WeakThis->Menu.Push(CreditsPage);
+	};
+	Page.Items.Add(Credits);
+
 	FKamraMenuItem Depart;
 	Depart.Label = LOCTEXT("Depart", "Depart");
 	Depart.OnConfirm = [WeakThis]()

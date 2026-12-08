@@ -139,3 +139,36 @@ Import status: `not downloaded` · `downloaded` · `imported` · `in use` · `re
 | SM_FP_Arm_Hand | Original, generated (`SourceAssets/Generated/Blender/kamra_build.py`, build_people) | `SourceAssets/Generated/Models/Creatures3/SM_FP_Arm_Hand.fbx` | FBX | — | Player right arm. | in use | `/Game/Kamra/Meshes/Creatures3/SM_FP_Arm_Hand` |
 
 All rows above are original assets generated in this repository (no third-party content). Raw sources arrive with PRs #4 (audio) and #5 (models); the Unreal imports are produced by `-run=KamraImportAssets`.
+
+## Fab assets (2026-12-08)
+
+Raw downloads stay in the launcher's vault cache (`C:/ProgramData/Epic/EpicGamesLauncher/VaultCache/FabLibrary`); Unreal-format packs were added to the project by the launcher (the clown copied from its vault folder), MetaHuman packages installed by `Tools/MetaHuman/import_wardrobe.py`.
+
+| Asset | Source | Local path (SourceAssets) | Type / format | Size | Intended use | Import status | Content path |
+|---|---|---|---|---|---|---|---|
+| MC Sample Animation Pack | Fab (MoCap Central) | vault cache | anims | — | Retargeted copies in /Game/Kamra/Characters/Anims | imported | /Game/MC_Sample |
+| Whisper | Fab (Leks) | vault cache | creature | — | Used as the Stiltwalker; scaled | imported | /Game/Whisper |
+| Zombie Animation Pack: Standard | Fab (QuokkaVoid) | vault cache | anims | — | Retargeted copies in /Game/Kamra/Characters/Anims | imported | /Game/ZombieAnimationPack |
+| Zombie Female: Nurse | Fab (RamsterZ) | vault cache | creature | — | Ward C night nurse (Room 324), hallway runner | imported | /Game/ZombieFemale |
+| Free clown monster | Fab (Dima3dartist) | vault cache | creature | — | The Shear; Mister Pockets (Room 320); hallway runner; blades attached | imported | /Game/clown_monster |
+| Bat | Fab (matisosanimation) | vault cache | creature (FBX) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| False Rabbit | Fab (Cherryvania) | SourceAssets/_Quarantine/FalseRabbit | creature (Blender) | — | NOT USED: resembles another game's character | quarantined | (not yet imported) |
+| Avatall Eve Dress Rose | Fab (Pocolov) | vault cache | clothing (OBJ) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Formal Dress | Fab (Paradoox) | vault cache | clothing (FBX) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Female Soft punk sweater | Fab (Kurmanin Tailor) | vault cache | clothing (OBJ) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Simple Bra & Panties | Fab (Leo3DCG) | vault cache | clothing (FBX) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Female School Uniform | Fab (Paradoox) | vault cache | clothing (FBX) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Latex Full Body Suit | Fab (Paradoox) | vault cache | figure (glTF) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| 3D Bodysuit Free | Fab (canerhalavurt) | vault cache | figure (Blender) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Sweater | Fab (Sousinho Games) | vault cache | clothing (FBX) | — | see Docs/DECISIONS.md | downloaded | (not yet imported) |
+| Pendant ornament | Fab (myjpal) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Tucked T Shirt Variants | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Slim Jeans Variants | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Oxfords | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Loafers | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Chelsea Boots | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| MetaHuman Flats | Fab (Epic Games) | vault cache | MetaHuman wardrobe (.mhpkg) | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| School Tie - Metahuman | Fab (3DKam) | vault cache | MetaHuman wardrobe | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| Sleeveless Turtleneck Outfit | Fab (WhiteBoxx) | vault cache | MetaHuman wardrobe | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| The Vernal Jumpsuit | Fab (QuingKhaos) | vault cache | MetaHuman wardrobe | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |
+| Survivor Outfit for MetaHuman | Fab (polycornStudio) | vault cache | MetaHuman wardrobe | — | see Docs/DECISIONS.md | imported | /Game/Kamra/Characters/Wardrobe |

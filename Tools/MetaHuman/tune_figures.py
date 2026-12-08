@@ -19,8 +19,9 @@ WALK = f"{LOCO}/AS_MH_Neutral_Walk_Loop_F"
 RUN = f"{LOCO}/AS_MH_Neutral_Run_Loop_F"
 
 # mesh prefix -> traits. half = half-face chance, stutter, crawl, stare, freeze (while watched), idle rate, run loop.
-STAFF = dict(half=0.35, stutter=0.5, crawl=0.0, stare=True, freeze=True, idle=0.55)
-GUEST = dict(half=0.3, stutter=0.45, crawl=0.35, stare=True, freeze=True, idle=0.6, run=True)
+STAFF = dict(half=0.35, stutter=0.5, crawl=0.0, stare=True, freeze=True, idle=0.55, walk="am_InjuredBelly_Loco_Walk_Fwd_NoRM")
+GUEST = dict(half=0.3, stutter=0.45, crawl=0.35, stare=True, freeze=True, idle=0.6, run=True, walk="anim_Walk_A",
+             run_anim="anim_Run_A", idle_anim="anim_Idle_A", crawl_anim="anim_Belly_Crawling_A")
 TRAITS = {
     "SM_Attendant": dict(half=0.0, stutter=0.25, stare=True, idle=0.7),
     "SM_Bellman": STAFF,
@@ -29,13 +30,16 @@ TRAITS = {
     "SM_Groundskeeper": dict(STAFF, half=0.3),
     "SM_HollowGuest": GUEST,
     "SM_Charlotte": dict(half=0.0, stutter=0.35, crawl=0.25, stare=True, freeze=True, idle=0.5),
-    "SM_BathGhost": dict(half=0.5, stutter=0.6, crawl=0.4, stare=True, freeze=True, idle=0.45),
+    "SM_BathGhost": dict(half=0.5, stutter=0.6, crawl=0.4, stare=True, freeze=True, idle=0.45, walk="anim_Walk_C",
+                         crawl_anim="anim_Belly_Crawling_B"),
     "SM_Res_": dict(half=0.0, stutter=0.3, stare=True, idle=0.7),
-    "SM_Familiar": dict(stutter=0.2, idle=0.8),
     "SM_Stiltwalker_Placeholder": dict(half=1.0, stutter=0.7, crawl=0.3, run=True, scale_from_creature=True),
     "SM_Shear_Placeholder": dict(half=0.5, stutter=0.6, crawl=0.2, run=True, scale_from_creature=True),
-    "SM_Drowned": dict(half=0.5, stutter=0.5, crawl=0.3, stare=True, freeze=True, idle=0.5),
-    "SM_Crawler": dict(half=0.5, stutter=0.5, crawl=1.0, freeze=True, idle=0.5),
+    "SM_Drowned": dict(half=0.5, stutter=0.5, crawl=0.3, stare=True, freeze=True, idle=0.5, walk="anim_Walk_B",
+                       crawl_anim="anim_Belly_Crawling_A"),
+    "SM_Crawler": dict(half=0.5, stutter=0.5, crawl=1.0, freeze=True, idle=0.5, walk="anim_Walk_B",
+                       crawl_anim="anim_Belly_Crawling_B", idle_anim="anim_Laying_Idle_A"),
+    "SM_Familiar": dict(stutter=0.2, idle=0.8, walk="am_Drunk_Loco_Walk_01_NoRM"),
 }
 
 # character -> (shirt, shorts) linear colours: 1960s-80s hotel staff and guests, all dimmed and grimy.
@@ -72,17 +76,32 @@ def tune_data():
     da = unreal.load_asset(DA)
     figs = da.get_editor_property("figures")
     walk, run = unreal.load_asset(WALK), unreal.load_asset(RUN)
+    anims = "/Game/Kamra/Characters/Anims"
+
+    def anim(name):
+        path = f"{anims}/{name}_MH"
+        return unreal.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+
     for key in list(figs.keys()):
         v = figs[key]
         mesh = str(key)
+        if v.get_editor_property("skeletal_mesh"):
+            continue  # a creature with its own skeleton and animations (setup_creatures.py)
         t = traits_for(mesh)
         old = v.get_editor_property("offset")
         # No turn: both the kit and MetaHumans face +Y.
         v.set_editor_property("offset", unreal.Transform(old.translation, unreal.Rotator(roll=0.0, pitch=0.0, yaw=0.0), old.scale3d))
         if t.get("scale_from_creature"):
             v.set_editor_property("ignore_placeholder_scale", False)  # follow the creature's squash under ceilings
-        v.set_editor_property("walk_pose", walk)
-        v.set_editor_property("run_pose", run if t.get("run") else None)
+        # Real gaits from the free animation packs (retarget_anims.py), where a character has one.
+        walk_anim = anim(t["walk"]) if t.get("walk") else None
+        v.set_editor_property("walk_pose", walk_anim or walk)
+        v.set_editor_property("run_pose", (anim(t["run_anim"]) if t.get("run_anim") else None) or (run if t.get("run") else None))
+        if t.get("idle_anim") and anim(t["idle_anim"]):
+            v.set_editor_property("pose", anim(t["idle_anim"]))
+        v.set_editor_property("crawl_pose", None)
+        if t.get("crawl_anim"):
+            v.set_editor_property("crawl_pose", anim(t["crawl_anim"]))
         v.set_editor_property("half_face_chance", t.get("half", 0.0))
         v.set_editor_property("stutter_chance", t.get("stutter", 0.0))
         v.set_editor_property("crawl_chance", t.get("crawl", 0.0))
@@ -107,30 +126,52 @@ def tune_data():
     unreal.log(f"KAMRA_TUNE: data saved ({len(figs)} entries)")
 
 
+TIE = {"Bellman": (0.006, 0.006, 0.007), "Attendant": (0.06, 0.006, 0.01), "Harrow": (0.012, 0.016, 0.03), "HollowGuestA": (0.03, 0.02, 0.012)}
+SHIRT_WHITE = {"Attendant": (0.55, 0.53, 0.48), "Harrow": (0.5, 0.48, 0.42), "HollowGuestA": (0.42, 0.38, 0.3)}
+
+
+def piece_of(name):
+    n = name.lower()
+    if "tie" in n:
+        return "tie"
+    if any(k in n for k in ("jean", "pant", "trouser", "short")):
+        return "bottom"
+    if any(k in n for k in ("oxford", "loafer", "chelsea", "flat", "boot", "shoe")):
+        return "shoes"
+    return "top"   # shirts, turtleneck, crewneck, jumpsuit, dress
+
+
 def tune_outfits():
     mel = unreal.MaterialEditingLibrary
     for name, (shirt, shorts) in OUTFITS.items():
         folder = f"{BUILT}/MH_{name}/Clothing"
         if not unreal.EditorAssetLibrary.does_directory_exist(folder):
-            unreal.log_warning(f"KAMRA_TUNE: {name}: no clothing folder")
             continue
         n = 0
-        for path in unreal.EditorAssetLibrary.list_assets(folder, recursive=False):
+        for path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
             mi = unreal.load_asset(path.split(".")[0])
             if not isinstance(mi, unreal.MaterialInstanceConstant):
                 continue
-            c = shirt if "Shirt" in mi.get_name() else shorts
-            for p in COLOUR_PARAMS:
+            vec = [str(p) for p in mel.get_vector_parameter_names(mi)]
+            if "diffuse_color_1" in vec:
+                # MetaHuman's default garment
+                c = shirt if "Shirt" in mi.get_name() else shorts
+                targets = [p for p in COLOUR_PARAMS if p in vec]
+            else:
+                # the free Fab clothes: colour every colour parameter by what the piece is
+                piece = piece_of(mi.get_name() + " " + path)
+                c = {"top": SHIRT_WHITE.get(name, shirt), "bottom": shorts, "tie": TIE.get(name, (0.02, 0.008, 0.01)),
+                     "shoes": (0.012, 0.01, 0.009)}[piece]
+                targets = [p for p in vec if any(k in p.lower() for k in ("color", "colour", "tint", "albedo"))]
+            for p in targets:
                 mel.set_material_instance_vector_parameter_value(mi, p, unreal.LinearColor(c[0], c[1], c[2], 1.0))
             for p, val in WEAR.items():
-                mel.set_material_instance_scalar_parameter_value(mi, p, val)
+                if p in [str(x) for x in mel.get_scalar_parameter_names(mi)]:
+                    mel.set_material_instance_scalar_parameter_value(mi, p, val)
             mel.update_material_instance(mi)
             unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
             n += 1
         unreal.log(f"KAMRA_TUNE: {name}: {n} outfit materials tinted")
-
-
-
 
 
 # ---------------------------------------------------------------- condition: who is clean, who is dead

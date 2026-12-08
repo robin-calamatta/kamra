@@ -712,6 +712,79 @@ def radio_static(rng):
 
 
 # ---------------------------------------------------------------------------
+# Hallway events (Robin: "doors slam shut in the distance", "children laughing")
+# ---------------------------------------------------------------------------
+
+@sound("SFX_Door_Slam_Distant", target_db=-7.0,
+       use="Hallway event: a heavy door slammed somewhere far off in the hotel; mostly the corridor's long echo.")
+def door_slam_distant(rng):
+    buf = np.zeros(secs(4.5))
+    thud = strike(lp(burst(rng, 0.014, 0.005), 1400), wood(rng, 68, 0.5), 1.4)
+    place(buf, nrm(thud), 0.05, 1.0)
+    place(buf, nrm(lp(burst(rng, 0.08, 0.05), 110)), 0.05, 0.7)
+    place(buf, _latch(rng, 1900), 0.07, 0.25)
+    out = reverb(buf, room_ir(rng, 2.6, hf=0.3, predelay=0.03), wet=0.85, dry=0.35)
+    return lp(out, 2400)   # through walls and down corridors: the top end is gone
+
+
+def _giggle(rng, n_syll, f0, vowel):
+    """One child's run of giggles: breathy 'ha'/'hee' syllables, pitch and loudness falling away."""
+    formants = {"a": ((950, 9, 1.0), (1650, 11, .55), (3100, 14, .25)),
+                "i": ((420, 8, .9), (2800, 12, .7), (3700, 14, .3))}[vowel]
+    out = np.zeros(secs(0.18 * n_syll + 0.4))
+    t0 = 0.0
+    for k in range(n_syll):
+        dur = rng.uniform(0.08, 0.13)
+        n = secs(dur)
+        pitch = f0 * (1.0 - 0.035 * k) * (1 + 0.05 * rng.standard_normal())
+        f = pitch * (1 + 0.06 * np.sin(np.linspace(0, np.pi, n)))
+        phase = np.cumsum(f) / SR
+        glot = (phase % 1.0) - 0.5                        # bright pulse train
+        voice = sum(reson(glot, fr, q) * g for fr, q, g in formants)
+        breath = hp(white(rng, n), 1500) * 0.35
+        env = hump(n, 0.7) * (0.92 ** k)
+        syl = nrm(voice) * env + breath * env * 0.5
+        h = secs(0.03)
+        place(out, nrm(hp(white(rng, h), 1200)) * np.linspace(0, 1, h) * 0.25, t0, 1.0)  # the 'h'
+        place(out, syl, t0 + 0.02, 1.0)
+        t0 += dur + rng.uniform(0.03, 0.07)
+    return out
+
+
+@sound("SFX_Bats_Flutter", target_db=-9.0,
+       use="Hallway event: a handful of bats bursting past overhead - leathery wing beats, squeaks, gone behind you.")
+def bats_flutter(rng):
+    buf = np.zeros(secs(2.4))
+    for b in range(6):
+        rate = rng.uniform(9, 14)
+        t0 = rng.uniform(0.0, 0.35)
+        for k in range(int(rate * 1.6)):
+            t = t0 + k / rate + rng.normal(0, 0.006)
+            beat = bp(white(rng, secs(0.035)), 300, 2500) * decay_env(secs(0.035), 0.018)
+            place(buf, nrm(beat), t, 0.5 * (1 - 0.5 * t / 2.0))
+        for _ in range(int(rng.integers(1, 4))):
+            n = secs(rng.uniform(0.03, 0.06))
+            f = np.linspace(rng.uniform(6000, 8000), rng.uniform(4000, 5500), n)
+            squeak = np.sin(2 * np.pi * np.cumsum(f) / SR) * hump(n)
+            place(buf, squeak, rng.uniform(0.1, 1.4), 0.12)
+    env = np.interp(np.arange(len(buf)), [0, secs(0.3), secs(1.0), len(buf) - 1], [0.4, 1.0, 0.8, 0.0])
+    return reverb(buf * env, room_ir(rng, 0.9, hf=0.5), wet=0.3)
+
+
+@sound("SFX_Children_Laugh_{v:02d}", variants=[1, 2, 3], target_db=-12.0,
+       use="Hallway event: children giggling in a room nearby, through a wall. There are no children in the hotel.")
+def children_laugh(rng, variant):
+    buf = np.zeros(secs(3.0))
+    kids = 1 + variant % 3
+    for c in range(kids):
+        start = rng.uniform(0.05, 0.6)
+        g = _giggle(rng, int(rng.integers(4, 9)), rng.uniform(340, 470), "a" if rng.random() < 0.6 else "i")
+        place(buf, g, start, rng.uniform(0.6, 1.0))
+    out = reverb(buf, room_ir(rng, 1.4, hf=0.35, predelay=0.012), wet=0.55)
+    return lp(out, 3200)   # muffled: the next room
+
+
+# ---------------------------------------------------------------------------
 # Doors (mono)
 # ---------------------------------------------------------------------------
 

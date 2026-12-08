@@ -143,3 +143,31 @@ The line carries a floor hint ("two floors up"). A faint diamond, or a chevron a
 
 Not yet seen running: testing is paused. A font with more period character (an OFL typewriter or serif face) would need Robin to choose and download it.
 
+## 2026-12-08 — Robin's Fab characters, themed rooms, hallway scares
+
+Robin added 26 free Fab items (licences recorded in ASSET_LICENSES.md; CC-BY credits in Docs/CREDITS.md and the title's new Credits page). How each is used:
+- **Whisper** (Leks) is the Stiltwalker, about 2.7 m. It uses its own idle, walk and run.
+- **Clown monster** (Dima3dartist, CC-BY) appears in three roles:
+  - the Shear, keeping its blades;
+  - **Mister Pockets**, the Little Bellwether Club's 1955 children's entertainer. He gives Room 320 (Tommy Price's hide-and-seek) its figures, a new wall writing, and a line in two of its fragments (re-voiced).
+  - a hallway runner.
+- **Zombie Female: Nurse** (RamsterZ) plays the night nurses of Room 324 (Ruth Hale, Ward C treatment room) and is a hallway runner.
+- **Bat** (matisosanimation, CC-BY) appears as a hallway event: bats burst out of the dark and flutter past overhead.
+- **Formal Dress** (Paradoox) and **Dress Rose** (Pocolov), both CC-BY, become the real gowns of Room 322's "find the green dress" puzzle (Margaret Harrow), standing as if someone invisible were still wearing them.
+- **Zombie Animation Pack** and **MC Sample** animations are retargeted to the MetaHumans (`Tools/MetaHuman/retarget_anims.py`). Guests shamble, staff limp, the Drowned and the Bath Ghost really crawl, and the Familiar sways.
+- **The free MetaHuman clothes** replace the default shirt and shorts (`Tools/MetaHuman/redress_cast.py`):
+  - staff get shirts, ties, dark trousers and Oxfords;
+  - guests get knitwear, jumpsuits and loafers;
+  - Evelyn gets a turtleneck and pendant;
+  - the Groundskeeper gets a rolled-sleeve shirt and boots.
+- **Not used:** False Rabbit is quarantined, because it closely resembles a well-known character from another game series (original-IP rule). The underwear, latex suit, bodysuit and extra sweaters are clothing assets with no role yet.
+- **Hallway events** (`Gameplay/KamraHallwayEvents`, Robin's request): every 35-75 s in a corridor, one of the following happens:
+  - a figure sprints from one door to the room opposite, and the doors bang shut;
+  - someone stands under a ceiling light, and when it stutters out they are gone;
+  - a distant door slams;
+  - children laugh behind a wall (new procedural sound);
+  - bats fly past.
+
+  These events are kept out of guest-room nightmares. Runners do not freeze or stare.
+- Crash fix kept: figure classes are held by the garbage collector.
+

@@ -421,8 +421,8 @@ using the same names, then run the importer.
 |---|---|
 | `VO_KamraAdventure_320Intro` | Do you want to play? We've been playing hide and seek since the ball. Nobody's found us yet. ... You're it. |
 | `VO_KamraAdventure_320Escape` | The toy chest lid creaks up. Somewhere inside the walls a small voice says, Found you, and starts to laugh, and doesn't stop. |
-| `VO_KamraAdventure_320F1` | Leave the little ones with us during the Winter Ball! Games, songs, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain. |
-| `VO_KamraAdventure_320F2` | the tall man is it. he is very good at it. he found sally and he found peter and he took them somewhere to wait. I am hiding in the wall. I am the best at hiding. I am going to win. |
+| `VO_KamraAdventure_320F1` | Leave the little ones with us during the Winter Ball! Games, songs, Mister Pockets the clown, and our famous hide-and-seek in the old service corridors. The children are supervised at all times by our friendly bell captain. |
+| `VO_KamraAdventure_320F2` | the tall man is it. he is very good at it. he found sally and he found peter and he took them somewhere to wait. mister pockets helps him look now. his face is still painted but it is wrong underneath. I am hiding in the wall. I am the best at hiding. I am going to win. |
 | `VO_KamraAdventure_320F3` | SEARCH ENDS AT MOUNTAIN HOTEL. The search for three children missing since the Bellwether fire has been called off. Staff say the children were heard playing in the walls as late as Christmas Day. |
 | `VO_KamraRooms_320S1I` | You're it," says a boy's voice from everywhere. "Face the clock and count to twenty. No peeking. And don't move. |
 | `VO_KamraRooms_320S1D` | Coming, ready or not!" you hear yourself say, in a boy's voice. |
