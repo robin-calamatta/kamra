@@ -58,12 +58,16 @@ public:
 protected:
 	virtual void StartPlay() override;
 
+	/** A Play-in-editor start straight on the hotel goes through the title instead. True if it did. */
+	bool RedirectEditorStartToTitle();
+
 private:
 	bool bPlayerDead = false;
 	bool bEnding = false;
 	FTimerHandle FlowTimer;
 	FTimerHandle DeathTimer;
 	TWeakObjectPtr<AActor> DeathKiller;
+	TWeakObjectPtr<class UPointLightComponent> DeathFaceLight;
 	FRotator DeathStartRotation = FRotator::ZeroRotator;
 	float DeathElapsed = 0.0f;
 	int32 DeathBeat = 0;

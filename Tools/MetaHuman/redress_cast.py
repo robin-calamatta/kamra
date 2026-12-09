@@ -28,7 +28,7 @@ OUTFIT = {
     "Waitress": [TURTLE, JEANS, FLAT],
     "HollowGuestA": [SHIRT_PLAIN, TIE, JEANS, LOAF],
     "HollowGuestB": [JUMP, FLAT],
-    "Evelyn": [TURTLE, JEANS, FLAT, PEND],
+    "Evelyn": [TURTLE, JEANS, FLAT],   # the pendant broke the cloth fit on her body (solver failure, editor crash)
     "Charlotte": [CREW, FLAT],
     "BathGhost": [JUMP],
     "Groundskeeper": [SHIRT_ROLLED, JEANS, CHEL],
@@ -52,8 +52,12 @@ def find_item(prefix):
     return best[1] if best else None
 
 
+import os
+ONLY = [n.strip() for n in os.environ.get("KAMRA_MH_ONLY", "").split(",") if n.strip()]
 mh = unreal.get_editor_subsystem(unreal.MetaHumanCharacterEditorSubsystem)
 for name, pieces in OUTFIT.items():
+    if ONLY and name not in ONLY:
+        continue
     ch = unreal.load_asset(f"{ROOT}/MH_{name}")
     if ch is None:
         unreal.log_warning(f"KAMRA_DRESS: {name}: no character")

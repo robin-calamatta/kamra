@@ -52,6 +52,8 @@ private:
 	TArray<FVector> Positions;
 	TArray<float> Speeds;
 	TArray<float> Phases;
+	TArray<float> Sizes;   // flake scale: mostly fine powder, a few wet clumps
+	TArray<float> Drag;    // how much the wind takes it (small flakes go with the wind, clumps fall straighter)
 	TArray<FTransform> Transforms;
 	float Time = 0.0f;
 	FRandomStream Random;

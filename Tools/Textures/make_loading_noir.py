@@ -1,6 +1,6 @@
 """KAMRA - noir loading screens (Robin: chalk outlines only here, black and white, coloured blood while you wait).
 
-    uv run --with numpy --with pillow --with scipy Tools/Textures/make_loading_noir.py
+    uv run --with numpy --with pillow --with scipy Tools/Textures/make_loading_noir.py [--splats-only]
 
 Writes SourceAssets/Generated/Textures:
   T_Loading_01..12.png   1920x1080 black-and-white police plates of the Bellwether: hard noir grade (crushed blacks,
@@ -270,48 +270,100 @@ def drawn_plate(idx, title, rng, props):
 
 # ---------------------------------------------------------------- blood
 
+def fbm(rng, size, octaves=5, base=6):
+    """Smooth value noise, 0..1, for ragged edges and uneven thickness."""
+    out = np.zeros((size, size))
+    amp, total = 1.0, 0.0
+    for o in range(octaves):
+        n = base * 2 ** o
+        g = rng.random((n + 1, n + 1))
+        out += amp * ndimage.zoom(g, size / (n + 1), order=3)[:size, :size]
+        total += amp
+        amp *= 0.5
+    out /= total
+    return (out - out.min()) / (np.ptp(out) + 1e-6)
+
+
 def splat(seed, size=1024):
-    """A red splatter with alpha: a heavy irregular core, radial spines, flung droplets and a couple of tails."""
+    """A blood spatter with alpha, built like the real thing: a ragged thick pool, spines and teardrop satellites flung
+    outward (tails point back at the impact), a couple of drips running down, and fine mist. Thick blood is nearly
+    black-maroon with a wet highlight, thin blood bright crimson, and the edges dry darker (the rim of a drying drop)."""
     rng = np.random.default_rng(seed)
     y, x = np.mgrid[0:size, 0:size].astype(float)
     c = size / 2
-    field = np.zeros((size, size))
     th = np.arctan2(y - c, x - c)
     r = np.hypot(x - c, y - c)
-    base = size * rng.uniform(0.12, 0.17)
-    wob = sum(rng.uniform(0.04, 0.16) * np.sin(k * th + rng.uniform(0, 6.28)) for k in range(2, 9))
-    field = np.maximum(field, 1.0 - r / (base * (1 + wob)))
-    for _ in range(rng.integers(10, 18)):                 # spines with droplets on the end
+    noise = fbm(rng, size)
+    # thickness field (0 = dry paper, 1+ = pooled)
+    base = size * rng.uniform(0.09, 0.14)
+    wob = sum(rng.uniform(0.05, 0.18) / k ** 0.3 * np.sin(k * th + rng.uniform(0, 6.28)) for k in range(2, 14))
+    edge = base * (1 + wob) * (0.85 + 0.3 * noise)
+    thick = np.clip((1.0 - r / edge) * 3.0, 0, 1) * (0.7 + 0.7 * np.clip(1.0 - r / edge, 0, 1)) * (0.75 + 0.5 * noise)
+    for _ in range(rng.integers(8, 15)):                  # spines flung from the pool, thinning out
         a0 = rng.uniform(0, 2 * math.pi)
-        L = size * rng.uniform(0.18, 0.44)
-        width = size * rng.uniform(0.008, 0.022)
+        L = size * rng.uniform(0.14, 0.38)
+        width = size * rng.uniform(0.006, 0.02)
         along = (x - c) * math.cos(a0) + (y - c) * math.sin(a0)
         across = -(x - c) * math.sin(a0) + (y - c) * math.cos(a0)
-        taper = np.clip(1 - along / L, 0, 1)
-        spine = np.where((along > 0) & (along < L), 1.0 - np.abs(across) / (width * taper + 1e-3), 0)
-        field = np.maximum(field, spine)
-        dx, dy = c + math.cos(a0) * L * 1.05, c + math.sin(a0) * L * 1.05
-        dr = width * rng.uniform(1.2, 2.4)
-        field = np.maximum(field, 1.0 - np.hypot(x - dx, y - dy) / dr)
-    for _ in range(rng.integers(40, 80)):                 # flung droplets
+        taper = np.clip(1 - along / L, 0, 1) ** 0.8
+        breaks = (np.sin(along / size * rng.uniform(60, 140) + rng.uniform(0, 6)) + noise * 1.2) > rng.uniform(-0.2, 0.6)
+        spine = np.where((along > 0) & (along < L) & (breaks | (along < L * 0.35)), np.clip(1.0 - np.abs(across) / (width * taper * (0.6 + 0.8 * noise) + 1e-3), 0, 1) * 0.55, 0)
+        thick = np.maximum(thick, spine)
+        dx, dy = c + math.cos(a0) * L * 1.04, c + math.sin(a0) * L * 1.04
+        al2 = (x - dx) * math.cos(a0) + (y - dy) * math.sin(a0)
+        ac2 = -(x - dx) * math.sin(a0) + (y - dy) * math.cos(a0)
+        thick = np.maximum(thick, 0.5 * np.clip((1.0 - np.hypot(al2 / 1.8, ac2) / (width * rng.uniform(0.8, 1.5))) * 4, 0, 1))
+    for _ in range(rng.integers(35, 70)):                 # teardrop satellites: round head outward, tail pointing back in
         a0 = rng.uniform(0, 2 * math.pi)
-        dist = size * rng.uniform(0.15, 0.47)
+        dist = size * rng.uniform(0.14, 0.46) ** 1.0
         dx, dy = c + math.cos(a0) * dist, c + math.sin(a0) * dist
-        dr = size * rng.uniform(0.003, 0.012)
-        field = np.maximum(field, 1.0 - np.hypot((x - dx) * 1.0, (y - dy)) / dr)
-    alpha = np.clip(field * 18.0, 0, 1)
-    alpha = ndimage.gaussian_filter(alpha, 0.7)
-    depth = np.clip(field * 2.0, 0, 1)
-    # dark at the heavy centre, brighter where thin; a faint wet sheen
-    red = 0.42 + 0.2 * (1 - depth)
-    sheen = np.clip(ndimage.gaussian_filter(depth, 6) - ndimage.gaussian_filter(depth, 14), 0, 1) * 0.6
-    rgb = np.stack([red + sheen, 0.012 + sheen * 0.4, 0.016 + sheen * 0.4], -1)
+        dr = size * rng.uniform(0.003, 0.013) * (1.2 - dist / size)
+        stretch = 1.0 + 2.5 * dist / size
+        along = (x - dx) * math.cos(a0) + (y - dy) * math.sin(a0)
+        across = -(x - dx) * math.sin(a0) + (y - dy) * math.cos(a0)
+        tail = np.where(along < 0, along / stretch, along)
+        thick = np.maximum(thick, rng.uniform(0.3, 0.6) * np.clip((1.0 - np.hypot(tail, across * (1 + np.clip(-along / (dr * 4), 0, 2))) / dr) * 4, 0, 1))
+    for _ in range(rng.integers(1, 4)):                   # drips: run down from the pool's lower edge, beading at the end
+        dx = c + rng.uniform(-0.6, 0.6) * base
+        top = c + base * 0.5
+        L = size * rng.uniform(0.12, 0.36)
+        w = size * rng.uniform(0.006, 0.011)
+        wav = dx + np.sin((y - top) / size * rng.uniform(6, 14)) * size * 0.004
+        t = np.clip((y - top) / L, 0, 1)
+        run = np.where((y > top) & (y < top + L), np.clip(1.0 - np.abs(x - wav) / (w * (1 - 0.35 * t)), 0, 1) * 0.9, 0)
+        bead = 1.0 - np.hypot(x - dx, y - (top + L)) / (w * 1.9)
+        thick = np.maximum(thick, np.maximum(run * 0.7, np.clip(bead * 3, 0, 1) * 0.75))
+    mist = ((rng.random((size, size)) > 0.998) * rng.uniform(0.5, 1.0, (size, size))).astype(float)    # fine mist around the impact
+    mist = ndimage.grey_dilation(mist, size=3) * (rng.random((size, size)) > 0.3) * np.clip(1.0 - r / (size * 0.42), 0, 1) * (r > base * 1.1)
+    thick = np.maximum(thick, mist * 0.45)
+    thick *= 0.6 + 0.8 * fbm(rng, size, 5, 10)          # uneven film thickness, clotted patches          # uneven film thickness
+    alpha = np.clip(thick * 14.0, 0, 1)
+    alpha = ndimage.gaussian_filter(alpha, 0.6)
+    t = np.clip(thick, 0, 1.4) / 1.4
+    # colour: thin film bright crimson, thick pool near-black maroon
+    red = np.interp(t, [0, 0.15, 0.5, 1.0], [0.62, 0.48, 0.24, 0.1])
+    green = np.interp(t, [0, 0.15, 0.5, 1.0], [0.03, 0.012, 0.006, 0.004])
+    blue = np.interp(t, [0, 0.15, 0.5, 1.0], [0.04, 0.02, 0.012, 0.008])
+    # drying rim: a darker line just inside every edge
+    rim = np.clip(alpha - ndimage.gaussian_filter(alpha, 3.0), 0, 1) * 1.6
+    red *= 1 - 0.55 * rim
+    # wet sheen: a highlight where the thick surface faces an upper-left light
+    hgt = ndimage.gaussian_filter(thick, 5)
+    gy, gx = np.gradient(hgt)
+    spec = np.clip(-(gx + gy) * 30.0, 0, 1) ** 4 * np.clip((t - 0.45) * 3, 0, 1) * 0.22
+    rgb = np.stack([red + spec * 0.8, green + spec * 0.55, blue + spec * 0.55], -1)
     rgba = np.concatenate([np.clip(rgb, 0, 1), alpha[..., None]], -1)
     return Image.fromarray((rgba * 255).astype(np.uint8), 'RGBA')
 
 
 if __name__ == '__main__':
+    import sys
     os.makedirs(OUT, exist_ok=True)
+    if '--splats-only' in sys.argv:
+        for k in range(1, 7):
+            splat(1214 + k * 17).save(os.path.join(OUT, f'T_BloodSplat_{k:02d}.png'))
+            print('splat', k)
+        sys.exit(0)
     rng = np.random.default_rng(551214)
     titles = ['THE DINING ROOM', 'THE BALLROOM']
     idx = 1

@@ -9,6 +9,12 @@
 #include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "Gameplay/KamraEventActors.h"
+#include "Gameplay/KamraFear.h"
+#include "Gameplay/KamraHallwayEvents.h"
+#include "Gameplay/KamraNightmareFX.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Gameplay/KamraHidingSpot.h"
 #include "Engine/PointLight.h"
 #include "Components/LightComponent.h"
@@ -23,6 +29,8 @@
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
+
+#include "Title/KamraIntro.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -185,7 +193,37 @@ void AKamraHorrorDirector::StartExpedition()
 			else if (Profile->GetProfile()->bCompletedSlice)
 			{
 				const int32 Stage = FKamraStory::Stage(this);
-				HUD->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+				// The first time each later night begins, a short cutscene says what happened and what tonight asks (Docs/INTRO.md).
+				const FName Seen(*FString::Printf(TEXT("NightCut_%d"), Stage));
+				const TArray<FKamraIntroPlate> Plates = UKamraIntro::NightPlates(Stage);
+				if (Plates.Num() > 0 && UKamraIntro::ShouldPlay() && !Profile->HasDiscovery(Seen))
+				{
+					Profile->RecordDiscovery(Seen);
+					Profile->Save();
+					if (AKamraCharacter* Character = Cast<AKamraCharacter>(Pawn)) { Character->SetControlLocked(true); }
+					TWeakObjectPtr<AKamraHUD> WeakNight(HUD);
+					TWeakObjectPtr<AKamraHorrorDirector> WeakThis(this);
+					HUD->PlayCutscene(Plates, [WeakNight, WeakThis, Stage]()
+					{
+						if (WeakThis.IsValid())
+						{
+							if (AKamraCharacter* Character = Cast<AKamraCharacter>(WeakThis->PlayerPawn())) { Character->SetControlLocked(false); }
+						}
+						if (!WeakNight.IsValid()) { return; }
+						WeakNight->FadeTo(1.0f, 0.0f);
+						WeakNight->FadeTo(0.0f, 4.0f);
+						WeakNight->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+						FTimerHandle Clear;
+						WeakNight->GetWorldTimerManager().SetTimer(Clear, FTimerDelegate::CreateWeakLambda(WeakNight.Get(), [WeakNight]()
+						{
+							if (WeakNight.IsValid()) { WeakNight->ShowCard(FText::GetEmpty(), FText::GetEmpty()); }
+						}), 6.0f, false);
+					});
+				}
+				else
+				{
+					HUD->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+				}
 			}
 			else
 			{
@@ -213,9 +251,9 @@ void AKamraHorrorDirector::StartExpedition()
 					{
 						if (WeakFolder.IsValid())
 						{
-							WeakFolder->ShowMessage(LOCTEXT("Controls", "F  torch      Shift  run      C  crouch      Q  throw      Tab  what you carry      Esc  pause"), 9.0f);
+							WeakFolder->ShowControlsHint(18.0f); // a panel of the keys that fades away (all of them: Pause > Guest Services > Controls)
 						}
-					}), 19.0f + OpeningSeconds, false);
+					}), 2.0f + OpeningSeconds, false);
 				}
 			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);
@@ -324,6 +362,13 @@ void AKamraHorrorDirector::HandleEvent(FName EventName, AActor* Source)
 	}
 	else if (EventName == TEXT("BellRung"))
 	{
+		++BellRings;
+		if (BellRings > 3 && !bBellBurst)
+		{
+			bBellBurst = true;
+			FTimerHandle Burst;
+			GetWorldTimerManager().SetTimer(Burst, FTimerDelegate::CreateWeakLambda(this, [this]() { BellBurst(); }), 1.4f, false);
+		}
 		if (!bBellAnswered)
 		{
 			bBellAnswered = true;
@@ -635,6 +680,90 @@ void AKamraHorrorDirector::PlayOpening(AKamraHUD* HUD, float Seconds)
 	{
 		AKamraHUD::ShowCaptionFor(this, LOCTEXT("Expecting", "(a voice, from somewhere behind you) \"We've been expecting you.\""));
 	}), Seconds + 26.0f, false);
+}
+
+void AKamraHorrorDirector::BellBurst()
+{
+	APawn* Pawn = PlayerPawn();
+	UWorld* World = GetWorld();
+	if (!Pawn || !World)
+	{
+		return;
+	}
+	FVector Eye; FRotator View;
+	if (!FKamraNightmare::PlayerView(this, Eye, View))
+	{
+		return;
+	}
+	// The far corner you can see: of the rays across the room in front of you, the longest one that ends on a wall.
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(KamraBellBurst), false, Pawn);
+	FVector Best = FVector::ZeroVector;
+	float BestDistance = 0.0f;
+	for (float Yaw = -55.0f; Yaw <= 55.0f; Yaw += 11.0f)
+	{
+		const FVector Dir = FRotator(0.0f, View.Yaw + Yaw, 0.0f).Vector();
+		const FVector Start = FVector(Eye.X, Eye.Y, Pawn->GetActorLocation().Z);
+		FHitResult Hit;
+		const FVector End = Start + Dir * 2200.0f;
+		const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query);
+		const float Distance = bHit ? Hit.Distance : 0.0f;
+		if (bHit && Distance > BestDistance && Distance > 450.0f)
+		{
+			BestDistance = Distance;
+			Best = Hit.ImpactPoint - Dir * 70.0f;
+		}
+	}
+	if (BestDistance <= 0.0f)
+	{
+		Best = Pawn->GetActorLocation() + FRotator(0.0f, View.Yaw, 0.0f).Vector() * 700.0f;
+		BestDistance = 700.0f;
+	}
+	static const TCHAR* Who[] = { TEXT("SM_HollowGuest_A"), TEXT("SM_HollowGuest_B"), TEXT("SM_Clown"), TEXT("SM_Nurse") };
+	UStaticMesh* Mesh = FKamraNightmare::KitMesh(Who[FMath::RandRange(0, UE_ARRAY_COUNT(Who) - 1)]);
+	if (!Mesh) { Mesh = FKamraNightmare::KitMesh(TEXT("SM_Bellman")); }
+	FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	const FVector Floor(Best.X, Best.Y, Pawn->GetActorLocation().Z - 90.0f);
+	AKamraHallwayFigure* Runner = World->SpawnActor<AKamraHallwayFigure>(Floor, FRotator::ZeroRotator, Params);
+	if (!Runner || !Mesh)
+	{
+		return;
+	}
+	Runner->Tags.Remove(TEXT("KamraFigurePlain")); // this one is wrong
+	Runner->Body->SetStaticMesh(Mesh);
+	Runner->SetLifeSpan(12.0f);
+	// Just enough light on it to see what it is.
+	UPointLightComponent* Glow = NewObject<UPointLightComponent>(Runner);
+	Glow->SetupAttachment(Runner->GetRootComponent());
+	Glow->SetRelativeLocation(FVector(60.0f, 0.0f, 170.0f));
+	Glow->SetIntensityUnits(ELightUnits::Candelas);
+	Glow->SetIntensity(4.0f);
+	Glow->SetAttenuationRadius(320.0f);
+	Glow->SetLightColor(FLinearColor(0.9f, 0.55f, 0.45f));
+	Glow->SetCastShadows(false);
+	Glow->RegisterComponent();
+	// Flat out, straight at you, and through you.
+	const FVector Target(Pawn->GetActorLocation().X, Pawn->GetActorLocation().Y, Floor.Z);
+	const FVector Through = Target + (Target - Floor).GetSafeNormal2D() * 60.0f;
+	const float Speed = 820.0f;
+	Runner->Run(Floor, Through, Speed);
+	if (USoundBase* Shriek = FKamraNightmare::Sound(TEXT("SFX_Creature_Screech")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Shriek, Floor + FVector(0, 0, 150.0f), 1.0f);
+	}
+	AKamraFearDirector::Startle(this, 0.35f);
+	// The moment it reaches you.
+	const float Arrive = FVector::Dist2D(Floor, Target) / Speed + 0.25f;
+	TWeakObjectPtr<AKamraHallwayFigure> WeakRunner(Runner);
+	FTimerHandle Hit;
+	GetWorldTimerManager().SetTimer(Hit, FTimerDelegate::CreateWeakLambda(this, [this, WeakRunner]()
+	{
+		if (AKamraHallwayFigure* R = WeakRunner.Get()) { R->Destroy(); }
+		if (USoundBase* Sting = FKamraNightmare::Sound(TEXT("SFX_Blink_Scare"))) { UGameplayStatics::PlaySound2D(this, Sting, 1.0f); }
+		AKamraFearDirector::Startle(this, 1.0f);
+		FKamraFractureFX::Pulse(this, 1.0f);
+		AKamraHUD::ShowCaptionFor(this, LOCTEXT("BellBurst", "(the bell, still trembling on the desk)"));
+	}), Arrive, false);
+	UE_LOG(LogKamra, Display, TEXT("Bell rung %d times: something comes from %.0f cm away."), BellRings, BestDistance);
 }
 
 #undef LOCTEXT_NAMESPACE

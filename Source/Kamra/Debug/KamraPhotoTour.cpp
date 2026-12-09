@@ -165,9 +165,15 @@ void AKamraPhotoTour::BeginPlay()
 		{
 			// The people: up to eight figures (watchers, guests, staff) and the night manager, from a few metres in front.
 			int32 F = 0;
-			for (TActorIterator<AActor> It(GetWorld()); It && F < 8; ++It)
+			// The creatures first (they are what most needs checking), then the people.
+			for (TActorIterator<AKamraStiltwalker> C(GetWorld()); C; ++C)
 			{
-				const bool bFigure = It->IsA<AKamraWatcher>() || It->IsA<AKamraAttendant>() || It->IsA<AKamraHollowGuest>();
+				const FVector P = C->GetActorLocation();
+				Views.Add({ FString::Printf(TEXT("Creature_%s"), *C->GetClass()->GetName()), P + C->GetActorForwardVector() * 380.0f + FVector(0, 0, 60.0f), P + FVector(0, 0, 30.0f) });
+			}
+			for (TActorIterator<AActor> It(GetWorld()); It && F < 10; ++It)
+			{
+				const bool bFigure = It->IsA<AKamraWatcher>() || It->IsA<AKamraAttendant>() || It->IsA<AKamraHollowGuest>() || It->IsA<AKamraStiltwalker>();
 				if (!bFigure || It->IsHidden()) { continue; }
 				// Stand where there is room: of eight bearings (front first), the longest clear line from its head.
 				const FVector Head = It->GetActorLocation() + FVector(0, 0, 140.0f);

@@ -1,6 +1,7 @@
 // KAMRA — a real lift (see header).
 
 #include "Gameplay/KamraLiftCar.h"
+#include "Gameplay/KamraHallStairs.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -173,21 +174,83 @@ void AKamraLiftCar::BeginPlay()
 		Panel->SetMaterial(0, Brass);
 	}
 	// The car waits, open, on the ground floor - once there is power (the fuse box in the service corridor).
-	SetDoors(Floor == EKamraFloor::Ground, true);
+	SetPowered(HasPower(this));
+	// Every tower floor (and the third) also gets stairs at the far end of its hall from the lift.
+	if (IsTowerFloor(Floor))
+	{
+		AKamraFlightDoor::PlaceFor(this, Storey(Floor));
+	}
+}
+
+bool AKamraLiftCar::HasPower(const UObject* WorldContext)
+{
+	return AKamraPuzzle::IsPuzzleSolved(WorldContext, TEXT("Power"));
+}
+
+void AKamraLiftCar::SetPowered(bool bOn)
+{
+	if (CarLight)
+	{
+		if (CarLightOn < 0.0f) { CarLightOn = CarLight->Intensity; }
+		CarLight->SetIntensity(bOn ? CarLightOn : 0.0f);
+	}
+	SetDoors(bOn && (Floor == EKamraFloor::Ground || Floor == EKamraFloor::TowerG), true);
+}
+
+void AKamraLiftCar::PowerRestored(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World) { return; }
+	for (TActorIterator<AKamraLiftCar> It(World); It; ++It)
+	{
+		AKamraLiftCar* Car = *It;
+		if (Car->CarLight)
+		{
+			if (Car->CarLightOn < 0.0f) { Car->CarLightOn = Car->CarLight->Intensity; }
+			Car->CarLight->SetIntensity(Car->CarLightOn);
+		}
+		if (Car->Floor == EKamraFloor::Ground || Car->Floor == EKamraFloor::TowerG)
+		{
+			// Across the building, a bell, and the doors rumble open on their own.
+			TWeakObjectPtr<AKamraLiftCar> Weak(Car);
+			FTimerHandle Open;
+			World->GetTimerManager().SetTimer(Open, FTimerDelegate::CreateWeakLambda(Car, [Weak]()
+			{
+				if (!Weak.IsValid()) { return; }
+				LiftSound(Weak.Get(), TEXT("SFX_Elevator_Ding"), Weak->GetActorLocation() + FVector(0, 0, 220), 0.9f);
+				LiftSound(Weak.Get(), TEXT("SFX_Elevator_Doors"), Weak->GetActorLocation() + FVector(0, 0, 120), 0.9f);
+				Weak->SetDoors(true);
+			}), 3.5f, false);
+		}
+	}
 }
 
 FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
 {
 	switch (InFloor)
 	{
-	case EKamraFloor::Ground: return LOCTEXT("FloorG", "G - Grand hall");
+	case EKamraFloor::Ground: return LOCTEXT("FloorG", "L - Lobby and grand hall");
 	case EKamraFloor::Third: return LOCTEXT("Floor3", "3 - Guest rooms");
 	case EKamraFloor::Roof: return LOCTEXT("FloorR", "R - Roof");
-	case EKamraFloor::WardC: return LOCTEXT("FloorW", "G - the grand hall (up)");
-	case EKamraFloor::TowerG: return LOCTEXT("FloorTG", "G - Lobby");
+	case EKamraFloor::WardC: return LOCTEXT("FloorW", "4 -");
+	case EKamraFloor::TowerG: return LOCTEXT("FloorTG", "G - Ground floor: salons and studios");
 	case EKamraFloor::TowerFirst: return LOCTEXT("FloorT1", "1 - Guest rooms 101-124");
 	case EKamraFloor::TowerSecond: return LOCTEXT("FloorT2", "2 - Guest rooms 201-224");
 	default: return LOCTEXT("Floor4", "4 -");
+	}
+}
+
+FText AKamraLiftCar::ButtonGlyph(EKamraFloor InFloor)
+{
+	switch (InFloor)
+	{
+	case EKamraFloor::Ground: return LOCTEXT("GlyphL", "L");
+	case EKamraFloor::TowerG: return LOCTEXT("GlyphG", "G");
+	case EKamraFloor::TowerFirst: return LOCTEXT("Glyph1", "1");
+	case EKamraFloor::TowerSecond: return LOCTEXT("Glyph2", "2");
+	case EKamraFloor::Third: return LOCTEXT("Glyph3", "3");
+	case EKamraFloor::Roof: return LOCTEXT("GlyphR", "R");
+	default: return LOCTEXT("Glyph4", "4");
 	}
 }
 
@@ -301,6 +364,15 @@ void AKamraLiftCar::Interact_Implementation(AActor* Interactor)
 		OpenPanel();
 		return;
 	}
+	// No power: nothing at all.
+	if (!HasPower(this))
+	{
+		LiftSound(this, TEXT("SFX_Door_Locked_Rattle"), GetActorLocation() + FVector(0, 0, 120), 0.6f);
+		AKamraHUD::ShowMessageFor(Interactor, FKamraStory::Stage(this) == 0 && AKamraFuse::FusesFound(this) == 0
+			? LOCTEXT("LiftDead0", "You press the call button. Nothing: not a click, not a light. Through the crack between the doors the shaft breathes cold air at you. The lifts are on the mains, and the mains are dead. The fuse box is in the service corridor, behind the kitchens.")
+			: FText::Format(LOCTEXT("LiftDead", "Dead. The button does not even go in. No power: the fuse box in the service corridor wants three fuses, and you have {0}."), AKamraFuse::FusesFound(this)), 7.0f);
+		return;
+	}
 	// From the hall: the bell, and the doors.
 	LiftSound(this, TEXT("SFX_Elevator_Ding"), GetActorLocation() + FVector(0, 0, 220), 0.7f);
 	LiftSound(this, TEXT("SFX_Elevator_Doors"), GetActorLocation() + FVector(0, 0, 120), 0.8f);
@@ -326,8 +398,12 @@ void AKamraLiftCar::OpenPanel()
 		? LOCTEXT("PanelBody4", "A walnut panel with a single brass lever. Above it, a dial whose needle points at a 4. There is no 4 on any panel upstairs.")
 		: LOCTEXT("PanelBody", "A walnut panel with a single brass lever and a dial: this car only ever goes between two floors.");
 	TWeakObjectPtr<AKamraLiftCar> Weak(this);
+	Page.bLiftPanel = true;
+	Page.DialStorey = Floor == EKamraFloor::WardC ? 4 : FMath::Max(0, Storey(Floor));
+	Page.DialStoreys = 5;
 	FKamraMenuItem Doors;
-	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "[ CLOSE DOORS ]") : LOCTEXT("OpenDoors", "[ OPEN DOORS ]");
+	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "Close the doors") : LOCTEXT("OpenDoors", "Open the doors");
+	Doors.Button = bOpenTarget ? LOCTEXT("CloseDoorsB", "><") : LOCTEXT("OpenDoorsB", "<>");
 	Doors.OnConfirm = [Weak]()
 	{
 		if (!Weak.IsValid()) { return; }
@@ -336,30 +412,18 @@ void AKamraLiftCar::OpenPanel()
 		if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
 	};
 	Page.Items.Add(Doors);
-	// The tower lift: a button for every other floor of the tower.
-	if (IsTowerFloor(Floor))
+	// Like any hotel lift: one panel, the same in every car. L the lobby (the grand hall), G the tower's ground floor
+	// (salons and studios), 1-3 the guest floors, R the roof once the motor has power, and on the later nights a 4.
+	TArray<EKamraFloor> Stops = { EKamraFloor::Ground, EKamraFloor::TowerG, EKamraFloor::TowerFirst, EKamraFloor::TowerSecond, EKamraFloor::Third };
+	const TArray<EKamraFloor> Extra = FloorsAvailable(this);
+	if (Extra.Contains(EKamraFloor::Roof)) { Stops.Add(EKamraFloor::Roof); }
+	if (Extra.Contains(EKamraFloor::WardC)) { Stops.Add(EKamraFloor::WardC); }
+	for (const EKamraFloor Dest : Stops)
 	{
-		// (and from the third floor, the old car's lever down to the grand hall as well)
-		for (const EKamraFloor Dest : { EKamraFloor::TowerG, EKamraFloor::TowerFirst, EKamraFloor::TowerSecond, EKamraFloor::Third, EKamraFloor::Ground })
-		{
-			if (Dest == Floor || !FindCar(this, Dest) || (Dest == EKamraFloor::Ground && Floor != EKamraFloor::Third)) { continue; }
-			FKamraMenuItem Button;
-			Button.Label = FloorName(Dest);
-			Button.OnConfirm = [Weak, Dest]()
-			{
-				if (!Weak.IsValid()) { return; }
-				if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
-				Weak->Ride(Dest);
-			};
-			Page.Items.Add(Button);
-		}
-	}
-	// One car, one journey: the lever only has one other place to go.
-	else
-	{
-		const EKamraFloor Dest = Destination(Floor);
+		if (Dest == Floor || !FindCar(this, Dest)) { continue; }
 		FKamraMenuItem Button;
-		Button.Label = FText::Format(LOCTEXT("TakeLift", "Pull the lever: {0}"), FloorName(Dest));
+		Button.Label = FloorName(Dest);
+		Button.Button = ButtonGlyph(Dest);
 		Button.OnConfirm = [Weak, Dest]()
 		{
 			if (!Weak.IsValid()) { return; }

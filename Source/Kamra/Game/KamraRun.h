@@ -117,6 +117,10 @@ public:
 	/** QA: run the photo tour once the next level has loaded (KamraSetStage N 1). */
 	bool bQAPhotoTourOnLoad = false;
 
+	/** Set once any level has been opened from inside the game (title, death, lift...). A Play-In-Editor session that
+	    starts straight in a gameplay level never set it, so its first player controller treats it as a fresh stay. */
+	bool bStayChecked = false;
+
 	/** Expeditions survived in this Endless Stay. */
 	UPROPERTY(BlueprintReadOnly, Category = "Run")
 	int32 Survived = 0;

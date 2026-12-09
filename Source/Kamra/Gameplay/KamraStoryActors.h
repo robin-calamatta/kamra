@@ -431,6 +431,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") bool bInStairwell = false;
 	/** Story stage from which this door opens (Ward C: 2). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") int32 OpensAtStage = 0;
+	/** The fire shutter behind it dropped when the power failed: shut until the fuse box is fixed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stairs") bool bNeedsPower = false;
 	static AKamraStairDoor* FindWell(const UObject* WorldContext, int32 Level);
 	/** Go through: from the hotel into the stairwell, or from the stairwell out onto this floor. */
 	void GoThrough();

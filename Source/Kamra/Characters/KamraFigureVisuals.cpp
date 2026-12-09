@@ -4,6 +4,8 @@
 
 #include "Animation/AnimationAsset.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/AnimInstance.h"
+#include "TimerManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -13,6 +15,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Character.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectIterator.h"
 
@@ -257,7 +260,13 @@ void UKamraFigureVisualsSubsystem::Refresh()
 			continue;
 		}
 		Hide(Component);
-		const float Distance = bHaveEye ? FVector::Dist(Eye, Component->GetComponentLocation()) : 0.0f;
+		float Distance = bHaveEye ? FVector::Dist(Eye, Component->GetComponentLocation()) : 0.0f;
+		// Anything that hunts you (a character: the Stiltwalker, the Shear, the choir, the hollow guests) always gets a
+		// body first; otherwise a corridor full of watchers can leave it chasing you unseen.
+		if (Cast<ACharacter>(Component->GetOwner()) || Component->GetOwner()->ActorHasTag(TEXT("KamraHunter")))
+		{
+			Distance *= 0.01f;
+		}
 		Candidates.Emplace(Distance, Component);
 	}
 	Candidates.Sort([](const TPair<float, UStaticMeshComponent*>& A, const TPair<float, UStaticMeshComponent*>& B) { return A.Key < B.Key; });
@@ -282,6 +291,23 @@ void UKamraFigureVisualsSubsystem::Refresh()
 		if (Applied.Contains(Candidate.Value))
 		{
 			continue;
+		}
+		if (Applied.Num() >= Max && (Cast<ACharacter>(Candidate.Value->GetOwner()) || Candidate.Value->GetOwner()->ActorHasTag(TEXT("KamraHunter"))))
+		{
+			// A hunter with no body: retire the farthest live figure that is not one, at once (no hysteresis).
+			for (int32 Back = Candidates.Num() - 1; Back >= 0; --Back)
+			{
+				UStaticMeshComponent* Far = Candidates[Back].Value;
+				if (Far != Candidate.Value && !Cast<ACharacter>(Far->GetOwner()) && !Far->GetOwner()->ActorHasTag(TEXT("KamraHunter")))
+				{
+					if (FApplied* Entry = Applied.Find(Far))
+					{
+						Remove(*Entry);
+						Applied.Remove(Far);
+						break;
+					}
+				}
+			}
 		}
 		if (Applied.Num() >= Max)
 		{
@@ -402,6 +428,8 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	// Traits are stable per placeholder actor, so the same figure is always wrong in the same way.
 	Entry.Random.Initialize(static_cast<int32>(GetTypeHash(GetNameSafe(Component->GetOwner())) ^ GetTypeHash(MeshName)));
 	const bool bOwnBody = Component->bOwnerNoSee; // the player's mirror self stays normal
+	Entry.bOwnBody = bOwnBody;
+	Entry.bStill = !bOwnBody && (MeshName.ToString().StartsWith(TEXT("SM_BathGhost")) || (Component->GetOwner() && Component->GetOwner()->ActorHasTag(TEXT("KamraFigureStill"))));
 	Entry.bStutter = !bOwnBody && Entry.Random.FRand() < Visual.StutterChance;
 	const bool bHalfFace = !bOwnBody && Entry.Random.FRand() < Visual.HalfFaceChance;
 	Entry.StutterTimer = Entry.Random.FRandRange(0.5f, 3.0f);
@@ -438,6 +466,35 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 
 	PlayLoop(Entry, Visual, EMotion::Idle);
 
+	// A face to go with it: the hotel's people look content or frightened, its creatures look wrong
+	// (Tools/MetaHuman/make_face_moods.py; played in the face's DefaultSlot so the head still follows the body).
+	if (Face && !bOwnBody)
+	{
+		const FString Mesh = MeshName.ToString();
+		const bool bCreature = Mesh.Contains(TEXT("BathGhost")) || Mesh.Contains(TEXT("Drowned")) || Mesh.Contains(TEXT("Shear")) || Mesh.Contains(TEXT("Clown"))
+			|| Mesh.Contains(TEXT("Nurse")) || Mesh.Contains(TEXT("Stilt")) || Mesh.Contains(TEXT("Hollow")) || Mesh.Contains(TEXT("Familiar"));
+		const float Roll = Entry.Random.FRand();
+		const TCHAR* Mood = bCreature ? (Roll < 0.7f ? TEXT("Scary") : TEXT("Scared")) : (Roll < 0.5f ? TEXT("Content") : TEXT("Scared"));
+		const FString Path = FString::Printf(TEXT("/Game/Kamra/Characters/Anims/AS_Kamra_Face_%s.AS_Kamra_Face_%s"), Mood, Mood);
+		TWeakObjectPtr<USkeletalMeshComponent> WeakFace(Face);
+		auto Start = [WeakFace, Path]()
+		{
+			USkeletalMeshComponent* F = WeakFace.Get();
+			UAnimInstance* Instance = F ? F->GetAnimInstance() : nullptr;
+			UAnimSequenceBase* Expression = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)) ? LoadObject<UAnimSequenceBase>(nullptr, *Path) : nullptr;
+			if (Instance && Expression)
+			{
+				Instance->PlaySlotAnimationAsDynamicMontage(Expression, TEXT("DefaultSlot"), 0.6f, 0.6f, 1.0f, 100000);
+			}
+		};
+		if (UWorld* World = GetWorld())
+		{
+			FTimerHandle Handle;
+			World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(Start), 0.5f, false); // after the face's anim instance is up
+		}
+		UE_LOG(LogKamraFigures, Log, TEXT("Figure %s: %s face."), *Mesh, Mood);
+	}
+
 	for (const FKamraFigureAttachment& Attachment : Visual.Attachments)
 	{
 		UStaticMesh* PropMesh = Attachment.Mesh.LoadSynchronous();
@@ -470,7 +527,20 @@ void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureV
 		return;
 	}
 	UAnimationAsset* Anim = nullptr;
-	if (Entry.bCrawlNow && Motion != EMotion::Idle) { Anim = Visual.CrawlPose.LoadSynchronous(); }
+	if (Entry.bOwnBody)
+	{
+		// Your reflection is just a man in a coat: the plain MetaHuman walk and stand, not the figure's own gait.
+		static const TSoftObjectPtr<UAnimationAsset> PlainWalk(FSoftObjectPath(TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F")));
+		static const TSoftObjectPtr<UAnimationAsset> PlainIdle(FSoftObjectPath(TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop")));
+		Anim = (Motion != EMotion::Idle ? PlainWalk : PlainIdle).LoadSynchronous();
+	}
+	else if (Entry.bStill && Motion == EMotion::Idle)
+	{
+		// Arms hanging, head over on one side (Tools/MetaHuman/make_still_pose.py).
+		static const TSoftObjectPtr<UAnimationAsset> Still(FSoftObjectPath(TEXT("/Game/Kamra/Characters/Anims/AS_Kamra_Stand_HeadTilt.AS_Kamra_Stand_HeadTilt")));
+		Anim = Still.LoadSynchronous();
+	}
+	if (!Anim && Entry.bCrawlNow && Motion != EMotion::Idle) { Anim = Visual.CrawlPose.LoadSynchronous(); }
 	if (!Anim && Motion == EMotion::Run) { Anim = Visual.RunPose.LoadSynchronous(); }
 	if (!Anim && Motion != EMotion::Idle) { Anim = Visual.WalkPose.LoadSynchronous(); }
 	if (!Anim) { Anim = Visual.Pose.LoadSynchronous(); }
@@ -484,7 +554,7 @@ void UKamraFigureVisualsSubsystem::PlayLoop(FApplied& Entry, const FKamraFigureV
 	{
 		Body->SetPosition(Entry.Random.FRandRange(0.0f, Sequence->GetPlayLength()), /*bFireNotifies*/ false);
 	}
-	Body->SetPlayRate(Motion == EMotion::Idle ? Visual.IdleRate : 1.0f);
+	Body->SetPlayRate(Motion == EMotion::Idle ? (Entry.bOwnBody ? 1.0f : Visual.IdleRate) : 1.0f);
 }
 
 void UKamraFigureVisualsSubsystem::Remove(FApplied& Entry)
@@ -615,7 +685,7 @@ void UKamraFigureVisualsSubsystem::TickFigure(UStaticMeshComponent* Component, F
 	}
 
 	// Play rate: follow the ground speed, then the wrongness on top.
-	float Rate = Visual->IdleRate;
+	float Rate = Entry.bOwnBody ? 1.0f : Visual->IdleRate;
 	if (Entry.Motion == EMotion::Walk) { Rate = FMath::Clamp(Entry.Speed / Visual->WalkLoopSpeed, 0.35f, 2.4f); }
 	if (Entry.Motion == EMotion::Run) { Rate = FMath::Clamp(Entry.Speed / Visual->RunLoopSpeed, 0.5f, 2.2f); }
 	if (Entry.bStutter && !bOwnBody)

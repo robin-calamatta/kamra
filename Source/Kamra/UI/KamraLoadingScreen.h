@@ -29,6 +29,12 @@ public:
 	/** Opens a level behind a loading plate. Use this instead of UGameplayStatics::OpenLevel. */
 	static void OpenLevel(const UObject* WorldContext, FName Level, const FString& Options = FString());
 
+	/** Shows a plate for Seconds without changing level (the boot: credits, a plate while the title settles, the menu). */
+	static void ShowPlate(const UObject* WorldContext, float Seconds);
+
+	/** True while a plate is on screen (or a level is on its way). */
+	static bool IsShowing(const UObject* WorldContext);
+
 	/** Seconds the plate shows before the level opens, and after it has loaded. */
 	static constexpr float LeadIn = 1.4f;
 	static constexpr float Linger = 2.2f;

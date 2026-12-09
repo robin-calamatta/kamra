@@ -27,6 +27,8 @@
 #include "KamraGameMode.h"
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
+#include "Gameplay/KamraPuzzles.h"
+#include "Title/KamraIntro.h"
 
 namespace KamraHUDLocal
 {
@@ -120,6 +122,21 @@ void AKamraHUD::DrawHUD()
 		return;
 	}
 
+	// A night's cutscene covers everything until it ends (Esc skips, or hold E / A).
+	if (Cutscene)
+	{
+		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+		if (!Cutscene->Draw(Canvas, Dt))
+		{
+			Cutscene = nullptr;
+			DrawRect(FLinearColor::Black, 0, 0, Canvas->ClipX, Canvas->ClipY);
+			const TFunction<void()> Done = MoveTemp(CutsceneDone);
+			CutsceneDone = nullptr;
+			if (Done) { Done(); }
+		}
+		return;
+	}
+
 	if (!bGameplayUIHidden && !Menu.IsOpen())
 	{
 		DrawHidingOverlay();
@@ -129,6 +146,10 @@ void AKamraHUD::DrawHUD()
 		DrawObjective();
 	}
 	DrawMessages();
+	if (!bGameplayUIHidden && !Menu.IsOpen() && !bInventoryOpen)
+	{
+		DrawControlsHint();
+	}
 	if (bInventoryOpen && !Menu.IsOpen())
 	{
 		DrawInventory();
@@ -167,6 +188,11 @@ void AKamraHUD::DrawHUD()
 	if (Menu.IsOpen())
 	{
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+		if (Menu.Top() && Menu.Top()->bLiftPanel)
+		{
+			DrawLiftPanel();
+			return;
+		}
 		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 		// Documents and conversations get a wider sheet, higher up.
 		const bool bReading = Menu.Top() && (!Menu.Top()->Body.IsEmpty() || Menu.Top()->Footer.ToString().Len() > 90);
@@ -174,6 +200,88 @@ void AKamraHUD::DrawHUD()
 		DrawMenuPanel(Canvas->ClipX * 0.5f - PanelW * 0.5f, Canvas->ClipY * (bReading ? 0.12f : 0.28f), PanelW,
 			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
 	}
+}
+
+void AKamraHUD::DrawLiftPanel()
+{
+	FKamraMenuPage* Page = Menu.Top();
+	if (!Page || !Canvas) { return; }
+	const float S = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	TArray<int32> Buttons, Lines;
+	for (int32 I = 0; I < Page->Items.Num(); ++I)
+	{
+		if (!Page->Items[I].Visible()) { continue; }
+		(Page->Items[I].Button.IsEmpty() ? Lines : Buttons).Add(I);
+	}
+	const float W = 330.0f * S, Radius = 27.0f * S, Gap = 76.0f * S;
+	const float DialH = 150.0f * S, LinesH = Lines.Num() * 42.0f * S;
+	const float H = DialH + Buttons.Num() * Gap + LinesH + 70.0f * S;
+	const float X = Canvas->ClipX * 0.5f - W * 0.5f, Y = FMath::Max(30.0f * S, Canvas->ClipY * 0.5f - H * 0.5f);
+	const FLinearColor Brass(0.36f, 0.25f, 0.1f), BrassHi(0.55f, 0.4f, 0.17f), BrassDark(0.16f, 0.1f, 0.04f), Ivory(0.82f, 0.77f, 0.64f), Glow(1.0f, 0.68f, 0.3f);
+	// The plate: dark rim, brushed brass, a lighter bevel along the top, four screws.
+	DrawRect(BrassDark, X - 8.0f * S, Y - 8.0f * S, W + 16.0f * S, H + 16.0f * S);
+	DrawRect(Brass, X, Y, W, H);
+	for (int32 Band = 0; Band < 24; ++Band)
+	{
+		DrawRect(FLinearColor(1, 1, 1, 0.012f + 0.01f * (Band % 3)), X, Y + Band * H / 24.0f, W, H / 48.0f);
+	}
+	DrawRect(BrassHi * FLinearColor(1, 1, 1, 0.6f), X, Y, W, 4.0f * S);
+	for (const FVector2D Screw : { FVector2D(X + 16 * S, Y + 16 * S), FVector2D(X + W - 16 * S, Y + 16 * S), FVector2D(X + 16 * S, Y + H - 16 * S), FVector2D(X + W - 16 * S, Y + H - 16 * S) })
+	{
+		Canvas->K2_DrawPolygon(nullptr, Screw, FVector2D(6.0f * S), 12, BrassDark);
+		DrawLine(Screw.X - 4 * S, Screw.Y, Screw.X + 4 * S, Screw.Y, Brass, 1.5f * S);
+	}
+	// The dial: an arc of floor marks and a needle on the floor the car is at.
+	const FVector2D Hub(X + W * 0.5f, Y + DialH - 30.0f * S);
+	const float DialR = 92.0f * S;
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(DialR + 6.0f * S), 48, BrassDark);
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(DialR), 48, FLinearColor(0.78f, 0.72f, 0.58f));
+	DrawRect(Brass, Hub.X - DialR - 8.0f * S, Hub.Y + 2.0f * S, (DialR + 8.0f * S) * 2.0f, DialR + 8.0f * S); // only the top half shows
+	const int32 Storeys = FMath::Max(2, Page->DialStoreys);
+	for (int32 I = 0; I < Storeys; ++I)
+	{
+		const float A = PI - PI * (I + 0.5f) / Storeys;
+		const FVector2D Mark = Hub + FVector2D(FMath::Cos(A), -FMath::Sin(A)) * DialR * 0.74f;
+		const FString Label = I == 0 ? TEXT("G") : FString::FromInt(I);
+		const FVector2D Size = KamraType::Measure(Label, S * 0.7f, KamraType::Regular);
+		KamraType::Draw(Canvas, Label, Mark.X - Size.X * 0.5f, Mark.Y - Size.Y * 0.5f, BrassDark, S * 0.7f, KamraType::Regular, 0, false);
+	}
+	const float NeedleA = PI - PI * (FMath::Clamp(Page->DialStorey, 0, Storeys - 1) + 0.5f) / Storeys;
+	DrawLine(Hub.X, Hub.Y, Hub.X + FMath::Cos(NeedleA) * DialR * 0.86f, Hub.Y - FMath::Sin(NeedleA) * DialR * 0.86f, FLinearColor(0.12f, 0.05f, 0.03f), 3.0f * S);
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(7.0f * S), 16, BrassDark);
+	const FString Title = Page->Title.ToString().ToUpper();
+	const FVector2D TitleSize = KamraType::Measure(Title, S * 0.62f, KamraType::Regular);
+	KamraType::Draw(Canvas, Title, X + W * 0.5f - TitleSize.X * 0.5f, Hub.Y + 10.0f * S, BrassDark, S * 0.62f, KamraType::Regular, 260, false);
+	// The buttons: ivory in brass rings, the chosen one lit from behind.
+	const int32 Selected = Page->Selected;
+	float RowY = Y + DialH + 24.0f * S;
+	for (const int32 Index : Buttons)
+	{
+		const FKamraMenuItem& Item = Page->Items[Index];
+		const bool bOn = Index == Selected;
+		const FVector2D C(X + 70.0f * S, RowY + Radius);
+		if (bOn) { Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 12.0f * S), 32, Glow * FLinearColor(1, 1, 1, 0.25f)); }
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 5.0f * S), 32, BrassDark);
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 2.0f * S), 32, BrassHi);
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius), 32, bOn ? Glow : Ivory);
+		const FString Face = Item.Button.ToString();
+		const FVector2D FaceSize = KamraType::Measure(Face, S * 0.95f, KamraType::Regular);
+		KamraType::Draw(Canvas, Face, C.X - FaceSize.X * 0.5f, C.Y - FaceSize.Y * 0.5f, BrassDark, S * 0.95f, KamraType::Regular, 0, false);
+		KamraType::Draw(Canvas, Item.Label.ToString(), X + 118.0f * S, C.Y - 13.0f * S, bOn ? FLinearColor(1.0f, 0.9f, 0.7f) : Ivory * FLinearColor(1, 1, 1, 0.8f), S * 0.68f, bOn ? KamraType::Regular : KamraType::Light, 30, false);
+		RowY += Gap;
+	}
+	// Under the panel: anything that is not a button (step back).
+	for (const int32 Index : Lines)
+	{
+		const bool bOn = Index == Selected;
+		const FString Label = Page->Items[Index].Label.ToString();
+		const FVector2D Size = KamraType::Measure(Label, S * 0.66f, KamraType::Light);
+		KamraType::Draw(Canvas, Label, X + W * 0.5f - Size.X * 0.5f, RowY + 6.0f * S, bOn ? Glow : Ivory * FLinearColor(1, 1, 1, 0.7f), S * 0.66f, bOn ? KamraType::Regular : KamraType::Light, 0, false);
+		RowY += 42.0f * S;
+	}
+	const FString Help = TEXT("Up / Down to choose    E / A to press    Esc / B to step back");
+	const FVector2D HelpSize = KamraType::Measure(Help, S * 0.55f, KamraType::Light);
+	KamraType::Draw(Canvas, Help, Canvas->ClipX * 0.5f - HelpSize.X * 0.5f, Y + H + 26.0f * S, TextColor * FLinearColor(1, 1, 1, 0.55f), S * 0.55f, KamraType::Light, 0, false);
 }
 
 void AKamraHUD::DrawObjective()
@@ -509,15 +617,83 @@ void AKamraHUD::DrawFear()
 		DrawLine(Prev.X, Prev.Y, Cur.X, Cur.Y, C, 2.0f * UIScale);
 		Prev = Cur;
 	}
-	// Near the top of it the edges of your sight go red.
-	if (Fear > 0.6f)
+	// Near the top of it, red bleeds in at the edges of your sight: a soft, uneven seep (never a box), and thin veins
+	// of it that crack inward like lightning and flicker.
+	if (Fear > 0.55f)
 	{
-		const float A = (Fear - 0.6f) / 0.4f * 0.22f * (0.7f + 0.3f * FMath::Sin(FearPhase * 2.0f * PI));
-		const float B = 140.0f * UIScale;
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, 0, Canvas->ClipX, B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, Canvas->ClipY - B, Canvas->ClipX, B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, B, B, Canvas->ClipY - 2 * B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), Canvas->ClipX - B, B, B, Canvas->ClipY - 2 * B);
+		const float F = FMath::Clamp((Fear - 0.55f) / 0.45f, 0.0f, 1.0f);
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(FearPhase * 2.0f * PI);
+		const float Time = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0f;
+		const float SX = Canvas->ClipX, SY = Canvas->ClipY;
+		const float Deep = (90.0f + 90.0f * F) * UIScale;
+		const float Seg = 48.0f * UIScale;
+		constexpr int32 SeepLayers = 9;
+		// How far the seep reaches at a point along an edge: slow, lumpy, different on every edge.
+		auto Reach = [&](float Along, float EdgeSeed)
+		{
+			const float N = 0.55f + 0.25f * FMath::Sin(Along * 0.0061f + EdgeSeed + Time * 0.35f) + 0.2f * FMath::Sin(Along * 0.0173f + EdgeSeed * 2.7f - Time * 0.6f);
+			return Deep * FMath::Clamp(N, 0.25f, 1.0f);
+		};
+		auto Layer = [&](int32 L) { const float U = (L + 0.5f) / SeepLayers; return FLinearColor(0.42f, 0.0f, 0.01f, 0.32f * F * Pulse * FMath::Pow(1.0f - U, 2.4f) / SeepLayers * 3.2f); };
+		for (float A = 0.0f; A < SX; A += Seg)
+		{
+			const float Top = Reach(A, 0.0f), Bottom = Reach(A, 3.1f);
+			for (int32 L = 0; L < SeepLayers; ++L)
+			{
+				const float D = (float)(L + 1) / SeepLayers;
+				DrawRect(Layer(L), A, 0.0f, Seg, Top * D);
+				DrawRect(Layer(L), A, SY - Bottom * D, Seg, Bottom * D);
+			}
+		}
+		for (float A = 0.0f; A < SY; A += Seg)
+		{
+			const float Left = Reach(A, 1.7f), Right = Reach(A, 5.3f);
+			for (int32 L = 0; L < SeepLayers; ++L)
+			{
+				const float D = (float)(L + 1) / SeepLayers;
+				DrawRect(Layer(L), 0.0f, A, Left * D, Seg);
+				DrawRect(Layer(L), SX - Right * D, A, Right * D, Seg);
+			}
+		}
+		// The veins: a new crack every few frames, jagged, forking, hair-thin.
+		FRandomStream R(FMath::FloorToInt(Time * 9.0f));
+		const int32 Veins = 3 + FMath::RoundToInt(10.0f * F);
+		for (int32 V = 0; V < Veins; ++V)
+		{
+			const int32 Edge = R.RandRange(0, 3);
+			const float Along = R.FRand();
+			FVector2D P = Edge == 0 ? FVector2D(Along * SX, 0.0f) : Edge == 1 ? FVector2D(Along * SX, SY) : Edge == 2 ? FVector2D(0.0f, Along * SY) : FVector2D(SX, Along * SY);
+			const FVector2D Inward = Edge == 0 ? FVector2D(0, 1) : Edge == 1 ? FVector2D(0, -1) : Edge == 2 ? FVector2D(1, 0) : FVector2D(-1, 0);
+			float Heading = FMath::Atan2(Inward.Y, Inward.X);
+			const float Length = (60.0f + 170.0f * F) * UIScale * R.FRandRange(0.5f, 1.0f);
+			const float Alpha = R.FRandRange(0.25f, 0.6f) * F * (R.FRand() < 0.15f ? 0.3f : 1.0f);
+			float Went = 0.0f;
+			while (Went < Length)
+			{
+				const float Step = R.FRandRange(6.0f, 13.0f) * UIScale;
+				Heading += FMath::DegreesToRadians(R.FRandRange(-38.0f, 38.0f));
+				// keep it heading inward
+				const float Back = FMath::Atan2(Inward.Y, Inward.X);
+				Heading = Back + FMath::Clamp(FMath::FindDeltaAngleRadians(Back, Heading), -1.0f, 1.0f);
+				const FVector2D Q = P + FVector2D(FMath::Cos(Heading), FMath::Sin(Heading)) * Step;
+				const float Fade = 1.0f - Went / Length;
+				DrawLine(P.X, P.Y, Q.X, Q.Y, FLinearColor(0.75f, 0.03f, 0.02f, Alpha * Fade), 1.0f * UIScale);
+				if (R.FRand() < 0.12f) // a fork: a short spur
+				{
+					float H2 = Heading + FMath::DegreesToRadians(R.FRandRange(25.0f, 55.0f) * (R.FRand() < 0.5f ? -1.0f : 1.0f));
+					FVector2D S = Q;
+					for (int32 K = 0; K < 4; ++K)
+					{
+						H2 += FMath::DegreesToRadians(R.FRandRange(-30.0f, 30.0f));
+						const FVector2D T = S + FVector2D(FMath::Cos(H2), FMath::Sin(H2)) * R.FRandRange(5.0f, 10.0f) * UIScale;
+						DrawLine(S.X, S.Y, T.X, T.Y, FLinearColor(0.75f, 0.03f, 0.02f, Alpha * Fade * 0.6f), 1.0f * UIScale);
+						S = T;
+					}
+				}
+				P = Q;
+				Went += Step;
+			}
+		}
 	}
 }
 
@@ -555,9 +731,14 @@ void AKamraHUD::OpenPauseMenu()
 	Settings.Label = LOCTEXT("GuestServicesItem", "Guest Services");
 	Settings.OnConfirm = [WeakThis, Profile]()
 	{
-		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile)); }
+		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile, &WeakThis->Menu)); }
 	};
 	Page.Items.Add(Settings);
+
+	FKamraMenuItem Carried;
+	Carried.Label = LOCTEXT("CarriedItem", "What you carry");
+	Carried.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->OpenCarriedPage(); } };
+	Page.Items.Add(Carried);
 
 	FKamraMenuItem Notebook;
 	Notebook.Label = LOCTEXT("NotebookItem", "Your notebook");
@@ -606,8 +787,25 @@ void AKamraHUD::CloseMenu()
 	SyncOpenState();
 }
 
+void AKamraHUD::PlayCutscene(const TArray<FKamraIntroPlate>& Plates, TFunction<void()> OnDone)
+{
+	if (Plates.Num() == 0)
+	{
+		if (OnDone) { OnDone(); }
+		return;
+	}
+	Cutscene = NewObject<UKamraIntro>(this);
+	CutsceneDone = MoveTemp(OnDone);
+	Cutscene->StartPlates(GetOwningPlayerController(), Plates);
+}
+
 void AKamraHUD::HandlePauseInput()
 {
+	if (Cutscene && Cutscene->IsRunning())
+	{
+		Cutscene->Skip();
+		return;
+	}
 	if (Menu.IsOpen())
 	{
 		HandleMenuInput(EKamraMenuInput::Back);
@@ -754,6 +952,14 @@ void AKamraHUD::DrawInventory()
 	DrawShadowedText(LOCTEXT("InventoryTitle", "CARRIED").ToString(), X, Y, AccentColor, 1.3f * UIScale);
 	Y += 48.0f * UIScale;
 
+	// Fuses for the box are counted, not carried as items: list them too, so you can see how many you have.
+	const int32 Fuses = AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")) ? 0 : AKamraFuse::FusesFound(this);
+	if (Fuses > 0)
+	{
+		const FString FuseLine = FText::Format(LOCTEXT("InvFuses", "Ceramic fuses: {0} of 3  (for the fuse box, service corridor behind the ballroom)"), Fuses).ToString();
+		DrawShadowedText(FuseLine, X, Y, AccentColor, 0.85f * UIScale);
+		Y += KamraType::Measure(FuseLine, 0.85f * UIScale).Y + LineGap * 2.0f;
+	}
 	if (!Inventory || Inventory->GetItems().Num() == 0)
 	{
 		DrawShadowedText(LOCTEXT("InventoryEmpty", "Nothing.").ToString(), X, Y, TextColor, 1.0f * UIScale);
@@ -762,9 +968,19 @@ void AKamraHUD::DrawInventory()
 
 	const AKamraCharacter* Holder = Cast<AKamraCharacter>(Pawn);
 	const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
-	DrawShadowedText(LOCTEXT("InventoryHelp", "Mouse wheel  [ ]  or d-pad left / right: choose what to hold").ToString(), X, Y - 14.0f * UIScale,
+	DrawShadowedText(LOCTEXT("InventoryHelp", "LB / RB, mouse wheel or [ ]: choose what to hold.   Y or H: hands empty").ToString(), X, Y - 14.0f * UIScale,
 		FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.55f), 0.7f * UIScale);
 	Y += 18.0f * UIScale;
+	{
+		const bool bEmpty = Held == INDEX_NONE;
+		if (bEmpty)
+		{
+			DrawRect(FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, 0.18f), X - 12.0f * UIScale, Y - 4.0f * UIScale, 480.0f * UIScale, 34.0f * UIScale);
+		}
+		const FString Line = (bEmpty ? TEXT("> ") : TEXT("   ")) + LOCTEXT("HandsEmptyRow", "(hands empty)").ToString();
+		DrawShadowedText(Line, X, Y, bEmpty ? AccentColor : FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.6f), UIScale);
+		Y += KamraType::Measure(Line, UIScale).Y + LineGap;
+	}
 	for (int32 ItemIndex = 0; ItemIndex < Inventory->GetItems().Num(); ++ItemIndex)
 	{
 		const FKamraInventoryItem& Item = Inventory->GetItems()[ItemIndex];
@@ -795,6 +1011,98 @@ void AKamraHUD::DrawInventory()
 			DrawShadowedText(Desc, X + 16.0f * UIScale, Y, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.7f), 0.8f * UIScale);
 			Y += H + LineGap * 2.0f;
 		}
+	}
+}
+
+TArray<FString> AKamraHUD::CarriedLines() const
+{
+	TArray<FString> Lines;
+	const APawn* Pawn = GetOwningPawn();
+	const UKamraInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UKamraInventoryComponent>() : nullptr;
+	const AKamraCharacter* Holder = Cast<AKamraCharacter>(Pawn);
+	const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
+	if (Inventory)
+	{
+		for (int32 Index = 0; Index < Inventory->GetItems().Num(); ++Index)
+		{
+			const FKamraInventoryItem& Item = Inventory->GetItems()[Index];
+			FString Line = KamraHUDLocal::ItemName(Item);
+			if (Item.Quantity > 1) { Line += FString::Printf(TEXT("  x%d"), Item.Quantity); }
+			if (Item.bIsEvidence) { Line += TEXT("   (evidence)"); }
+			if (Index == Held) { Line += TEXT("   - in your hand"); }
+			if (!Item.Description.IsEmpty()) { Line += TEXT(": ") + Item.Description.ToString(); }
+			Lines.Add(Line);
+		}
+	}
+	const int32 Fuses = AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")) ? 0 : AKamraFuse::FusesFound(this);
+	if (Fuses > 0)
+	{
+		Lines.Add(FText::Format(LOCTEXT("CarriedFuses", "Ceramic fuses: {0} of 3. They go in the fuse box in the service corridor, through the door at the far end of the ballroom."), Fuses).ToString());
+	}
+	return Lines;
+}
+
+void AKamraHUD::OpenCarriedPage()
+{
+	const TArray<FString> Lines = CarriedLines();
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("CarriedTitle", "WHAT YOU CARRY");
+	Page.Body = Lines.Num() > 0 ? FText::FromString(FString::Join(Lines, TEXT("\n"))) : LOCTEXT("CarriedNothing", "Your pockets are empty.");
+	Page.Footer = LOCTEXT("CarriedFoot", "In the hotel: Tab or d-pad up shows this, and the wheel, [ ] or the bumpers choose what to hold.");
+	TWeakObjectPtr<AKamraHUD> WeakThis(this);
+	FKamraMenuItem Back;
+	Back.Label = LOCTEXT("CarriedBack", "Back");
+	Back.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Menu.Pop(); } };
+	Page.Items.Add(Back);
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::ShowControlsHint(float Seconds)
+{
+	ControlsHintStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	ControlsHintSeconds = Seconds;
+}
+
+void AKamraHUD::DrawControlsHint()
+{
+	if (ControlsHintStart < 0.0 || !GetWorld())
+	{
+		return;
+	}
+	const float T = static_cast<float>(GetWorld()->GetRealTimeSeconds() - ControlsHintStart);
+	if (T > ControlsHintSeconds + 1.5f)
+	{
+		ControlsHintStart = -1.0;
+		return;
+	}
+	// In for a second, out over the last second and a half.
+	const float A = FMath::Clamp(T / 1.0f, 0.0f, 1.0f) * FMath::Clamp((ControlsHintSeconds + 1.5f - T) / 1.5f, 0.0f, 1.0f);
+	struct FRow { const TCHAR* Keys; FText What; };
+	const FRow Rows[] = {
+		{ bUsingGamepad ? TEXT("X") : TEXT("E"), LOCTEXT("HintUse", "use, open, read, take") },
+		{ bUsingGamepad ? TEXT("D-pad down") : TEXT("F"), LOCTEXT("HintTorch", "torch") },
+		{ bUsingGamepad ? TEXT("D-pad up") : TEXT("Tab"), LOCTEXT("HintInv", "what you carry") },
+		{ bUsingGamepad ? TEXT("L3") : TEXT("Shift"), LOCTEXT("HintRun", "run") },
+		{ bUsingGamepad ? TEXT("R3") : TEXT("C"), LOCTEXT("HintCrouch", "crouch") },
+		{ bUsingGamepad ? TEXT("RT") : TEXT("Q"), LOCTEXT("HintThrow", "throw") },
+		{ bUsingGamepad ? TEXT("Menu") : TEXT("Esc"), LOCTEXT("HintPause", "pause, notebook, controls") },
+	};
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Scale = 0.62f * UIScale * TextScale;
+	const float LineH = 30.0f * UIScale * TextScale * 0.62f + 8.0f * UIScale;
+	const float X = 48.0f * UIScale;
+	const float KeysW = 150.0f * UIScale * TextScale * 0.62f;
+	const float H = LineH * (UE_ARRAY_COUNT(Rows) + 1) + 24.0f * UIScale;
+	const float Y = Canvas->ClipY * 0.5f - H * 0.5f;
+	DrawRect(FLinearColor(0.02f, 0.015f, 0.015f, 0.6f * A), X - 20.0f * UIScale, Y - 14.0f * UIScale, KeysW + 420.0f * UIScale * TextScale * 0.62f, H);
+	DrawShadowedText(LOCTEXT("HintTitle", "CONTROLS").ToString(), X, Y, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, A), Scale);
+	float RowY = Y + LineH;
+	for (const FRow& Row : Rows)
+	{
+		DrawShadowedText(Row.Keys, X, RowY, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, A), Scale);
+		DrawShadowedText(Row.What.ToString(), X + KeysW, RowY, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.85f * A), Scale);
+		RowY += LineH;
 	}
 }
 

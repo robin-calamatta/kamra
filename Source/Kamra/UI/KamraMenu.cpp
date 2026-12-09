@@ -101,11 +101,57 @@ bool FKamraMenu::HandleInput(EKamraMenuInput Input)
 	return false;
 }
 
-FKamraMenuPage FKamraMenu::MakeSettingsPage(UKamraProfileSubsystem* Profile)
+FKamraMenuPage FKamraMenu::MakeControlsPage(FKamraMenu* Owner)
+{
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("ControlsTitle", "CONTROLS");
+	Page.Footer = LOCTEXT("ControlsFooter", "Keyboard and mouse  /  controller.   Back to return.");
+	struct FRow { FText Action; const TCHAR* Keys; };
+	const FRow Rows[] = {
+		{ LOCTEXT("CMove", "Walk"), TEXT("W A S D  /  left stick") },
+		{ LOCTEXT("CLook", "Look"), TEXT("Mouse  /  right stick") },
+		{ LOCTEXT("CUse", "Use / read / take"), TEXT("E  /  X") },
+		{ LOCTEXT("CTorch", "Torch on / off"), TEXT("F  /  d-pad down") },
+		{ LOCTEXT("CRun", "Run"), TEXT("Shift  /  click left stick") },
+		{ LOCTEXT("CCrouch", "Crouch"), TEXT("C or Ctrl  /  click right stick") },
+		{ LOCTEXT("CJump", "Jump"), TEXT("Space  /  A") },
+		{ LOCTEXT("CInv", "Inventory"), TEXT("Tab  /  d-pad up") },
+		{ LOCTEXT("CHold", "Choose what to hold"), TEXT("Wheel or [ ]  /  bumpers") },
+		{ LOCTEXT("CEmpty", "Empty your hands"), TEXT("H  /  Y") },
+		{ LOCTEXT("CThrow", "Throw a bottle"), TEXT("Q  /  right trigger") },
+		{ LOCTEXT("CPause", "Pause / notebook"), TEXT("Esc or P  /  Menu") },
+		{ LOCTEXT("CSkip", "Skip a cutscene"), TEXT("Hold E or Esc  /  hold A") },
+	};
+	for (const FRow& Row : Rows)
+	{
+		FKamraMenuItem Item;
+		Item.Label = Row.Action;
+		const FText Keys = FText::FromString(Row.Keys);
+		Item.Value = [Keys]() { return Keys; };
+		Page.Items.Add(Item);
+	}
+	if (Owner)
+	{
+		FKamraMenuItem Back;
+		Back.Label = LOCTEXT("ControlsBack", "Back");
+		Back.OnConfirm = [Owner]() { Owner->Pop(); };
+		Page.Items.Add(Back);
+	}
+	return Page;
+}
+
+FKamraMenuPage FKamraMenu::MakeSettingsPage(UKamraProfileSubsystem* Profile, FKamraMenu* Owner)
 {
 	FKamraMenuPage Page;
 	Page.Title = LOCTEXT("GuestServices", "GUEST SERVICES");
 	Page.Footer = LOCTEXT("SettingsFooter", "Left / right to adjust.   Back to return.");
+	if (Owner)
+	{
+		FKamraMenuItem Controls;
+		Controls.Label = LOCTEXT("ControlsItem", "Controls");
+		Controls.OnConfirm = [Owner]() { Owner->Push(MakeControlsPage(Owner)); };
+		Page.Items.Add(Controls);
+	}
 	if (!Profile)
 	{
 		return Page;
@@ -277,7 +323,26 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	const TArray<FString> FootLines = WrapText(Page->Footer, TextWidth, FootScale, KamraType::Light);
 	const float HeaderH = 78.0f * Scale;
 	const float BodyH = BodyLines.Num() > 0 ? BodyLines.Num() * BodyLH + 22.0f * Scale : 0.0f;
-	const float Height = HeaderH + BodyH + VisibleCount * LineH + 26.0f * Scale + (FootLines.Num() > 0 ? 18.0f * Scale + FootLines.Num() * FootLH : 0.0f);
+	const float FootH = FootLines.Num() > 0 ? 18.0f * Scale + FootLines.Num() * FootLH : 0.0f;
+	// Long lists (the notebook) scroll: show as many rows as fit on screen, kept around the selection.
+	TArray<int32> Rows;
+	int32 SelectedRow = 0;
+	for (int32 Index = 0; Index < Page->Items.Num(); ++Index)
+	{
+		if (!Page->Items[Index].Visible()) { continue; }
+		if (Index == Page->Selected) { SelectedRow = Rows.Num(); }
+		Rows.Add(Index);
+	}
+	const float Room = Canvas->ClipY - Y - 30.0f * Scale - (HeaderH + BodyH + 26.0f * Scale + FootH);
+	const int32 MaxRows = FMath::Max(3, FMath::FloorToInt(Room / LineH));
+	int32 FirstRow = 0;
+	int32 ShownRows = Rows.Num();
+	if (Rows.Num() > MaxRows)
+	{
+		ShownRows = MaxRows;
+		FirstRow = FMath::Clamp(SelectedRow - MaxRows / 2, 0, Rows.Num() - MaxRows);
+	}
+	const float Height = HeaderH + BodyH + ShownRows * LineH + 26.0f * Scale + FootH;
 
 	// The sheet: dark and quiet, a thin accent rule along the top, fading out to the right so it never looks like a box.
 	// One smooth sheet (translucent bands showed seams at their edges).
@@ -298,14 +363,20 @@ void AKamraMenuHUD::DrawMenuPanel(float X, float Y, float Width, const FLinearCo
 	{
 		Box(Canvas, X + Pad, LineY - 8.0f * Scale, Width - Pad * 2.0f, 1.0f, Ink * FLinearColor(1, 1, 1, 0.2f));
 	}
-	for (int32 Index = 0; Index < Page->Items.Num(); ++Index)
+	for (int32 Row = FirstRow; Row < FirstRow + ShownRows; ++Row)
 	{
+		const int32 Index = Rows[Row];
 		const FKamraMenuItem& Item = Page->Items[Index];
-		if (!Item.Visible())
-		{
-			continue;
-		}
 		const bool bSelected = Index == Page->Selected;
+		// More above / more below: a quiet note at the right of the first / last row shown.
+		const bool bMoreAbove = Row == FirstRow && FirstRow > 0;
+		const bool bMoreBelow = Row == FirstRow + ShownRows - 1 && FirstRow + ShownRows < Rows.Num();
+		if (bMoreAbove || bMoreBelow)
+		{
+			const FString More = bMoreAbove ? FString::Printf(TEXT("%d more above"), FirstRow) : FString::Printf(TEXT("%d more below"), Rows.Num() - FirstRow - ShownRows);
+			const float MW = KamraType::Measure(More, Scale * 0.7f, KamraType::Light).X;
+			KamraType::Draw(Canvas, More, X + Width - Pad - MW, LineY + 6.0f * Scale, Ink * FLinearColor(1, 1, 1, 0.45f), Scale * 0.7f, KamraType::Light, 0, false);
+		}
 		const float TextX = X + Pad + 18.0f * Scale;
 		if (bSelected)
 		{

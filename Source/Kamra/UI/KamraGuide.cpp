@@ -12,6 +12,9 @@
 #include "Gameplay/KamraAdventure.h"
 #include "Gameplay/KamraHorrorDirector.h"
 #include "Gameplay/KamraNurseryPuzzle.h"
+#include "Gameplay/KamraPuzzles.h"
+#include "Gameplay/KamraStoryActors.h"
+#include "Game/KamraStory.h"
 #include "Interaction/KamraDoor.h"
 #include "Interaction/KamraPickup.h"
 #include "Inventory/KamraInventoryComponent.h"
@@ -126,6 +129,36 @@ FKamraGuideStep FKamraGuide::Next(const UObject* WorldContext)
 		if (Director->IsFinale())
 		{
 			return Step(TEXT("Escape"), LOCTEXT("Escape", "The front doors are open. Get out of the hotel."), FrontDoor);
+		}
+		// The power first (the lifts and the stair shutters need it): the note on the desk, the three fuses, the box.
+		AKamraPuzzle* FuseBox = nullptr;
+		for (TActorIterator<AKamraPuzzle> It(World); It; ++It)
+		{
+			if (It->Kind == EKamraPuzzleKind::FuseBox && It->PuzzleId == FName(TEXT("Power"))) { FuseBox = *It; break; }
+		}
+		if (FuseBox && !FuseBox->IsSolved())
+		{
+			for (TActorIterator<AKamraDocumentPickup> It(World); It; ++It)
+			{
+				if (It->DocumentId == FName(TEXT("PowerNote")) && !Profile->HasDiscovery(FKamraStory::ReadName(It->DocumentId)))
+				{
+					return Step(TEXT("PowerNote"), LOCTEXT("PowerNote", "There is a note for you on the front desk. Read it."), *It);
+				}
+			}
+			const int32 Fuses = AKamraFuse::FusesFound(WorldContext);
+			if (Fuses < 3)
+			{
+				const AKamraFuse* NearestFuse = nullptr;
+				float Best = BIG_NUMBER;
+				for (TActorIterator<AKamraFuse> It(World); It; ++It)
+				{
+					if (It->bDecoy || Profile->HasDiscovery(AKamraFuse::DiscoveryKey(It->Index))) { continue; }
+					const float D = FVector::DistSquared(Here, It->GetActorLocation());
+					if (D < Best) { Best = D; NearestFuse = *It; }
+				}
+				return Step(TEXT("Fuses"), FText::Format(LOCTEXT("Fuses", "Turn the power on. Find the three spare fuses ({0}/3): the kitchen dumbwaiter, laundry machine No. 3, a book in the library."), Fuses), NearestFuse);
+			}
+			return Step(TEXT("FuseBox"), LOCTEXT("FuseBox", "Put the three fuses in the yellow fuse box: service corridor, through the door at the far end of the ballroom."), FuseBox);
 		}
 		if (!Profile->HasDiscovery(TEXT("Room312Unlocked")))
 		{

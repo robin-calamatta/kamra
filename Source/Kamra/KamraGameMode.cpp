@@ -21,8 +21,12 @@
 #include "Components/SkyLightComponent.h"
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
 #include "Debug/KamraAutoplay.h"
 #include "Debug/KamraPhotoTour.h"
+#include "HAL/IConsoleManager.h"
+#include "Title/KamraIntro.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -33,8 +37,41 @@ AKamraGameMode::AKamraGameMode()
 	DeathSting = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Death_Sting.SFX_Death_Sting")));
 }
 
+namespace KamraGameModeLocal
+{
+	TAutoConsoleVariable<int32> CVarEditorBoot(TEXT("Kamra.EditorBoot"), 1,
+		TEXT("1: pressing Play in the editor on the hotel goes through the game's own start (credits, loading plate, title menu, intro). 0: straight into the hotel."));
+}
+
+bool AKamraGameMode::RedirectEditorStartToTitle()
+{
+	// Play in the editor on L_Hotel used to drop you straight into the hotel, skipping the credits, the title menu and the
+	// backstory intro. A direct editor start now goes through the front door like the real game. Anything that came
+	// through the game (OpenLevel marks the stay), automated runs, -KamraDirect and Kamra.EditorBoot 0 stay where they are.
+	UWorld* World = GetWorld();
+	UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr;
+	if (!World || !World->IsPlayInEditor() || !Run || Run->bStayChecked || KamraGameModeLocal::CVarEditorBoot.GetValueOnGameThread() == 0
+		|| FParse::Param(FCommandLine::Get(), TEXT("KamraDirect")) || !UKamraIntro::ShouldPlay()
+		|| !FPackageName::DoesPackageExist(TitleLevel.ToString()))
+	{
+		return false;
+	}
+	const FString Map = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	if (!Map.EndsWith(TEXT("/L_Hotel")))
+	{
+		return false;
+	}
+	UE_LOG(LogKamra, Display, TEXT("Editor start on the hotel: going through the title first (Kamra.EditorBoot 0 or -KamraDirect to skip)."));
+	UKamraLoadingScreen::OpenLevel(this, TitleLevel);
+	return true;
+}
+
 void AKamraGameMode::StartPlay()
 {
+	if (RedirectEditorStartToTitle())
+	{
+		return; // nothing in the hotel begins play; the loading plate covers it until the title is in
+	}
 	Super::StartPlay();
 	GetWorld()->SpawnActor<AKamraFearDirector>(AKamraFearDirector::StaticClass(), FTransform::Identity);
 	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)
@@ -86,7 +123,38 @@ void AKamraGameMode::HandlePlayerCaught(AActor* Killer)
 	{
 		HUD->bGameplayUIHidden = true;
 	}
-	// The last second and a half: you turn towards it, it is on you, and the sounds you make.
+	// Several creatures report the player they caught, not themselves: find what actually did it, the nearest of them.
+	const APawn* Me = PC ? PC->GetPawn() : nullptr;
+	if (!Killer || Killer == Me)
+	{
+		static const TCHAR* Kinds[] = { TEXT("Stiltwalker"), TEXT("Shear"), TEXT("Choir"), TEXT("Drowned"), TEXT("Hollow"), TEXT("Familiar"), TEXT("Watcher"), TEXT("Creature") };
+		float Best = 1500.0f;
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (*It == Me || !Me) { continue; }
+			const FString ClassName = It->GetClass()->GetName();
+			bool bKind = false;
+			for (const TCHAR* K : Kinds) { bKind |= ClassName.Contains(K); }
+			const float D = bKind ? FVector::Dist(It->GetActorLocation(), Me->GetActorLocation()) : Best;
+			if (D < Best) { Best = D; Killer = *It; }
+		}
+	}
+	// You see its face: a low light on it, the only light there is.
+	if (Killer && Killer != Me)
+	{
+		if (UPointLightComponent* Face = NewObject<UPointLightComponent>(Killer))
+		{
+			Face->SetupAttachment(Killer->GetRootComponent());
+			Face->SetIntensityUnits(ELightUnits::Candelas);
+			Face->SetIntensity(9.0f);
+			Face->SetAttenuationRadius(260.0f);
+			Face->SetLightColor(FLinearColor(1.0f, 0.62f, 0.45f));
+			Face->SetCastShadows(true);
+			Face->RegisterComponent();
+			DeathFaceLight = Face;
+		}
+	}
+	// The last two seconds: you turn towards it, it is on you, in your face, and the sounds you make.
 	DeathKiller = Killer;
 	DeathStartRotation = PC ? PC->GetControlRotation() : FRotator::ZeroRotator;
 	DeathElapsed = 0.0f;
@@ -124,24 +192,38 @@ void AKamraGameMode::TickDeath()
 			FVector Eye; FRotator View;
 			if (FKamraNightmare::PlayerView(this, Eye, View))
 			{
-				Look = (Killer->GetActorLocation() + FVector(0, 0, 150.0f) - Eye).Rotation();
+				// Look at its head: the top of it, whatever height it is (a crawler, a 2.7 m man).
+				FVector Origin, Extent;
+				Killer->GetActorBounds(true, Origin, Extent);
+				const FVector Head = FVector(Killer->GetActorLocation().X, Killer->GetActorLocation().Y, Origin.Z + Extent.Z * 0.75f);
+				Look = (Head - Eye).Rotation();
+				if (UPointLightComponent* Face = DeathFaceLight.Get())
+				{
+					Face->SetWorldLocation(FMath::Lerp(Head, Eye, 0.45f) + FVector(0, 0, -15.0f));
+				}
 			}
 		}
 		const float T = FMath::Clamp(DeathElapsed / 0.55f, 0.0f, 1.0f);
 		FRotator R = FMath::Lerp(DeathStartRotation, Look, FMath::InterpEaseOut(0.0f, 1.0f, T, 2.5f));
 		R.Yaw = FMath::Lerp(DeathStartRotation.Yaw, DeathStartRotation.Yaw + FRotator::NormalizeAxis(Look.Yaw - DeathStartRotation.Yaw), FMath::InterpEaseOut(0.0f, 1.0f, T, 2.5f));
-		const float Shake = DeathElapsed > 0.5f ? FMath::Min(1.0f, (DeathElapsed - 0.5f) * 2.0f) * 3.5f : 0.0f;
+		const float Shake = DeathElapsed > 0.5f ? FMath::Min(1.0f, (DeathElapsed - 0.5f) * 2.0f) * 5.0f : 0.0f;
 		R += FRotator(FMath::FRandRange(-Shake, Shake), FMath::FRandRange(-Shake, Shake), FMath::FRandRange(-Shake, Shake) * 2.0f);
 		PC->SetControlRotation(R);
 	}
-	// It comes the last metre.
-	if (Killer && DeathElapsed > 0.35f && DeathElapsed < 0.8f)
+	// It comes the last metres, turned to you, right into your face.
+	if (Killer && DeathElapsed > 0.3f && DeathElapsed < 1.0f)
 	{
 		if (const APawn* Me = PC ? PC->GetPawn() : nullptr)
 		{
 			const FVector To = (Me->GetActorLocation() - Killer->GetActorLocation()) * FVector(1, 1, 0);
-			if (To.Size() > 90.0f) { Killer->AddActorWorldOffset(To.GetSafeNormal() * FMath::Min(To.Size() - 90.0f, 900.0f * Dt)); }
+			Killer->SetActorRotation(FRotator(0.0f, To.Rotation().Yaw, 0.0f));
+			if (To.Size() > 65.0f) { Killer->AddActorWorldOffset(To.GetSafeNormal() * FMath::Min(To.Size() - 65.0f, 1400.0f * Dt)); }
 		}
+	}
+	// The world narrows to it.
+	if (PC && PC->PlayerCameraManager && DeathElapsed > 0.45f)
+	{
+		PC->PlayerCameraManager->SetFOV(FMath::Lerp(PC->PlayerCameraManager->GetFOVAngle(), 58.0f, FMath::Min(1.0f, Dt * 6.0f)));
 	}
 	if (DeathBeat == 0 && DeathElapsed > 0.25f)
 	{
@@ -154,7 +236,7 @@ void AKamraGameMode::TickDeath()
 		Play(TEXT("SFX_Death_Scream"), 0.9f);
 		FKamraFractureFX::Pulse(this, 1.0f);
 	}
-	if (DeathBeat == 2 && DeathElapsed > 1.15f)
+	if (DeathBeat == 2 && DeathElapsed > 1.75f)
 	{
 		++DeathBeat;
 		Play(FString::Printf(TEXT("SFX_Blood_Gurgle_%02d"), FMath::RandRange(1, 2)), 1.0f);
@@ -167,7 +249,7 @@ void AKamraGameMode::TickDeath()
 			HUD->FadeTo(1.0f, 1.0f);
 		}
 	}
-	if (DeathBeat == 3 && DeathElapsed > 2.0f)
+	if (DeathBeat == 3 && DeathElapsed > 2.7f)
 	{
 		++DeathBeat;
 		GetWorldTimerManager().ClearTimer(DeathTimer);

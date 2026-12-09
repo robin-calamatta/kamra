@@ -64,6 +64,9 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Pupils;
 	TArray<FVector> PupilRest;
 	TArray<TObjectPtr<UStaticMeshComponent>> Tears;
+	float TearTop = 1.0f;     // where the tears start (relative to the head pivot)
+	bool bPainted = false;    // a real painted face (T_Portrait_*), not the sculpted one
+	bool BuildPainted(class UStaticMesh* Cube, class UMaterialInterface* Blood);
 	bool bMirrorOnlyApplied = false;
 	float Unseen = 0.0f;
 	bool bShifted = false;
@@ -91,9 +94,13 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	struct FRun { TObjectPtr<UStaticMeshComponent> Mesh; float Length = 0.0f; float Max = 0.0f; float Speed = 0.0f; float Delay = 0.0f; float Width = 0.0f; };
+	struct FRun { TObjectPtr<UStaticMeshComponent> Mesh; TObjectPtr<UStaticMeshComponent> Bead; float Top = 0.0f; float Length = 0.0f; float Max = 0.0f; float Speed = 0.0f; float Delay = 0.0f; float Width = 0.0f; };
 	TArray<FRun> RunList;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Pool;
+	/** The pool on the floor as a wet decal (M_BloodDecal); without that material, the old flat disc. */
+	UPROPERTY(Transient) TObjectPtr<class UDecalComponent> PoolDecal;
+	/** Every mesh/decal part, so the garbage collector keeps them (FRun is not reflected). */
+	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> Held;
 	float PoolSize = 0.0f;
 };
 
@@ -113,6 +120,11 @@ public:
 	/** The words (kept so the letters can be rebuilt when the level loads). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") FText Words;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float LetterSize = 28.0f;
+	/** The patch of wall it must stay inside (cm, centred on the actor): long words wrap, then the letters shrink to fit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float MaxWidth = 190.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float MaxHeight = 80.0f;
+	/** Words wrapped and letter size fitted to MaxWidth x MaxHeight. */
+	static TArray<FString> FitLines(const FString& Words, float MaxWidth, float MaxHeight, float& InOutSize);
 	/** Letter quad orientation (set once, matching the engine plane's UVs). */
 	static constexpr float GlyphSwapUV = 0.0f;
 	static constexpr float GlyphFlipU = 0.0f;

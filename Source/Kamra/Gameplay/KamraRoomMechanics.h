@@ -54,6 +54,10 @@ struct KAMRA_API FKamraStageDef
 	float WaitSeconds = 0.0f;  // Wait mode
 	bool bHint = false;        // Pick mode: the right one makes a sound now and then (a giggle, a scratch)
 	FName HintSound;
+	FText Tip;                 // said if you are stuck: after a minute on the stage, then every minute (three times at most)
+	bool bShowRight = false;   // State mode: a part set right settles and glows steady (the keys on their hooks)
+	bool bPipeBoard = false;   // State mode: the parts sit in a row on a tiled board on one wall, each one's right setting
+	                           // scratched backwards in the grout under it, and a mirror across the room to read it in
 };
 
 struct KAMRA_API FKamraChainDef
@@ -95,7 +99,10 @@ public:
 	 * Builds the chain into a generated room: parts on the floor spots and wall spots given (each spot used once),
 	 * clue walls, the people of the memory. Spots are (location, yaw facing into the room).
 	 */
-	static AKamraRoomChain* Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed);
+	static AKamraRoomChain* Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed,
+		TOptional<TPair<FVector, float>> BoardSpot = TOptional<TPair<FVector, float>>());
+	/** True when a room's chain wants a pipe board (a wide free wall, ~250 cm, centred 120 cm up: pass it to Build). */
+	static bool WantsBoard(int32 Room);
 
 	/** A part was used. */
 	void PartUsed(AKamraChainPart* Part);
@@ -106,10 +113,14 @@ public:
 
 private:
 	void BeginStage(int32 Index);
+	void BuildBoard(int32 StageIndex, const TPair<FVector, float>& Spot, UMaterialInterface* BoxMat);
+	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> BoardActors;
 	void SolveStage();
 	void Remember();
 	void PlayOrder();
 	int32 OrderProgress = 0;
+	float StageTime = 0.0f;
+	int32 TipsGiven = 0;
 	float LastStepTime = -1000.0f;
 	float WaitLeft = -1.0f;
 	FVector WaitAt = FVector::ZeroVector;
@@ -138,6 +149,8 @@ public:
 	bool bDone = false;
 	void Setup(const FKamraPartDef& Def, UStaticMesh* Mesh, UMaterialInterface* BoxMat);
 	void Flash(float Seconds);
+	/** Turns the part into a brass handwheel on a pipe (its spoke stands up when open, lies flat when shut). */
+	void MakeValve(UMaterialInterface* Brass);
 	/** The label with its current setting ("the second valve - turned left"). */
 	FText Describe() const;
 
@@ -153,4 +166,6 @@ public:
 
 private:
 	float FlashLeft = 0.0f;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Spoke;
+	void PoseSpoke();
 };

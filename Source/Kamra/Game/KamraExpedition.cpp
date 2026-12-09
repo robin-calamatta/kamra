@@ -371,8 +371,8 @@ void AKamraExpedition::Build()
 		}
 		if (bLabyrinth)
 		{
-			FloorMat = TEXT("MI_Snow");     // dry-stone rows, snow underfoot, night overhead
-			WallMat = TEXT("MI_Stone_Grey");
+			FloorMat = TEXT("MI_Snow");     // hedge rows open to the sky, snow underfoot (Robin, 8 Dec: no glass roof)
+			WallMat = Kit.Mat(TEXT("MI_Hedge")) ? TEXT("MI_Hedge") : TEXT("MI_Stone_Grey");
 		}
 		else if (bWard && Theme != EKamraRoomTheme::Flooded)
 		{
@@ -384,8 +384,17 @@ void AKamraExpedition::Build()
 			FloorMat = Theme == EKamraRoomTheme::Flooded ? TEXT("MI_Tile_Ceramic") : *AdvFloor;
 			WallMat = *AdvWall;
 		}
-		B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
-			Kit.Mat(bLabyrinth ? TEXT("MI_Glass_Night") : Adv ? *AdvCeil : TEXT("MI_Plaster_Cream")));
+		// The labyrinth is open-air: snow underfoot, the night overhead, hedges taller than the rooms.
+		const float WallH = bLabyrinth ? 560.0f : RoomHeight;
+		if (bLabyrinth)
+		{
+			B.Box(FVector(C.X, C.Y, -10.0f), FVector(CellSize, CellSize, 20.0f), Kit.Mat(FloorMat));
+		}
+		else
+		{
+			B.FloorAndCeiling(FVector2D(C.X - Half, C.Y - Half), FVector2D(C.X + Half, C.Y + Half), RoomHeight, Kit.Mat(FloorMat),
+				Kit.Mat(Adv ? *AdvCeil : TEXT("MI_Plaster_Cream")));
+		}
 
 		TArray<FKamraRuntimeBuilder::FGap> GapN, GapS, GapE, GapW;
 		for (int32 EdgeIndex = 0; EdgeIndex < Layout.Edges.Num(); ++EdgeIndex)
@@ -398,7 +407,7 @@ void AKamraExpedition::Build()
 			const int32 Other = Edge.X == Index ? Edge.Y : Edge.X;
 			const FIntPoint Delta = Layout.Cells[Other] - Layout.Cells[Index];
 			const bool bDoor = Layout.EdgeHasDoor[EdgeIndex];
-			const FKamraRuntimeBuilder::FGap Gap = bDoor ? FKamraRuntimeBuilder::FGap{ 0.0f, 110.0f, 226.0f } : FKamraRuntimeBuilder::FGap{ 0.0f, 220.0f, 260.0f };
+			const FKamraRuntimeBuilder::FGap Gap = bDoor ? FKamraRuntimeBuilder::FGap{ 0.0f, 110.0f, 226.0f } : FKamraRuntimeBuilder::FGap{ 0.0f, 220.0f, bLabyrinth ? WallH + 20.0f : 260.0f }; // open rows go all the way up in the hedges
 			if (Delta.X == 1) { GapE.Add({ (float)C.Y, Gap.Width, Gap.Height }); }
 			else if (Delta.X == -1) { GapW.Add({ (float)C.Y, Gap.Width, Gap.Height }); }
 			else if (Delta.Y == 1) { GapN.Add({ (float)C.X, Gap.Width, Gap.Height }); }
@@ -410,10 +419,10 @@ void AKamraExpedition::Build()
 		}
 		UMaterialInterface* Walls = Kit.Mat(WallMat);
 		const float T = FKamraRuntimeBuilder::WallThickness * 0.5f;
-		B.Wall(false, C.Y - Half + T, C.X - Half, C.X + Half, RoomHeight, GapS, Walls);
-		B.Wall(false, C.Y + Half - T, C.X - Half, C.X + Half, RoomHeight, GapN, Walls);
-		B.Wall(true, C.X - Half + T, C.Y - Half, C.Y + Half, RoomHeight, GapW, Walls);
-		B.Wall(true, C.X + Half - T, C.Y - Half, C.Y + Half, RoomHeight, GapE, Walls);
+		B.Wall(false, C.Y - Half + T, C.X - Half, C.X + Half, WallH, GapS, Walls);
+		B.Wall(false, C.Y + Half - T, C.X - Half, C.X + Half, WallH, GapN, Walls);
+		B.Wall(true, C.X - Half + T, C.Y - Half, C.Y + Half, WallH, GapW, Walls);
+		B.Wall(true, C.X + Half - T, C.Y - Half, C.Y + Half, WallH, GapE, Walls);
 
 		// Light (or not: dark rooms get only a breath of cold light - bring the torch).
 		if (bLabyrinth)
@@ -535,10 +544,26 @@ void AKamraExpedition::Build()
 		case EKamraRoomTheme::Flooded:
 		{
 			// Dark water to the shins, things floating, dripping pipes. Wading is slow and loud.
+			// The water is a body, floor to surface and wall to wall (not a sheet in the air): you see the tiles through it.
 			UMaterialInterface* Water = Kit.Mat(TEXT("MI_Water_Dark")) ? Kit.Mat(TEXT("MI_Water_Dark")) : Kit.Mat(TEXT("MI_Glass_Night"));
-			if (AStaticMeshActor* Surface = B.Box(C + FVector(0, 0, 34), FVector(CellSize - 40.0f, CellSize - 40.0f, 2.0f), Water))
+			const float WaterDepth = 34.0f;
+			if (AStaticMeshActor* Surface = B.Box(C + FVector(0, 0, WaterDepth * 0.5f), FVector(CellSize - 2.0f * FKamraRuntimeBuilder::WallThickness + 4.0f, CellSize - 2.0f * FKamraRuntimeBuilder::WallThickness + 4.0f, WaterDepth), Water))
 			{
 				Surface->SetActorEnableCollision(false);
+				Surface->GetStaticMeshComponent()->SetCastShadow(false);
+			}
+			// Sills across every opening hold it in (towels and sandbags packed along them): no wall of water in a doorway.
+			{
+				const float SillT = FKamraRuntimeBuilder::WallThickness * 0.5f;
+				UMaterialInterface* SillMat = Kit.Mat(TEXT("MI_Tile_Ceramic"));
+				for (const FVector& Sill : { FVector(0, -Half + SillT, 0), FVector(0, Half - SillT, 0) })
+				{
+					B.Box(C + Sill + FVector(0, 0, WaterDepth * 0.5f + 1.0f), FVector(230.0f, FKamraRuntimeBuilder::WallThickness + 6.0f, WaterDepth + 2.0f), SillMat);
+				}
+				for (const FVector& Sill : { FVector(-Half + SillT, 0, 0), FVector(Half - SillT, 0, 0) })
+				{
+					B.Box(C + Sill + FVector(0, 0, WaterDepth * 0.5f + 1.0f), FVector(FKamraRuntimeBuilder::WallThickness + 6.0f, 230.0f, WaterDepth + 2.0f), SillMat);
+				}
 			}
 			for (const TCHAR* Debris : { TEXT("SM_FloatingDebris_A"), TEXT("SM_FloatingDebris_B"), TEXT("SM_FloatingDebris_C") })
 			{
@@ -653,7 +678,7 @@ void AKamraExpedition::Build()
 	{
 		UStaticMesh* Bottle = Kit.Mesh(TEXT("SM_GlassBottle"));
 		B.Pickup(Bottle, FloorSpot(Cell), 0.0f, KamraTags::Item_Tool_Bottle, LOCTEXT("Bottle", "Empty bottle"),
-			LOCTEXT("BottleText", "Throw it (Q / RB). The crash will draw attention somewhere else."), false, true, Bottle ? FVector::OneVector : FVector(0.07f, 0.07f, 0.26f));
+			LOCTEXT("BottleText", "Throw it (Q / RT). The crash will draw attention somewhere else."), false, true, Bottle ? FVector::OneVector : FVector(0.07f, 0.07f, 0.26f));
 	}
 
 	// ---- Creature routes: room centres and doorways
@@ -1417,6 +1442,13 @@ void AKamraExpedition::Build()
 		if (bChain)
 		{
 			TArray<TPair<FVector, float>> Floors, Walls;
+			// A wide stretch of tiled wall for a pipe board (room 313's valves), claimed before anything else takes it.
+			TOptional<TPair<FVector, float>> Board;
+			if (AKamraRoomChain::WantsBoard(Adv->Room))
+			{
+				FVector At; float Yaw = 0.0f;
+				if (AnyWallSpot(0, 120.0f, 130.0f, 85.0f, At, Yaw)) { Board = TPair<FVector, float>(At, Yaw); }
+			}
 			for (int32 Index = 0; Index < Reachable.Num(); ++Index)
 			{
 				const int32 Cell = Reachable[Index];
@@ -1429,7 +1461,7 @@ void AKamraExpedition::Build()
 					if (WallSpot(Cell, 0.0f, 45.0f, 70.0f, At, Yaw)) { Walls.Add({ At, Yaw }); }
 				}
 			}
-			AKamraRoomChain::Build(World, Adv->Room, Floors, Walls, Spec.Seed + Adv->Room);
+			AKamraRoomChain::Build(World, Adv->Room, Floors, Walls, Spec.Seed + Adv->Room, Board);
 		}
 		// The figures that watch you.
 		if (UStaticMesh* FigureMesh = Adv->FigureMesh.IsNone() ? nullptr : Kit.Mesh(*Adv->FigureMesh.ToString()))

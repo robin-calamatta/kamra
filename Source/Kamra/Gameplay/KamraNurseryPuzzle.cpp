@@ -3,6 +3,7 @@
 #include "Gameplay/KamraNurseryPuzzle.h"
 
 #include "Components/AudioComponent.h"
+#include "EngineUtils.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Gameplay/KamraNoiseSubsystem.h"
@@ -241,6 +242,33 @@ void AKamraNurseryPuzzle::ApplyStage(bool bAnnounce)
 		SetActorPresent(Actor, bRevealed);
 	}
 	SetActorPresent(SecretDoor, bRevealed);
+	if (bRevealed && SecretDoor)
+	{
+		// The second exit was built with its own greybox leaf, whose pivot is not on the hinge: it hung off the frame
+		// and could not be opened. Hang a proper leaf on it, the same as the room's own door (same frame, same hinge).
+		const AKamraDoor* Reference = nullptr;
+		float Best = BIG_NUMBER;
+		for (TActorIterator<AKamraDoor> It(GetWorld()); It; ++It)
+		{
+			if (*It == SecretDoor || !It->LeafMesh || !It->LeafMesh->GetStaticMesh() || It->LeafMesh->GetStaticMesh() == SecretDoor->LeafMesh->GetStaticMesh())
+			{
+				continue;
+			}
+			const float D = FVector::Dist(It->GetActorLocation(), SecretDoor->GetActorLocation());
+			if (D < Best) { Best = D; Reference = *It; }
+		}
+		if (Reference && SecretDoor->LeafMesh)
+		{
+			SecretDoor->LeafMesh->SetStaticMesh(Reference->LeafMesh->GetStaticMesh());
+			SecretDoor->LeafMesh->SetRelativeTransform(Reference->LeafMesh->GetRelativeTransform());
+			for (int32 Slot = 0; Slot < Reference->LeafMesh->GetNumMaterials(); ++Slot)
+			{
+				SecretDoor->LeafMesh->SetMaterial(Slot, Reference->LeafMesh->GetMaterial(Slot));
+			}
+			SecretDoor->LeafMesh->SetCollisionProfileName(Reference->LeafMesh->GetCollisionProfileName());
+			SecretDoor->bLocked = false;
+		}
+	}
 
 	// The scratching follows the puzzle: walls -> hollow panel -> silence.
 	if (ScratchSound)

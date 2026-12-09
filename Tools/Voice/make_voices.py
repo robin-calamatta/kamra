@@ -79,12 +79,44 @@ LINES = [
     ('KamraPuzzle', 'PhoneCharlotte', 'charlotte', "It's cold, Danny. Are you coming up?"),
     ('KamraPuzzle', 'PhoneEvelyn', 'evelyn', "Room three nineteen. ... You shouldn't have brought him here. ... You know exactly who I am."),
     ('KamraPuzzle', 'PhoneVoss', 'voss_phone', "Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call."),
+    # The Memory Walk: the telephone on the desk in the snow (World/KamraHedgeMaze.cpp)
+    ('KamraHedgeMaze', 'MazePhoneVoss', 'voss_phone', "Daniel. You found the telephone. Good. The line is very bad, so listen. The clock in the grand hall: somebody keeps winding it on. It stopped at seventeen minutes past three, and that is where it has to stay. Set it back to three-seventeen. Then come inside. You'll catch your death out there."),
     ('KamraPuzzle', 'PhoneHarrow', 'harrow', "Harrow? Harrow's still at the piano."),
     # Endings
     (K, 'AcceptTitle', 'daniel', "I'm sorry. I should have come back."),
     (K, 'ClosingTitle', 'daniel', "I remember now."),
     (K, 'SecretTitle', 'evelyn', "You finally found me."),
     (K, 'LoopTitle', 'voss_phone', "Welcome back, Mister Mercer."),
+    # The intro's letter (Title/KamraIntro.cpp, Docs/INTRO.md): "The Management", in the night manager's voice
+    ('KamraIntro', 'L1', 'voss', "Dear Mister Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights. Restore the heating, and inspect the rooms, the electrical plant, and the grounds."),
+    ('KamraIntro', 'L2', 'voss', "The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable. Do not enter the east wing."),
+    ('KamraIntro', 'L3', 'voss', "You are expected on the fourteenth of December. Your room has been made ready. ... The Management."),
+    # The intro's other plates and the night cutscenes (Title/KamraIntro.cpp), narrated by the same calm voice.
+    ('KamraIntro', 'P1', 'voss', "The northern ranges. Canada. ... Above the pass, in the pines, stands the Bellwether Hotel. In the winter of nineteen fifty-five, it was the finest retreat in the country."),
+    ('KamraIntro', 'P2', 'voss', "The fourteenth of December, nineteen fifty-five. The Winter Ball. ... A storm closed the road during the ball. For the guests' safety, the bell captain locked the ballroom doors from outside. There were forty-one guests."),
+    ('KamraIntro', 'A2', 'voss', "None of them checked out."),
+    ('KamraIntro', 'P3', 'voss', "The inquest called it a boiler fire. The Bellwether closed its doors, and stood empty in the snow for twenty-three years."),
+    ('KamraIntro', 'A3', 'voss', "In the valley, they say the lights still come on. Every fourteenth of December."),
+    ('KamraIntro', 'P7', 'voss', "You have never been up the mountain before."),
+    ('KamraIntro', 'A7', 'voss', "You are almost sure of it."),
+    ('KamraIntro', 'N1P1', 'voss', "The first night. ... The power came back. The lifts ran. Room three-twelve opened for you, and something behind its walls let you out again."),
+    ('KamraIntro', 'N1A1', 'voss', "You do not remember going to bed."),
+    ('KamraIntro', 'N1P2', 'voss', "The fifteenth of December. ... In the morning the pass road is gone under the snow. The telephone at the front desk has no line."),
+    ('KamraIntro', 'N1A2', 'voss', "It rang twice in the night anyway."),
+    ('KamraIntro', 'N1P3', 'voss', "The boiler is cold. And somewhere in the ballroom, someone is playing the piano. The same few bars, over and over. The hotel is meant to be empty."),
+    ('KamraIntro', 'N1A3', 'voss', "The night manager has keys for you. He says you asked for them."),
+    ('KamraIntro', 'N2P1', 'voss', "The sixteenth of December. ... The heating knocks in the pipes again. The man at the piano never turns round. The caretaker in the boiler room calls you Danny."),
+    ('KamraIntro', 'N2A1', 'voss', "You never told him your name."),
+    ('KamraIntro', 'N2P2', 'voss', "Tonight the generator failed. Every clock in the building stopped at three seventeen. The backup is in a shed, beyond the maze behind the hotel."),
+    ('KamraIntro', 'N2A2', 'voss', "Out in the hedges, something is cutting."),
+    ('KamraIntro', 'N3P1', 'voss', "The seventeenth of December. ... You came back out of the maze with a photograph of yourself, standing in front of this hotel. It was still warm."),
+    ('KamraIntro', 'N3A1', 'voss', "You do not remember it being taken."),
+    ('KamraIntro', 'N3P2', 'voss', "The pages in your notebook do not say what they said. When you are not looking at it, the front desk looks like a nurses' station."),
+    ('KamraIntro', 'N3P3', 'voss', "The note in your pocket has rewritten itself. It says: return to Room three-twelve."),
+    ('KamraIntro', 'N3A3', 'voss', "The note you left in three-twelve says: do not go to Room three-twelve."),
+    ('KamraIntro', 'N4P1', 'voss', "The eighteenth of December. The last night. ... The crew is due in the morning. Seven pieces are on the board in the lobby, and they all seem to be about you."),
+    ('KamraIntro', 'N4P2', 'voss', "The guests are waiting at the front desk, in a line, very still. Outside, in the snow, a little girl with no coat on is looking up at the windows."),
+    ('KamraIntro', 'N4A2', 'voss', "Mister Mercer. Your room is ready."),
 ]
 
 import re as _re
@@ -365,7 +397,11 @@ def main():
     tmp = tempfile.mkdtemp(prefix='kamra_vo_raw_')
     jobs, plan = [], []
     only_missing = '--only-missing' in sys.argv
+    # --ns=<Namespace>: only that namespace's lines (so one session can make its lines without redoing everyone's)
+    only_ns = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--ns=')), None)
     for ns, key, who, text in LINES:
+        if only_ns and ns != only_ns:
+            continue
         sp = SPEAKERS[who]
         name = 'VO_%s_%s' % (ns, key)
         if only_missing and os.path.exists(os.path.join(OUT, name + '.wav')):

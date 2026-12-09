@@ -18,6 +18,34 @@ using the same names, then run the importer.
 | `VO_KamraStory_V4` | You shouldn't have come up. ... There's one room left on the board. You know which. Your room's ready, Mister Mercer. |
 | `VO_Kamra_WhatAnswer` | You keep asking what happened here. You've never once asked what you did. |
 | `VO_Kamra_VossAnswer` | I'm the only one who ever understood you, Daniel. I'm also the reason you're still here. Both are true. Pick the one you can live with. |
+| `VO_KamraIntro_L1` | Dear Mister Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights. Restore the heating, and inspect the rooms, the electrical plant, and the grounds. |
+| `VO_KamraIntro_L2` | The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable. Do not enter the east wing. |
+| `VO_KamraIntro_L3` | You are expected on the fourteenth of December. Your room has been made ready. ... The Management. |
+| `VO_KamraIntro_P1` | The northern ranges. Canada. ... Above the pass, in the pines, stands the Bellwether Hotel. In the winter of nineteen fifty-five, it was the finest retreat in the country. |
+| `VO_KamraIntro_P2` | The fourteenth of December, nineteen fifty-five. The Winter Ball. ... A storm closed the road during the ball. For the guests' safety, the bell captain locked the ballroom doors from outside. There were forty-one guests. |
+| `VO_KamraIntro_A2` | None of them checked out. |
+| `VO_KamraIntro_P3` | The inquest called it a boiler fire. The Bellwether closed its doors, and stood empty in the snow for twenty-three years. |
+| `VO_KamraIntro_A3` | In the valley, they say the lights still come on. Every fourteenth of December. |
+| `VO_KamraIntro_P7` | You have never been up the mountain before. |
+| `VO_KamraIntro_A7` | You are almost sure of it. |
+| `VO_KamraIntro_N1P1` | The first night. ... The power came back. The lifts ran. Room three-twelve opened for you, and something behind its walls let you out again. |
+| `VO_KamraIntro_N1A1` | You do not remember going to bed. |
+| `VO_KamraIntro_N1P2` | The fifteenth of December. ... In the morning the pass road is gone under the snow. The telephone at the front desk has no line. |
+| `VO_KamraIntro_N1A2` | It rang twice in the night anyway. |
+| `VO_KamraIntro_N1P3` | The boiler is cold. And somewhere in the ballroom, someone is playing the piano. The same few bars, over and over. The hotel is meant to be empty. |
+| `VO_KamraIntro_N1A3` | The night manager has keys for you. He says you asked for them. |
+| `VO_KamraIntro_N2P1` | The sixteenth of December. ... The heating knocks in the pipes again. The man at the piano never turns round. The caretaker in the boiler room calls you Danny. |
+| `VO_KamraIntro_N2A1` | You never told him your name. |
+| `VO_KamraIntro_N2P2` | Tonight the generator failed. Every clock in the building stopped at three seventeen. The backup is in a shed, beyond the maze behind the hotel. |
+| `VO_KamraIntro_N2A2` | Out in the hedges, something is cutting. |
+| `VO_KamraIntro_N3P1` | The seventeenth of December. ... You came back out of the maze with a photograph of yourself, standing in front of this hotel. It was still warm. |
+| `VO_KamraIntro_N3A1` | You do not remember it being taken. |
+| `VO_KamraIntro_N3P2` | The pages in your notebook do not say what they said. When you are not looking at it, the front desk looks like a nurses' station. |
+| `VO_KamraIntro_N3P3` | The note in your pocket has rewritten itself. It says: return to Room three-twelve. |
+| `VO_KamraIntro_N3A3` | The note you left in three-twelve says: do not go to Room three-twelve. |
+| `VO_KamraIntro_N4P1` | The eighteenth of December. The last night. ... The crew is due in the morning. Seven pieces are on the board in the lobby, and they all seem to be about you. |
+| `VO_KamraIntro_N4P2` | The guests are waiting at the front desk, in a line, very still. Outside, in the snow, a little girl with no coat on is looking up at the windows. |
+| `VO_KamraIntro_N4A2` | Mister Mercer. Your room is ready. |
 | `VO_KamraAdventure_328Intro` | Mister Mercer. Checking out? ... I'm afraid there's the matter of the bill. There is always the matter of the bill. |
 | `VO_KamraAdventure_328Escape` | The ledger closes by itself. Across your name, a red stamp: SETTLED. Underneath, in Voss's small neat hand: For tonight. |
 | `VO_KamraAdventure_328F1` | The Bellwether Hotel, closed since the fire of December 1955, sold to Dr. E. Voss for use as a private clinic. Clause seven: the third floor to remain exactly as found. Clause eight: the bell captain's cap to remain on the front desk. |
@@ -40,6 +68,7 @@ using the same names, then run the importer.
 |---|---|
 | `VO_KamraStory_W4` | He's by the desk now. He's looking at the phone. Don't turn round, Daniel. |
 | `VO_KamraPuzzle_PhoneVoss` | Ward C, nurses' station. Fourteen, is that you? You should be in your room, Daniel. We've been expecting your call. |
+| `VO_KamraHedgeMaze_MazePhoneVoss` | Daniel. You found the telephone. Good. The line is very bad, so listen. The clock in the grand hall: somebody keeps winding it on. It stopped at seventeen minutes past three, and that is where it has to stay. Set it back to three-seventeen. Then come inside. You'll catch your death out there. |
 | `VO_Kamra_LoopTitle` | Welcome back, Mister Mercer. |
 
 ## Mr. Harrow
@@ -195,6 +224,8 @@ using the same names, then run the importer.
 | `VO_KamraStory_DFrost` | Someone has written on the inside of the glass with a fingertip, and the frost has kept it: IT'S COLD, DANNY. CAN WE GO HOME NOW? |
 | `VO_KamraStory_DMitten` | Red wool, frozen stiff, a name tape inside: C. MERCER. It is lying by the broken panes, as if someone small stood here for a very long time, looking out at the snow, waiting for someone to come back. |
 | `VO_KamraStory_DLab` | A blueprint signed E. VOSS: 'Memory Walk - therapeutic labyrinth for the reconstruction of traumatic events. Each patient's walk to be dressed with personal objects.' One route is inked in red. It ends at a small wooden door. |
+| `VO_KamraStory_DMazePhoneT` | Telephone call, the Memory Walk |
+| `VO_KamraStory_DMazePhone` | A telephone ringing on a desk in the snow, in the middle of the labyrinth. Dr. Voss, on a very bad line: 'The clock in the grand hall stopped at seventeen minutes past three, and that is where it has to stay. Set it back to 3:17.' Then: 'Come inside. You'll catch your death out there.' |
 | `VO_KamraStory_D312` | A child's careful letters: THIS IS MY ROOM. DANNY HAS TO KNOCK. |
 | `VO_KamraStory_D312L` | Your own handwriting, pressed so hard the pencil tore through: DON'T GO TO ROOM 312. |
 | `VO_KamraStory_DEast` | Each door has a name card, browned by heat. HARROW, T. BELL, A. EVELYN. And, at the far end, where the smoke is thickest: MERCER, D. - the only card that is not burnt at all. |
@@ -255,8 +286,8 @@ using the same names, then run the importer.
 | `VO_KamraAdventure_327AltarI` | A child's red hooded coat on a dressmaker's stand, stiff with frost. Three of its buttons are missing. The thread is still there, pulled tight, as if small cold fingers had been twisting them. |
 | `VO_KamraAdventure_328AltarI` | The guest register on its brass stand, open at your name. Every line under it says MERCER, D. Every line is unpaid. A pen lies across the page, waiting for you to settle three of them. |
 | `VO_KamraRooms_M313` | Steam. A radio in the next room. Agnes in the bath, humming, and a knock at the door: two, then one. Gerald's knock. She calls out that it is open. It is not Gerald who comes in. |
-| `VO_KamraRooms_313S1O` | Drain the bath: set the four valves on the pipe the way the tiles say |
-| `VO_KamraRooms_313S1I` | The water is up to your knees and still rising. Along the wall, four valves on a copper pipe, and on the tiles in front of them, letters scratched through the grout. |
+| `VO_KamraRooms_313S1O` | Drain the bath: set the four valves the way the grout says (read it in the mirror) |
+| `VO_KamraRooms_313S1I` | The water is up to your knees and still rising. On the tiled wall, four valves on a copper pipe, and under each one a word scratched through the grout, backwards. The mirror across the room reads it the right way round. |
 | `VO_KamraRooms_313S1D` | The pipe knocks, and coughs, and the water goes out of the room with a long sucking breath, all at once, towards the drain in the middle of the floor. |
 | `VO_KamraRooms_313S2O` | Reach into the drain |
 | `VO_KamraRooms_313S2I` | Something glints in the drain. A ring, caught in the grille. |

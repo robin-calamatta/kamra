@@ -40,7 +40,12 @@ private:
 	void PlaySoft(const TSoftObjectPtr<USoundBase>& Sound, float Volume = 1.0f);
 	/** 0 = new story, 1 = continue story, 2 = Night Shift (one random room), 3 = Endless Stay. */
 	void Begin(int32 Mode);
+	/** Leaves the title for the chosen mode (after the intro, for a new story). */
+	void Launch(int32 Mode);
 	void DrawFade();
+
+	/** The backstory intro, after Check In (Title/KamraIntro.h). */
+	UPROPERTY(Transient) TObjectPtr<class UKamraIntro> Intro;
 
 	float FadeAlpha = 1.0f;
 	/** The opening credits, once per launch: seconds into them (negative = done). */

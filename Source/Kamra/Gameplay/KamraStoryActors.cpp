@@ -1,6 +1,7 @@
 // KAMRA — story actors: readable documents, the residents (who turn out to be the missing), and the hotel's voices.
 
 #include "Gameplay/KamraStoryActors.h"
+#include "Gameplay/KamraPuzzles.h"
 #include "Gameplay/KamraFear.h"
 #include "Kamra.h"
 #include "Game/KamraAdventures.h"
@@ -127,8 +128,9 @@ void KamraReadDocument(const UObject* WorldContext, FName DocumentId)
 	}
 	const int32 Stage = FKamraStory::Stage(WorldContext);
 	const FName Key = FKamraStory::DiscoveryName(DocumentId);
-	const bool bNew = !Profile->HasDiscovery(Key);
+	const bool bNew = !Profile->HasDiscovery(FKamraStory::ReadName(DocumentId));
 	Profile->RecordDiscovery(Key);
+	Profile->RecordDiscovery(FKamraStory::ReadName(DocumentId)); // you have read it: now it is in the notebook
 
 	FKamraMenuPage Page;
 	Page.Title = Doc->Title;
@@ -172,7 +174,8 @@ void KamraOpenNotebook(const UObject* WorldContext)
 	int32 Found = 0;
 	for (const FKamraDocument& Doc : FKamraStory::Documents())
 	{
-		if (!Profile->HasDiscovery(FKamraStory::DiscoveryName(Doc.Id)))
+		// Only what you have opened and read yourself (not what a QA shortcut or an earlier stay marked as found).
+		if (!Profile->HasDiscovery(FKamraStory::ReadName(Doc.Id)))
 		{
 			continue;
 		}
@@ -183,7 +186,7 @@ void KamraOpenNotebook(const UObject* WorldContext)
 		Line.OnConfirm = [Weak, Id]() { if (Weak.IsValid()) { KamraReadDocument(Weak.Get(), Id); } };
 		Page.Items.Add(Line);
 	}
-	Page.Footer = FText::Format(LOCTEXT("NotebookFoot", "{0} of {1} found. Some of them read differently, later."), Found, FKamraStory::Documents().Num());
+	Page.Footer = FText::Format(LOCTEXT("NotebookFoot", "{0} of {1} pages read. Some of them read differently, later."), Found, FKamraStory::Documents().Num());
 	Page.Items.Add(StoryBackItem(WorldContext, LOCTEXT("Close", "Close the notebook")));
 	StoryShowPage(WorldContext, Page);
 }
@@ -1083,7 +1086,7 @@ void AKamraFootprints::Tick(float DeltaSeconds)
 void AKamraFootprints::LayTrail()
 {
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UMaterialInterface* Wet = StorySurface(TEXT("MI_Water_Dark"));
+	UMaterialInterface* Wet = StorySurface(TEXT("MI_Wet_Dark"));
 	if (!Cube)
 	{
 		return;
@@ -1141,7 +1144,7 @@ void AKamraRoom312Night::BeginPlay()
 	// The cot is soaked: dark water under it and over the mattress.
 	if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
 	{
-		UMaterialInterface* Wet = StorySurface(TEXT("MI_Water_Dark"));
+		UMaterialInterface* Wet = StorySurface(TEXT("MI_Wet_Dark"));
 		for (const FVector& At : { Cot + FVector(0, 0, 0.8f), Cot + FVector(40, -60, 0.8f) })
 		{
 			UStaticMeshComponent* Pool = NewObject<UStaticMeshComponent>(this);
@@ -1603,6 +1606,12 @@ FText AKamraStairDoor::GetInteractionPrompt_Implementation(AActor* Interactor) c
 
 void AKamraStairDoor::Interact_Implementation(AActor* Interactor)
 {
+	if (bNeedsPower && !AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")))
+	{
+		AKamraHUD::ShowMessageFor(Interactor, LOCTEXT("StairShutter", "The door opens a hand's width onto a steel fire shutter, down to the floor. It came down when the power failed and it will not lift by hand. Stencilled on it: RESETS WHEN MAINS POWER IS RESTORED."), 7.0f);
+		StoryPlayUI(this, TEXT("SFX_Door_Locked_Rattle"), 0.8f);
+		return;
+	}
 	if (FKamraStory::Stage(this) < OpensAtStage)
 	{
 		AKamraHUD::ShowMessageFor(Interactor, Level == 3

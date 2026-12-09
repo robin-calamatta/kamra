@@ -398,7 +398,10 @@ static void BuildGrounds(const FKamraRuntimeBuilder& B, FKamraHotelWingResult& R
 			}
 		}
 	};
-	HedgeRun(FVector2D(GMin.X, GMax.Y), FVector2D(GMax.X, GMax.Y), FVector2D(0, -1));       // north
+	// north, open at the labyrinth gate (X 2200, section 12) and the Memory Walk's staff gate (X 8500, KamraHedgeMaze.cpp)
+	HedgeRun(FVector2D(GMin.X, GMax.Y), FVector2D(1960.0f, GMax.Y), FVector2D(0, -1));
+	HedgeRun(FVector2D(2440.0f, GMax.Y), FVector2D(8280.0f, GMax.Y), FVector2D(0, -1));
+	HedgeRun(FVector2D(8720.0f, GMax.Y), FVector2D(GMax.X, GMax.Y), FVector2D(0, -1));
 	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GMin.X, GMax.Y), FVector2D(1, 0));        // west
 	HedgeRun(FVector2D(GMax.X, GMin.Y), FVector2D(GMax.X, GMax.Y), FVector2D(-1, 0));       // east
 	HedgeRun(FVector2D(GMin.X, GMin.Y), FVector2D(GateX - GateW * 0.5f, GMin.Y), FVector2D(0, 1)); // south, either side of the gates
@@ -536,7 +539,7 @@ static void BuildGrounds(const FKamraRuntimeBuilder& B, FKamraHotelWingResult& R
 	if (G.Free(Pond, 650.0f) && OffPath(Pond, 300.0f))
 	{
 		Shape(K.Cylinder, FVector(Pond.X, Pond.Y, 0.5f), FVector(1500, 1100, 3), K.Mat(TEXT("MI_Ice")), FRotator::ZeroRotator, false);
-		Shape(K.Cylinder, FVector(Pond.X + 200.0f, Pond.Y - 80.0f, 1.5f), FVector(95, 80, 2), K.Mat(TEXT("MI_Water_Dark")), FRotator::ZeroRotator, false);
+		Shape(K.Cylinder, FVector(Pond.X + 200.0f, Pond.Y - 80.0f, 1.6f), FVector(95, 80, 2.2f), K.Mat(TEXT("MI_Water_Black")), FRotator::ZeroRotator, false); // the hole: black water, flush with the ice
 		for (int32 Reed = 0; Reed < 40; ++Reed)
 		{
 			const float A = R.FRandRange(0.0f, 2.0f * PI);
@@ -1156,7 +1159,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	Result.KnockLocations.Add(FVector(3850, -1150, 150));
 
 	// ---------------------------------------------------------------- Service, Laundry, Boiler
-	for (const float Y : { -250.0f, 0.0f, 250.0f })
+	// The lockers stand clear of the fuse box (Y -300).
+	for (const float Y : { 0.0f, 200.0f, 380.0f })
 	{
 		PropOr(TEXT("SM_Locker_Staff"), FVector(4290, Y, 0), 180.0f, false, FVector(50, 60, 190), TEXT("MI_Paint_Teal"));
 	}
@@ -1600,13 +1604,74 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 		// The fuse box (service corridor) and its three fuses (kitchen, laundry, library). The lifts need the power.
 		B.Box(FVector(4285, -300, 150), FVector(14, 60, 80), K.Mat(TEXT("MI_Paint_Olive")));
 		Puzzle(FVector(4262, -300, 150), EKamraPuzzleKind::FuseBox, TEXT("Power"), LOCTEXT("PzFuseT", "THE FUSE BOX"), LOCTEXT("PzFuseP", "Open the fuse box"),
-			LOCTEXT("PzFuseI", "A grey steel box, the main breaker hanging down."),
+			LOCTEXT("PzFuseI", "A grey steel box, the main breaker hanging down. Every lift and the stair shutters run off this."),
 			LOCTEXT("PzFuseS", "Somewhere below, a generator coughs, and keeps going. The lights steady. Far above, the roof motor of the lift starts to turn."),
 			FText::GetEmpty(), FText::GetEmpty());
-		const FVector FuseSpots[] = { FVector(3830, -1080, 10), FVector(5220, -80, 10), FVector(-1980, -1180, 10) };
-		for (int32 I = 0; I < 3; ++I)
+		// The fuse hunt: the box's note says where the maintenance man put the spares, and each takes some getting at.
+		struct FStepDef { FText Prompt; FText Text; const TCHAR* Sound; float Noise; };
+		auto FuseAt = [&](const FVector& At, int32 Idx, bool bDecoy, const FVector& Extent, const TArray<FStepDef>& Steps) -> AKamraFuse*
 		{
-			if (AKamraFuse* Fuse = B.World->SpawnActor<AKamraFuse>(FuseSpots[I], FRotator::ZeroRotator)) { Fuse->Index = I + 1; }
+			AKamraFuse* F = B.World->SpawnActor<AKamraFuse>(At, FRotator::ZeroRotator);
+			if (!F) { return nullptr; }
+			F->Index = Idx;
+			F->bDecoy = bDecoy;
+			F->Volume->SetBoxExtent(Extent);
+			for (const FStepDef& S : Steps)
+			{
+				F->StepPrompts.Add(S.Prompt);
+				F->StepTexts.Add(S.Text);
+				F->StepSounds.Add(S.Sound ? FName(S.Sound) : NAME_None);
+				F->StepNoise.Add(S.Noise);
+			}
+			return F;
+		};
+		// 1. The kitchen: sent up on the dumbwaiter. A steel hatch in the east wall; you haul the car down (loudly).
+		B.Box(FVector(3886, -1150, 105), FVector(6, 70, 80), K.Mat(TEXT("MI_Steel_Brushed")));
+		B.Box(FVector(3882, -1150, 140), FVector(4, 40, 4), K.Mat(TEXT("MI_Brass")));
+		FuseAt(FVector(3858, -1150, 100), 1, false, FVector(25, 40, 40), {
+			{ LOCTEXT("Fz1P0", "Open the dumbwaiter hatch"), LOCTEXT("Fz1T0", "A steel hatch in the wall, waist high. Behind it, the dumbwaiter shaft: two ropes, and a smell of old fat and cold. The little car is somewhere far above you. Chalked inside the hatch: SPARES SENT UP - W."), TEXT("SFX_Door_Open"), 0.0f },
+			{ LOCTEXT("Fz1P1", "Haul on the rope"), LOCTEXT("Fz1T1", "The rope is stiff with cold. Hand over hand, and somewhere above, the car lurches and starts to come down. It is heavier than it ought to be."), TEXT("SFX_Hollow_Move_01"), 900.0f },
+			{ LOCTEXT("Fz1P2", "Keep hauling"), LOCTEXT("Fz1T2", "Something in the car rolls from one side to the other, and stops. The ropes groan loud enough to hear in the dining room. Keep going, or let go and hide."), TEXT("SFX_Hollow_Move_02"), 1600.0f },
+			{ LOCTEXT("Fz1P3", "Bring it down"), LOCTEXT("Fz1T3", "The car bumps into place. A silver tray under a cloche: a dinner that was served a very long time ago, and beside it, wrapped in a napkin, a fuse. The napkin is embroidered with a room number. 312."), TEXT("SFX_Scare_Sting_01"), 0.0f } });
+		// 2. The laundry: No. 3 machine, full of grey water. Drain it (loud), then reach in. Nos. 1 and 2 are only noise.
+		FuseAt(FVector(5150, -855, 80), 2, false, FVector(45, 25, 50), {
+			{ LOCTEXT("Fz2P0", "Look into machine No. 3"), LOCTEXT("Fz2T0", "The big drum washer is full to the glass with grey water. Something small and heavy clinks against the door when you tap it. You'll have to drain it first."), TEXT("SFX_Water_Wade_01"), 0.0f },
+			{ LOCTEXT("Fz2P1", "Open the drain cock"), LOCTEXT("Fz2T1", "Grey water rushes out across the tiles, over your shoes, towards the floor drain, and gurgles down it for a long, long time. It smells of iron."), TEXT("SFX_Blood_Gurgle_01"), 1300.0f },
+			{ LOCTEXT("Fz2P2", "Reach into the drum"), LOCTEXT("Fz2T2", "Wet linen, wound tight, round and round. You unwind it. It is a nightgown, a child's, and wrapped up in the middle of it is a fuse."), TEXT("SFX_Water_Wade_02"), 0.0f } });
+		FuseAt(FVector(4550, -855, 80), 0, true, FVector(45, 25, 50), {
+			{ LOCTEXT("Fz2D1P", "Open machine No. 1"), LOCTEXT("Fz2D1T", "Empty. Just the smell of bleach, and a single wet sock stuck to the drum."), TEXT("SFX_Door_Open"), 400.0f } });
+		FuseAt(FVector(4850, -855, 80), 0, true, FVector(45, 25, 50), {
+			{ LOCTEXT("Fz2D2P", "Open machine No. 2"), LOCTEXT("Fz2D2T", "The door sticks, then gives all at once and bangs against the next machine. It rings down the service corridor like a bell. Empty."), TEXT("SFX_Door_Slam_Distant"), 1400.0f } });
+		// 3. The library: "the book nobody reads" - the only one with no title. Every wrong book you pull falls, loudly.
+		struct FBook { FVector At; FVector Size; const TCHAR* Mat; };
+		const FBook Books[] = {
+			{ FVector(-2849, -1200, 150), FVector(10, 5, 28), TEXT("MI_Leather_Oxblood") },
+			{ FVector(-2849, -780, 110), FVector(10, 5, 28), TEXT("MI_Fabric_ForestGreen") },
+			{ FVector(-1551, -1095, 170), FVector(10, 5, 28), TEXT("MI_Leather_Oxblood") },
+			{ FVector(-1551, -45, 90), FVector(10, 5, 28), TEXT("MI_Velvet_Burgundy") },
+			{ FVector(-2120, 251, 190), FVector(5, 10, 28), TEXT("MI_Linen_Ivory") }, // the plain one, high up by the ladder
+		};
+		const FText Titles[] = { LOCTEXT("Bk0", "Take down \"Alpine Flora\""), LOCTEXT("Bk1", "Take down \"The Grand Hotels of Europe\""),
+			LOCTEXT("Bk2", "Take down \"Collected Sermons, Vol. II\""), LOCTEXT("Bk3", "Take down \"Winter Sports, 1961\"") };
+		const FText Falls[] = {
+			LOCTEXT("BkF0", "It slips out of your cold fingers and slams flat on the floor. In this quiet it sounds like a gunshot. Pressed flowers, nothing else."),
+			LOCTEXT("BkF1", "Heavier than it looks. It drops, and the crack of it goes all the way up to the gallery. Photographs of hotels. Not this one."),
+			LOCTEXT("BkF2", "The whole row comes with it and goes over with a crash. Somebody has read this one: every page is underlined. Nothing inside."),
+			LOCTEXT("BkF3", "It falls open on the floor with a bang. Someone has cut every face out of every photograph. Nothing else.") };
+		for (int32 I = 0; I < 5; ++I)
+		{
+			B.Box(Books[I].At, Books[I].Size, K.Mat(Books[I].Mat));
+			const FVector Out = I < 2 ? FVector(20, 0, 0) : (I < 4 ? FVector(-20, 0, 0) : FVector(0, -20, 0));
+			if (I < 4)
+			{
+				FuseAt(Books[I].At + Out, 0, true, FVector(18, 18, 22), { { Titles[I], Falls[I], TEXT("SFX_Wall_Knock_Solid"), 1500.0f } });
+			}
+			else
+			{
+				FuseAt(Books[I].At + Out, 3, false, FVector(18, 18, 22), {
+					{ LOCTEXT("Fz3P0", "Take down the book with no title"), LOCTEXT("Fz3T0", "A plain cloth spine with nothing on it at all. It's never been read: the pages are still uncut. All but the middle, where someone has cut a hollow."), TEXT("SFX_Photo_Pickup"), 0.0f },
+					{ LOCTEXT("Fz3P1", "Look in the hollow"), LOCTEXT("Fz3T1", "Packed in cotton wool: a fuse. And a library card, stamped once a year, every year, always on the fourteenth of December."), TEXT("SFX_Pickup"), 0.0f } });
+			}
 		}
 		// The boiler (big): three valves set from the chart on the wall, then the lever.
 		if (AKamraPuzzle* Boiler = Puzzle(FVector(5050, 760, 120), EKamraPuzzleKind::Dials, TEXT("Heat"), LOCTEXT("PzBoilT", "THE BOILER"), LOCTEXT("PzBoilP", "Work the boiler valves"),
@@ -1676,6 +1741,7 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 			if (AKamraStairDoor* Door = B.World->SpawnActor<AKamraStairDoor>(S.Door + FRotator(0, S.Facing, 0).Vector() * 25.0f + FVector(0, 0, 110), FRotator(0, S.Facing, 0)))
 			{
 				Door->Level = S.Level;
+				Door->bNeedsPower = S.Level == 0; // the grand hall's: shuttered until the fuses are in
 				Door->ExitPoint = S.Exit;
 				Door->ExitYaw = S.ExitYaw;
 			}

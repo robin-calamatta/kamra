@@ -60,11 +60,18 @@ public:
 	static bool IsTowerFloor(EKamraFloor Floor) { return Floor >= EKamraFloor::TowerG || Floor == EKamraFloor::Third; }
 	/** Storey number, for which way the car goes (G = 0, the roof 4, Ward C below the basement). */
 	static int32 Storey(EKamraFloor Floor);
+	/** What is engraved on the floor's button (L, G, 1, 2, 3, R, 4). */
+	static FText ButtonGlyph(EKamraFloor Floor);
 	/** Floors the panel offers tonight (Ward C only from Night 3). */
 	/** The one place this car goes. */
 	static EKamraFloor Destination(EKamraFloor From);
 	static TArray<EKamraFloor> FloorsAvailable(const UObject* WorldContext);
 	static AKamraLiftCar* FindCar(const UObject* WorldContext, EKamraFloor Floor);
+	/** The lifts run on the mains: dead (dark, shut, no bell) until the fuse box is fixed. */
+	static bool HasPower(const UObject* WorldContext);
+	/** The fuse box calls this: every car lights up, and the ground-floor cars open. */
+	static void PowerRestored(const UObject* WorldContext);
+	void SetPowered(bool bOn);
 
 	bool IsOpen() const { return bOpenTarget; }
 	void SetDoors(bool bOpen, bool bInstant = false);
@@ -86,6 +93,8 @@ private:
 	bool bOpenTarget = false;
 	float DoorAlpha = 0.0f;
 	bool bRiding = false;
+	/** The car light's working intensity (remembered while the power is off). */
+	float CarLightOn = -1.0f;
 	void LayOut();
 	void OpenPanel();
 	void Arrive(const FVector& LocalOffset, float LocalYaw);

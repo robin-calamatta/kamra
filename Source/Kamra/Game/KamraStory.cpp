@@ -94,6 +94,11 @@ FName FKamraStory::DiscoveryName(FName DocId)
 	return FName(*FString::Printf(TEXT("Doc_%s"), *DocId.ToString()));
 }
 
+FName FKamraStory::ReadName(FName DocId)
+{
+	return FName(*FString::Printf(TEXT("Read_%s"), *DocId.ToString()));
+}
+
 const TArray<FKamraDocument>& FKamraStory::Documents()
 {
 	static TArray<FKamraDocument> List;
@@ -113,6 +118,15 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	};
 
 	// ---------------------------------------------------------------- The hotel and its grounds
+	{
+		// Left on the front desk for you (placed by the fuse box, AKamraPuzzle::DressFuseBox): what to do first, plainly.
+		FKamraDocument D;
+		D.Id = TEXT("PowerNote");
+		D.Title = LOCTEXT("DPowerT", "Note on the front desk");
+		D.Body = LOCTEXT("DPower", "MR MERCER - The power is off, and the lifts and the stair shutters will not run without it.\n\nThe fuse box is in the SERVICE CORRIDOR: go through the ballroom to the door in the far wall, on the right by the bar. Inside, turn right. The box is beside the laundry door, painted yellow, MAIN FUSES on the front.\n\nThe three main fuses were taken out. The spares are about the house: one sent up on the dumbwaiter in the KITCHEN, one in washing machine No. 3 in the LAUNDRY, one inside a book in the LIBRARY. Find all three, put them in the box and throw the lever.\n\nMind the noise. - The Management");
+		D.Chapter = -4;
+		List.Add(D);
+	}
 	Hub(TEXT("Brochure"), LOCTEXT("DBroT", "Brochure, 1955 season"),
 		LOCTEXT("DBro", "THE BELLWETHER. The finest winter retreat in the country. Rest cures under the supervision of our resident physician, Dr. Elias Voss. 'Leave your troubles at the desk.' Guests are asked to observe the quiet hours of the east wing."),
 		LOCTEXT("DBroL", "THE BELLWETHER. Rest cures under the supervision of Dr. Elias Voss. 'Leave your troubles at the desk. We will keep them for you.' Patients are asked to observe the quiet hours."),
@@ -173,6 +187,13 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	Hub(TEXT("LabyrinthPlan"), LOCTEXT("DLabT", "Plan of the labyrinth"),
 		LOCTEXT("DLab", "A blueprint signed E. VOSS: 'Memory Walk - therapeutic labyrinth for the reconstruction of traumatic events. Each patient's walk to be dressed with personal objects.' One route is inked in red. It ends at a small wooden door."),
 		FText::GetEmpty(), FVector(1200, -2620, 0));
+	// The telephone on the desk in the snow at the heart of the Memory Walk (World/KamraHedgeMaze.cpp): written down when you answer it.
+	{
+		FKamraDocument D; D.Id = TEXT("MazePhone"); D.Chapter = -3;
+		D.Title = LOCTEXT("DMazePhoneT", "Telephone call, the Memory Walk");
+		D.Body = LOCTEXT("DMazePhone", "A telephone ringing on a desk in the snow, in the middle of the labyrinth. Dr. Voss, on a very bad line: 'The clock in the grand hall stopped at seventeen minutes past three, and that is where it has to stay. Set it back to 3:17.' Then: 'Come inside. You'll catch your death out there.'");
+		List.Add(D);
+	}
 	Hub(TEXT("Nursery312"), LOCTEXT("D312T", "Note on the cot, Room 312"),
 		LOCTEXT("D312", "A child's careful letters: THIS IS MY ROOM. DANNY HAS TO KNOCK."),
 		LOCTEXT("D312L", "Your own handwriting, pressed so hard the pencil tore through: DON'T GO TO ROOM 312."),
@@ -342,7 +363,7 @@ bool FKamraStory::AllDocumentsFound(const UObject* WorldContext)
 	}
 	for (const FKamraDocument& Doc : Documents())
 	{
-		if (!Profile->HasDiscovery(DiscoveryName(Doc.Id)))
+		if (Doc.Chapter != -4 && !Profile->HasDiscovery(DiscoveryName(Doc.Id)))
 		{
 			return false;
 		}

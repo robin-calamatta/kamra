@@ -3,6 +3,7 @@
 #include "UI/KamraLoadingScreen.h"
 
 #include "Engine/GameInstance.h"
+#include "Game/KamraRun.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -44,7 +45,7 @@ public:
 			T += R.FRandRange(0.22f, 0.55f);
 			S.Centre = FVector2f(R.FRandRange(0.06f, 0.94f), R.FRandRange(0.08f, 0.9f));
 			S.Size = Index % 4 == 0 ? R.FRandRange(0.38f, 0.55f) : R.FRandRange(0.12f, 0.3f);
-			S.Angle = R.FRandRange(0.0f, 2.0f * PI);
+			S.Angle = R.FRandRange(-0.22f, 0.22f); // nearly upright: the drips in the splatters run down the photograph
 			S.Brush = R.RandHelper(FMath::Max(1, Splats.Num()));
 			S.Shade = R.FRandRange(0.82f, 1.08f);
 			Placed.Add(S);
@@ -92,7 +93,7 @@ public:
 			const float Dry = FMath::Lerp(1.0f, 0.62f, FMath::Clamp(Since / 7.0f, 0.0f, 1.0f));
 			const float Px = S.Size * Size.Y * Swell;
 			const FVector2f At(S.Centre.X * Size.X - Px * 0.5f, S.Centre.Y * Size.Y - Px * 0.5f);
-			const FLinearColor Tint(S.Shade * Dry, Dry, Dry, 0.93f * FMath::Sqrt(Hit) * Alpha);
+			const FLinearColor Tint(S.Shade * Dry, Dry * FMath::Lerp(1.0f, 0.8f, 1.0f - Dry), Dry * FMath::Lerp(1.0f, 0.7f, 1.0f - Dry), 0.96f * FMath::Sqrt(Hit) * Alpha); // dries towards brown
 			FSlateDrawElement::MakeRotatedBox(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2f(Px, Px), FSlateLayoutTransform(At)),
 				Splats[S.Brush].Get(), ESlateDrawEffect::None, S.Angle, TOptional<FVector2f>(), FSlateDrawElement::RelativeToElement, Tint);
 		}
@@ -192,6 +193,10 @@ void UKamraLoadingScreen::OpenLevel(const UObject* WorldContext, FName Level, co
 	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
 	UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	if (UKamraRunSubsystem* Run = GI ? GI->GetSubsystem<UKamraRunSubsystem>() : nullptr)
+	{
+		Run->bStayChecked = true; // reached through the game, not a direct editor start
+	}
 	const bool bPlain = !Self || Self->Photos.Num() == 0 || !World->GetGameViewport() || FParse::Param(FCommandLine::Get(), TEXT("nullrhi"));
 	if (bPlain)
 	{
@@ -199,6 +204,37 @@ void UKamraLoadingScreen::OpenLevel(const UObject* WorldContext, FName Level, co
 		return;
 	}
 	Self->Begin(Level, Options);
+}
+
+void UKamraLoadingScreen::ShowPlate(const UObject* WorldContext, float Seconds)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	if (!Self || Self->Photos.Num() == 0 || !World->GetGameViewport() || !Self->PendingLevel.IsNone() || Self->Overlay.IsValid()
+		|| FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	Self->ShowTime = Now;
+	Self->HideAt = Now + FMath::Max(0.5f, Seconds);
+	UTexture2D* Photo = Self->Photos[Self->Next++ % Self->Photos.Num()];
+	Self->PhotoBrush = KamraLoadingLocal::MakeBrush(Photo, FVector2D(1920.0, 1080.0));
+	Self->Overlay = SNew(SKamraLoadingWidget).Photo(Self->PhotoBrush).Splats(Self->SplatBrushes).StartTime(Now).Seed(FMath::Rand());
+	Self->AttachOverlay(World);
+	if (!Self->TickHandle.IsValid())
+	{
+		Self->TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(Self, &UKamraLoadingScreen::TickOverlay));
+	}
+}
+
+bool UKamraLoadingScreen::IsShowing(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	const UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	return Self && (Self->Overlay.IsValid() || !Self->PendingLevel.IsNone());
 }
 
 void UKamraLoadingScreen::Begin(FName Level, const FString& Options)

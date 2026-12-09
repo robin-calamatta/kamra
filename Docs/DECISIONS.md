@@ -171,3 +171,58 @@ Robin added 26 free Fab items (licences recorded in ASSET_LICENSES.md; CC-BY cre
   These events are kept out of guest-room nightmares. Runners do not freeze or stare.
 - Crash fix kept: figure classes are held by the garbage collector.
 
+
+## 2026-12-08 — The backstory intro (feature/intro-story)
+
+Robin asked for "some type of a back story when you enter the game with a little video or something to make the whole thing legit".
+
+- **What:** a captioned intro of seven plates plays on the title screen after **Check In**, before the hotel loads (`Title/KamraIntro.*`, script in `Docs/INTRO.md`). It covers the Bellwether in 1955, the Winter Ball, and the inquest. Then comes the letter from "The Management", typed out and read in the night manager's voice, and one closing line: "You have never been up the mountain before. You are almost sure of it."
+- **Extends the existing opening and does not replace it:** the drive up the pass (`AKamraHorrorDirector::PlayOpening`) still plays in the hotel straight after. The intro is part I and II and the drive is part III.
+- **Plates, not a video file:** the intro is drawn on the canvas over the dark title scene, with a letterbox, grain and existing sounds. There is no new art, no media player and no movie asset. It stays dark, costs almost nothing in memory and is easy to rewrite.
+- **Tells only the public story.** Nothing about the asylum, Ward C or Charlotte is stated (the STORY.md rule). It only plants the date (14 December), Voss's voice and the "almost".
+- **Skippable:** hold E / gamepad A (or Enter) for 1 s, or press Esc / B. It is skipped automatically in autoplay, the photo tour, `-unattended` and with `-NoIntro`.
+- **New files only, plus a small hook in `Title/KamraTitle.*`**, to stay clear of the HUD and character files being edited on other branches. The voice lines are added to `Tools/Voice/make_voices.py` (`VO_KamraIntro_L1..L3`). They are generated (Kokoro, placeholder like the rest) and imported.
+
+## 2026-12-08 — Room 313, mirrors, hands, diary, blood, portraits (feature/room313-mirrors-inventory)
+
+Robin's fix list after playing room 313.
+
+- **Pipe board** (`FKamraStageDef::bPipeBoard`, `AKamraRoomChain::BuildBoard`):
+  - The State stage's parts now go in a row on a tiled panel on one wide wall, claimed by the expedition before the other wall spots (`AKamraRoomChain::WantsBoard`).
+  - Each part's target is written mirror-wise under it (`ATextRenderActor` with Y scale -1), with a mirror traced onto the opposite wall.
+  - The blood-writing clue is skipped for such a stage.
+  - Valves are built from engine shapes (no new mesh); the spoke shows the setting.
+- **Mirrors:** full-resolution target (capped at 1920 wide), and capture show flags turn off motion blur, DOF, grain, vignette, fringe and lens flares. The "Silver" parameter is set to 0.96 per mirror, so the material asset is unchanged.
+- **Own reflection:** when the MetaHuman Daniel is available, the mannequin is hidden and the reflection body is shown. The figure system plays the plain MetaHuman walk/idle for the owner-no-see body, not the Familiar's drunk walk.
+- **Still pose:** `Tools/MetaHuman/make_still_pose.py` picks the standing idle whose hands hang lowest beside the thighs and rolls neck_01/neck_02/head over (8/10/14 degrees). It saves the result as `AS_Kamra_Stand_HeadTilt`. It applies when idle to every `SM_BathGhost*` figure and to anything tagged `KamraFigureStill` (room 313's memory tableau). This is done in code, so `DA_FigureVisuals` is not edited.
+- **Blood:** `AKamraBleedingWall` runs are 1-7 cm wide (were up to 11), with a bead that follows the tip. `M_BloodDecal` (deferred decal; Splat/Darken/Opacity/Wet; `Tools/Textures/make_blood_decal.py`) puts spatter at the wounds and old marks at the skirting, and makes the floor pool a growing decal. Without the material, it falls back to the old pieces.
+- **Inventory:** selection is by tag; INDEX_NONE means hands empty, and the cycle includes the empty slot. The arm shows only while holding an item; the torch arm shows only while it is lit. Throw moved RB → RT so the bumpers can cycle.
+- **Diary:** profile discoveries persist across PIE sessions by design (Continue), which made the notebook look complete. Now a PIE session that starts directly in a gameplay level is a fresh stay:
+  - Its first `AKamraPlayerController::BeginPlay` removes the story-document discoveries, but only when no in-game level change has happened yet (`UKamraRunSubsystem::bStayChecked`, set in `UKamraLoadingScreen::OpenLevel`).
+  - Progress flags (Room312Unlocked, adventures) are kept.
+  - Packaged games are untouched; New Game already resets.
+- **Portraits:** `Tools/Portraits/`: `render_portraits.py` (GPU editor run: each MetaHuman, one warm key light, long lens, black ground), `make_portraits.py` (PIL: brushwork, varnish, vignette, weave, craquelure) and `import_portraits.py` (`T_Portrait_*` and `M_PortraitCanvas`, with local-position UVs so the canvas is never upside down).
+  - Each portrait in a world takes the next sitter, starting from its seed.
+  - The sculpted face remains as the fallback.
+  - The MetaHumans are the project's own characters, so there is no third-party or AI imagery.
+## 2026-12-08 — The Memory Walk, big (feature/hedge-maze)
+
+Robin: "I wanted a hedge maze outside. Like a big one, and I never got it." Later: "a huge hedge maze, not a glass enclosed place with windows... weird stuff in it, maybe even a few doors in the walls to rooms with puzzles", and "make the middle of the maze be a room but with no walls in the snow and a desk with a phone ringing that gives you a clue". Full design: `Docs/HEDGE_MAZE.md`.
+
+- **Why he never got it:** the 7 Dec maze was built into `L_Hotel`, but the estate's north hedge ran unbroken across the labyrinth gate, so it could not be reached (or seen over the hedge in the fog). The north hedge now opens at the labyrinth gate (X 2200) and at a new staff gate (X 8500). The only labyrinth you could reach was Night 3's, rooms under an `MI_Glass_Night` ceiling. Those rows are now open-air hedge, 5.6 m tall.
+- **Bigger, and our own:** 12 concentric rings round a clearing (512 cells, about 146 m across, 5.4 m hedges), a therapy labyrinth's plan rather than a grid. It is east of the gate, clear of the Ward C and roof-deck pockets, and reached by a hedge avenue. Robin asked for it "like the one in The Shining": we took the scale and the feel only, with no film layout or imagery. `Docs/STORY.md` still records the original choice of dry-stone walls for this reason. That swap stays open if Robin wants it.
+- **Lit only by small torches** (and candles); no moonlight in the Walk.
+- **The heart is a room with no walls:** rug, desk, lamp, wing chair, hat stand, snow settling on them, and a ringing telephone you can follow by ear. Voss answers with the stopped clock's time (3:17). The call is voiced, captioned and goes into the notebook as a new document (`MazePhone`), so the "every document" count now includes it. The little wooden door stands behind the chair in a free-standing frame.
+- **Rooms behind doors in the hedge:** three stone rooms in the boundary, each with a three-wheel lock (`AKamraPuzzle`) holding one of Charlotte's things. Each combination is on a brass plate deep in another quarter of the rings.
+- **Chasers:** the Groundskeeper (an `AKamraShear` with his own waypoint graph) hunts the rows and can catch you. Thirty corner figures (`AKamraMazeLurker`) burst out when they come into view close by, run at you for 1-2 s and vanish before they reach you. They have no collision with the player and no attack. Sixteen odd things (chairs facing the hedge, a cot, a clock, a wardrobe) sit in other dead ends.
+- **Mission:** the mitten on a bench plus the three locked keepsakes; the little door is bolted on your side until she has them back. Opening it sets the Groundskeeper hunting; get out by any of the four ways out of the rings and either gate.
+- **Code:** new files `World/KamraHedgeMaze.*`; the old builder removed from `KamraTower.cpp`; the north-hedge split in `KamraHotelWings.cpp`; the open-air labyrinth in `KamraExpedition.cpp`; the `MazePhone` document in `KamraStory.*`; the voice line in `Tools/Voice/make_voices.py` (still to generate and import). Hedges are instanced on one actor to keep the map light.
+
+## 2026-12-08 — Onboarding (feature/onboarding)
+
+Robin could not see the backstory, the controls, the inventory or how to start the fuse hunt.
+- **Editor Play on L_Hotel goes through the title.** The cause of "no backstory": `EditorStartupMap` is `L_Hotel`, so Play skipped the title and intro. Changing `Config/DefaultEngine.ini` needs Robin's OK, so `AKamraGameMode::StartPlay` redirects a direct PIE start on the hotel to `L_Title` instead. Opt out with `Kamra.EditorBoot 0` or `-KamraDirect`. Automated runs are never redirected.
+- **The notebook tracks "read", not "found".** `Doc_<id>` (found) still drives game logic. A new `Read_<id>` is written only when the player opens a page, and only those are listed. This stops QA shortcuts and earlier stays from filling the notebook.
+- **The fuse box is dressed at run time** (`AKamraPuzzle::DressFuseBox`), not in the map builder, so no `L_Hotel` rebuild is needed. The lights are small (2.5-9 cd) to keep the corridor dark.
+- **The power note is a chapter -4 document:** placed at run time and not counted for the secret ending, so solving the power without reading it can't lock that ending.
+- **Night cutscenes reuse the intro's plate player** (`UKamraIntro::NightPlates`) and are shown once per new story.

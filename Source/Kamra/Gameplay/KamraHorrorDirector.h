@@ -180,6 +180,10 @@ private:
 	bool bCreatureWoken = false;
 	bool bFinale = false;
 	bool bBellAnswered = false;
+	int32 BellRings = 0;
+	bool bBellBurst = false;
+	/** Rung once too often: something comes out of the lobby's far corner, flat out, straight at you. */
+	void BellBurst();
 	bool bHubMode = false;
 	FTimerHandle WakeTimer;
 	FTimerHandle BeatTimer;

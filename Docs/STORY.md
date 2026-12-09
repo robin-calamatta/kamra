@@ -85,6 +85,7 @@ About 37 documents. **20 lie in the hotel and grounds**: the lobby desk, the gra
 
 ## Set pieces in the game
 
+- **The intro** (every Check In, skippable; `Docs/INTRO.md`): the Bellwether in 1955, the Winter Ball, the inquest, then the letter from "The Management", read in the night manager's voice. "You have never been up the mountain before. You are almost sure of it."
 - **The opening drive** (first play only), over black: the engine and wipers, the emergency broadcast, the woman by the road, DANNY crossed out. Later, from behind you: "We've been expecting you."
 - **The Bellman** (Night 2-4): appears at the far end of your view and rings his bell. He moves only when unwatched and returns you to the front desk.
 - **The hotel's voices** (Night 2+): telephones with no line, the PA, a child at the glass, Evelyn and Daniel arguing about whether she is real.

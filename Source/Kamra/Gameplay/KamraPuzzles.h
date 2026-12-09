@@ -84,6 +84,13 @@ private:
 	void OpenMelody();
 	void OpenTelephone();
 	void OpenFuseBox();
+	/** Makes the fuse box impossible to miss: a hazard-yellow frame, MAIN FUSES lettering, three fuse windows, a lever, a red lamp, a caged work light. */
+	void DressFuseBox();
+	/** The fuse windows show what you have found; the lamp turns from red to a steady warm light once the power is on. */
+	void RefreshFuseBox();
+	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FuseLamp;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FuseBulb;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> FuseWindows;
 	void Solve();
 	void Sound(FName Name, float Vol = 0.8f) const;
 	void Refresh();
@@ -102,6 +109,17 @@ public:
 	/** 1, 2 or 3. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") int32 Index = 1;
 
+	/** Getting at it: each use plays one step (its prompt, what happens, a sound, how loud it is), then the fuse shows. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") TArray<FText> StepPrompts;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") TArray<FText> StepTexts;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") TArray<FName> StepSounds;
+	/** Noise radius (cm) per step: loud steps bring the creature. 0 = quiet. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") TArray<float> StepNoise;
+	/** A wrong place to look (no fuse): its one step plays every time. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fuse") bool bDecoy = false;
+
+	int32 StepsDone() const { return Step; }
+
 	static FName DiscoveryKey(int32 Index) { return FName(*FString::Printf(TEXT("Fuse_%d"), Index)); }
 	static int32 FusesFound(const UObject* WorldContext);
 
@@ -110,4 +128,9 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+
+private:
+	int32 Step = 0;
+	bool bTaken = false;
+	void PlayStep(int32 Index, AActor* Interactor);
 };

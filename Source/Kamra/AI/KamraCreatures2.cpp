@@ -194,7 +194,18 @@ void AKamraChoir::Tick(float DeltaSeconds)
 	}
 	Timer += DeltaSeconds;
 	const float Distance = FVector::Dist2D(Pawn->GetActorLocation(), GetActorLocation());
-	const bool bPlayerHidden = AKamraHidingSpot::FindSpotOf(Pawn) != nullptr;
+	bool bPlayerHidden = AKamraHidingSpot::FindSpotOf(Pawn) != nullptr;
+	// Dark and out of its line of sight is hidden too: torch off, round a corner or behind something, and it loses you.
+	if (!bPlayerHidden && State != EState::Slip)
+	{
+		const AKamraCharacter* Player = Cast<AKamraCharacter>(Pawn);
+		const bool bDark = Player && !Player->IsFlashlightOn();
+		FCollisionQueryParams Sight(TEXT("ChoirSight"), false, this);
+		Sight.AddIgnoredActor(Pawn);
+		FHitResult Hit;
+		const bool bBlocked = GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation() + FVector(0, 0, 150.0f), Pawn->GetActorLocation() + FVector(0, 0, 60.0f), ECC_Visibility, Sight);
+		bPlayerHidden = (bBlocked && Distance > TouchRange) || (bDark && Distance > 450.0f && State == EState::Drift);
+	}
 
 	switch (State)
 	{

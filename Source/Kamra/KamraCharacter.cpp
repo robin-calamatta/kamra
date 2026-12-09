@@ -29,6 +29,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
 #include "Misc/PackageName.h"
+#include "Characters/KamraFigureVisuals.h"
 
 AKamraCharacter::AKamraCharacter()
 {
@@ -167,6 +168,7 @@ void AKamraCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 		EnhancedInputComponent->BindAction(RuntimeFlashlightAction, ETriggerEvent::Started, this, &AKamraCharacter::DoFlashlight);
 		EnhancedInputComponent->BindAction(RuntimeNextItemAction, ETriggerEvent::Started, this, &AKamraCharacter::DoNextItem);
 		EnhancedInputComponent->BindAction(RuntimePrevItemAction, ETriggerEvent::Started, this, &AKamraCharacter::DoPrevItem);
+		EnhancedInputComponent->BindAction(RuntimeHolsterAction, ETriggerEvent::Started, this, &AKamraCharacter::DoHolster);
 		AddInteractionMappingContext();
 	}
 	else
@@ -321,22 +323,27 @@ void AKamraCharacter::EnsureInteractionInput()
 		Context->MapKey(RuntimeCrouchAction, EKeys::LeftControl);
 		Context->MapKey(RuntimeCrouchAction, EKeys::Gamepad_RightThumbstick);
 		Context->MapKey(RuntimeThrowAction, EKeys::Q);
-		Context->MapKey(RuntimeThrowAction, EKeys::Gamepad_RightShoulder);
+		Context->MapKey(RuntimeThrowAction, EKeys::Gamepad_RightTrigger); // the bumpers choose what you hold
 		Context->MapKey(RuntimeFlashlightAction, EKeys::F);
 		Context->MapKey(RuntimeFlashlightAction, EKeys::Gamepad_DPad_Down);
 	}
-	// Choosing what is in your hand: mouse wheel, [ and ], arrow keys in the list, d-pad left / right.
+	// Choosing what is in your hand: right / left bumper, mouse wheel, ] and [, d-pad right / left. Empty hands: H or Y.
 	if (!RuntimeNextItemAction)
 	{
 		RuntimeNextItemAction = MakeBool(TEXT("IA_NextItem_Runtime"));
 		RuntimePrevItemAction = MakeBool(TEXT("IA_PrevItem_Runtime"));
+		RuntimeHolsterAction = MakeBool(TEXT("IA_Holster_Runtime"));
 		UInputMappingContext* Context = RuntimeMappingContext;
+		Context->MapKey(RuntimeNextItemAction, EKeys::Gamepad_RightShoulder);
 		Context->MapKey(RuntimeNextItemAction, EKeys::MouseScrollDown);
 		Context->MapKey(RuntimeNextItemAction, EKeys::RightBracket);
 		Context->MapKey(RuntimeNextItemAction, EKeys::Gamepad_DPad_Right);
+		Context->MapKey(RuntimePrevItemAction, EKeys::Gamepad_LeftShoulder);
 		Context->MapKey(RuntimePrevItemAction, EKeys::MouseScrollUp);
 		Context->MapKey(RuntimePrevItemAction, EKeys::LeftBracket);
 		Context->MapKey(RuntimePrevItemAction, EKeys::Gamepad_DPad_Left);
+		Context->MapKey(RuntimeHolsterAction, EKeys::H);
+		Context->MapKey(RuntimeHolsterAction, EKeys::Gamepad_FaceButton_Top);
 	}
 }
 
@@ -408,6 +415,7 @@ void AKamraCharacter::ToggleFlashlight()
 		return;
 	}
 	Flashlight->SetVisibility(!Flashlight->IsVisible());
+	UpdateHeldItem(); // the torch arm comes up with the light, and goes away with it
 	if (!FlashlightSound.IsNull() && FPackageName::DoesPackageExist(FlashlightSound.ToSoftObjectPath().GetLongPackageName()))
 	{
 		if (USoundBase* Sound = FlashlightSound.LoadSynchronous())
@@ -552,8 +560,16 @@ namespace KamraHeldLocal
 
 int32 AKamraCharacter::GetHeldIndex() const
 {
-	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
-	return Count > 0 ? FMath::Clamp(HeldIndex, 0, Count - 1) : INDEX_NONE;
+	if (!InventoryComponent || !HeldTag.IsValid())
+	{
+		return INDEX_NONE;
+	}
+	const TArray<FKamraInventoryItem>& Items = InventoryComponent->GetItems();
+	for (int32 Index = 0; Index < Items.Num(); ++Index)
+	{
+		if (Items[Index].ItemTag == HeldTag) { return Index; }
+	}
+	return INDEX_NONE;
 }
 
 void AKamraCharacter::SelectItem(int32 Index)
@@ -561,31 +577,78 @@ void AKamraCharacter::SelectItem(int32 Index)
 	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
 	const APlayerController* PC = Cast<APlayerController>(GetController());
 	const AKamraHUD* HUD = PC ? Cast<AKamraHUD>(PC->GetHUD()) : nullptr;
-	if (Count == 0 || (HUD && HUD->Menu.IsOpen()))
+	if (HUD && HUD->Menu.IsOpen())
 	{
 		return;
 	}
-	HeldIndex = (Index % Count + Count) % Count;
-	HeldTag = FGameplayTag();
+	const FGameplayTag Was = HeldTag;
+	HeldTag = (Count > 0 && Index >= 0 && Index < Count) ? InventoryComponent->GetItems()[Index].ItemTag : FGameplayTag();
 	UpdateHeldItem();
-	if (USoundBase* Tick = FKamraNightmare::Sound(TEXT("SFX_UI_Hover")))
+	if (HeldTag != Was || Count == 0)
 	{
-		UGameplayStatics::PlaySound2D(this, Tick, 0.5f);
+		if (USoundBase* Tick = FKamraNightmare::Sound(TEXT("SFX_UI_Hover")))
+		{
+			UGameplayStatics::PlaySound2D(this, Tick, 0.5f);
+		}
 	}
+	AnnounceHeld();
 }
 
-void AKamraCharacter::DoNextItem() { SelectItem(HeldIndex + 1); }
-void AKamraCharacter::DoPrevItem() { SelectItem(HeldIndex - 1); }
+void AKamraCharacter::AnnounceHeld() const
+{
+	const int32 Index = GetHeldIndex();
+	if (Index == INDEX_NONE)
+	{
+		const bool bAny = InventoryComponent && InventoryComponent->GetItems().Num() > 0;
+		AKamraHUD::ShowMessageFor(this, bAny ? NSLOCTEXT("Kamra", "HandsEmpty", "Hands empty.") : NSLOCTEXT("Kamra", "NothingCarried", "You are not carrying anything."), 1.8f);
+		return;
+	}
+	const FKamraInventoryItem& Item = InventoryComponent->GetItems()[Index];
+	const FText Name = Item.DisplayName.IsEmpty() ? FText::FromString(Item.ItemTag.ToString()) : Item.DisplayName;
+	AKamraHUD::ShowMessageFor(this, FText::Format(NSLOCTEXT("Kamra", "Holding", "Holding: {0}"), Name), 1.8f);
+}
+
+// The hand cycles through everything you carry, then back to empty: (empty) -> 1 -> 2 -> ... -> (empty).
+void AKamraCharacter::DoNextItem()
+{
+	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
+	const int32 Now = GetHeldIndex();
+	SelectItem(Now + 1 >= Count ? INDEX_NONE : Now + 1);
+}
+
+void AKamraCharacter::DoPrevItem()
+{
+	const int32 Count = InventoryComponent ? InventoryComponent->GetItems().Num() : 0;
+	const int32 Now = GetHeldIndex();
+	SelectItem(Now == INDEX_NONE ? Count - 1 : Now - 1);
+}
+
+void AKamraCharacter::DoHolster()
+{
+	SelectItem(INDEX_NONE);
+}
 
 void AKamraCharacter::UpdateHeldItem()
 {
 	if (ReflectionBody && !ReflectionBody->GetStaticMesh())
 	{
 		ReflectionBody->SetStaticMesh(FKamraNightmare::KitMesh(TEXT("SM_Familiar")));
-		// If there is an animated body, the mirror shows that instead: dressed as Daniel, with his head.
 		USkeletalMeshComponent* Body = GetMesh();
 		UStaticMesh* Head = FKamraNightmare::KitMesh(TEXT("SM_Daniel_Head"));
-		if (Body && Body->GetSkeletalMeshAsset() && Head)
+		if (UKamraFigureVisualsSubsystem::HasFigureFor(this, TEXT("SM_Familiar")))
+		{
+			// The mirror shows you as a real person: Daniel's MetaHuman, in his own clothes, walking as you walk
+			// (the figure system follows this placeholder; it is owner-no-see, so only mirrors show it).
+			// The template mannequin would stand inside him: never draw it (its skeleton still carries the camera).
+			if (Body)
+			{
+				Body->SetHiddenInGame(true, false);
+				Body->SetCastShadow(false);
+			}
+			ReflectionBody->SetVisibility(true);
+		}
+		// Without that figure, the animated mannequin is the reflection: dressed as Daniel, with his head.
+		else if (Body && Body->GetSkeletalMeshAsset() && Head)
 		{
 			bAnimatedReflection = true;
 			Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
@@ -619,23 +682,30 @@ void AKamraCharacter::UpdateHeldItem()
 			}
 		}
 	}
+	// Your hands show only when they hold something: the right one an item, the left one the lit torch.
+	const int32 Index = (HeldMesh && InventoryComponent) ? GetHeldIndex() : INDEX_NONE;
+	if (Index == INDEX_NONE)
+	{
+		HeldTag = FGameplayTag(); // it was used up, or put down
+	}
+	if (ArmHand) { ArmHand->SetVisibility(Index != INDEX_NONE); }
+	if (ArmTorch) { ArmTorch->SetVisibility(IsFlashlightOn()); }
 	if (!HeldMesh || !InventoryComponent)
 	{
 		return;
 	}
-	const int32 Index = GetHeldIndex();
 	if (Index == INDEX_NONE)
 	{
 		HeldMesh->SetVisibility(false);
-		HeldTag = FGameplayTag();
+		ShownTag = FGameplayTag();
 		return;
 	}
 	const FKamraInventoryItem& Item = InventoryComponent->GetItems()[Index];
-	if (Item.ItemTag == HeldTag && HeldMesh->IsVisible())
+	if (Item.ItemTag == ShownTag && HeldMesh->IsVisible())
 	{
 		return;
 	}
-	HeldTag = Item.ItemTag;
+	ShownTag = Item.ItemTag;
 	UStaticMesh* HeldAsset = KamraHeldLocal::MeshFor(Item);
 	HeldMesh->SetStaticMesh(HeldAsset);
 	if (HeldAsset)

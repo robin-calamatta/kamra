@@ -28,6 +28,8 @@ struct KAMRA_API FKamraMenuItem
 	/** Optional left/right adjustment (-1 / +1). */
 	TFunction<void(int32)> OnAdjust;
 	TFunction<bool()> IsVisible;
+	/** Lift panels: what is engraved on the button ("G", "2", the doors sign); empty: drawn as a line under the panel. */
+	FText Button;
 
 	bool Visible() const { return !IsVisible || IsVisible(); }
 };
@@ -43,6 +45,11 @@ struct KAMRA_API FKamraMenuPage
 	/** Called on Back; if unset, Back pops the page (unless it is the root and bRootCanClose is false). */
 	TFunction<void()> OnBack;
 	bool bRootCanClose = true;
+	/** Drawn as a lift car's brass panel (round buttons, a floor dial) instead of a list. */
+	bool bLiftPanel = false;
+	/** Lift panels: which storey the dial's needle points at (0 = G). */
+	int32 DialStorey = 0;
+	int32 DialStoreys = 4;
 };
 
 /** Stack of pages with a selection. Pure data + input; drawing is done by AKamraMenuHUD. */
@@ -63,7 +70,10 @@ struct KAMRA_API FKamraMenu
 	static void MoveSelection(FKamraMenuPage& Page, int32 Direction);
 
 	/** Builds the shared "Guest Services" settings page. */
-	static FKamraMenuPage MakeSettingsPage(UKamraProfileSubsystem* Profile);
+	static FKamraMenuPage MakeSettingsPage(UKamraProfileSubsystem* Profile, FKamraMenu* Owner = nullptr);
+
+	/** The controls, keyboard and mouse beside controller (read-only). */
+	static FKamraMenuPage MakeControlsPage(FKamraMenu* Owner);
 };
 
 /** HUD base that owns a menu and draws it; the title and in-game HUDs style it differently. */

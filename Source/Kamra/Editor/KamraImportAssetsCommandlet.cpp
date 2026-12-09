@@ -22,6 +22,8 @@
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionFloor.h"
+#include "Materials/MaterialExpressionFresnel.h"
+#include "Materials/MaterialExpressionPanner.h"
 #include "Materials/MaterialExpressionFmod.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionAppendVector.h"
@@ -93,6 +95,8 @@ namespace KamraImport
 		// Slots added for the vertical slice (art follow-up) and level dressing
 		{ TEXT("M_Snow"),               TEXT("E9EEF2"), 0.70f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Water_Dark"),         TEXT("0E1A1C"), 0.02f, 0.0f, 0.0f,  nullptr },
+		{ TEXT("M_Water_Black"),        TEXT("05090A"), 0.02f, 0.0f, 0.0f,  nullptr }, // ponds and deep pools: nearly opaque
+		{ TEXT("M_Wet_Dark"),           TEXT("0E1A1C"), 0.02f, 0.0f, 0.0f,  nullptr }, // wet footprints and soaked floors (opaque)
 		{ TEXT("M_Choir_Skin"),         TEXT("B9AFA2"), 0.70f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Drowned_Skin"),       TEXT("8E9A94"), 0.40f, 0.0f, 0.0f,  nullptr },
 		{ TEXT("M_Glass_Night"),        TEXT("1E2A36"), 0.05f, 0.0f, 0.9f,  nullptr }, // conservatory panes: moonlit sky through glass
@@ -452,7 +456,7 @@ namespace KamraImport
 		struct FRule { const TCHAR* Word; FDetail Detail; };
 		static const FRule Rules[] = {
 			{ TEXT("Emissive"), { nullptr, 0, 0 } }, { TEXT("Glass"), { nullptr, 0, 0 } }, { TEXT("Mirror"), { nullptr, 0, 0 } },
-			{ TEXT("Water"), { nullptr, 0, 0 } }, { TEXT("Flame"), { nullptr, 0, 0 } }, { TEXT("Hedge"), { nullptr, 0, 0 } },
+			{ TEXT("Water"), { nullptr, 0, 0 } }, { TEXT("Wet_"), { nullptr, 0, 0 } }, { TEXT("Flame"), { nullptr, 0, 0 } }, { TEXT("Hedge"), { nullptr, 0, 0 } },
 			{ TEXT("Gravel"), { nullptr, 0, 0 } }, { TEXT("SnowFlake"), { nullptr, 0, 0 } }, { TEXT("Pupil"), { nullptr, 0, 0 } },
 			{ TEXT("Eye_White"), { nullptr, 0, 0 } }, { TEXT("Lampshade"), { TEXT("Paper"), 40, 0.4f } },
 			{ TEXT("Blood"), { TEXT("Plaster"), 80, 0.5f } }, { TEXT("Flesh"), { TEXT("Skin"), 60, 1.0f } },
@@ -593,6 +597,99 @@ namespace KamraImport
 		return Material;
 	}
 
+	/** The water (set once it is built): the water instances use it instead of the master. */
+	UMaterial* GWater = nullptr;
+
+	/** M_Water: dark standing water. Translucent and glossy, two ripple maps panning across each other, more mirror-like
+	 *  at a glancing angle (Fresnel) and murkier looking straight down. Lit per pixel, so the torch glints on it. */
+	UMaterial* BuildWaterMaterial()
+	{
+		const TCHAR* Name = TEXT("M_Water");
+		const FString PackageName = FString::Printf(TEXT("%s/%s"), MaterialPath, Name);
+		UPackage* Package = CreatePackage(*PackageName);
+		Package->FullyLoad();
+		UMaterial* Material = FindObject<UMaterial>(Package, Name);
+		if (Material) { UMaterialEditingLibrary::DeleteAllMaterialExpressions(Material); }
+		else { Material = NewObject<UMaterial>(Package, Name, RF_Public | RF_Standalone | RF_Transactional); }
+		Material->BlendMode = BLEND_Translucent;
+		Material->TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
+		Material->bUsedWithStaticLighting = true;
+		auto Create = [Material](TSubclassOf<UMaterialExpression> Class, int32 X, int32 Y) { return UMaterialEditingLibrary::CreateMaterialExpression(Material, Class, X, Y); };
+		auto Const = [&](float V, int32 X, int32 Y) { UMaterialExpressionConstant* C = Cast<UMaterialExpressionConstant>(Create(UMaterialExpressionConstant::StaticClass(), X, Y)); C->R = V; return C; };
+		auto Link = [](UMaterialExpression* From, const TCHAR* Out, UMaterialExpression* To, const TCHAR* In)
+		{
+			if (!UMaterialEditingLibrary::ConnectMaterialExpressions(From, Out, To, In))
+			{
+				UE_LOG(LogKamra, Warning, TEXT("M_Water: could not connect %s.%s -> %s.%s"), *From->GetName(), Out, *To->GetName(), In);
+			}
+		};
+
+		UMaterialExpressionVectorParameter* Colour = Cast<UMaterialExpressionVectorParameter>(Create(UMaterialExpressionVectorParameter::StaticClass(), -300, -300));
+		Colour->ParameterName = TEXT("BaseColor");
+		Colour->DefaultValue = FLinearColor(0.006f, 0.012f, 0.013f);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Colour, TEXT(""), MP_BaseColor);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Const(0.03f, -300, -150), TEXT(""), MP_Roughness);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Const(0.6f, -300, -80), TEXT(""), MP_Specular);
+
+		// Ripples: world-projected (so they never stretch with the box), two sizes drifting different ways.
+		UTexture2D* Ripples = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("%s/T_N_Water_1K.T_N_Water_1K"), TexturePath));
+		if (!Ripples) { UE_LOG(LogKamra, Warning, TEXT("M_Water: T_N_Water_1K missing (run Tools/Textures/make_water.py)")); }
+		UMaterialExpression* WorldPos = Create(UMaterialExpressionWorldPosition::StaticClass(), -1400, 100);
+		UMaterialExpression* Layers[2] = { nullptr, nullptr };
+		const float Sizes[2] = { 260.0f, 90.0f };
+		const float Speeds[2][2] = { { 0.010f, 0.006f }, { -0.017f, 0.011f } };
+		for (int32 L = 0; L < 2; ++L)
+		{
+			const int32 Y = 50 + L * 250;
+			UMaterialExpressionComponentMask* XY = Cast<UMaterialExpressionComponentMask>(Create(UMaterialExpressionComponentMask::StaticClass(), -1200, Y));
+			XY->R = true; XY->G = true; XY->B = false; XY->A = false;
+			Link(WorldPos, TEXT(""), XY, TEXT(""));
+			UMaterialExpression* Scaled = Create(UMaterialExpressionDivide::StaticClass(), -1000, Y);
+			Link(XY, TEXT(""), Scaled, TEXT("A"));
+			Link(Const(Sizes[L], -1200, Y + 100), TEXT(""), Scaled, TEXT("B"));
+			UMaterialExpressionPanner* Pan = Cast<UMaterialExpressionPanner>(Create(UMaterialExpressionPanner::StaticClass(), -800, Y));
+			Pan->SpeedX = Speeds[L][0];
+			Pan->SpeedY = Speeds[L][1];
+			Link(Scaled, TEXT(""), Pan, TEXT("Coordinate"));
+			UMaterialExpressionTextureSampleParameter2D* Tex = Cast<UMaterialExpressionTextureSampleParameter2D>(Create(UMaterialExpressionTextureSampleParameter2D::StaticClass(), -600, Y));
+			Tex->ParameterName = L == 0 ? TEXT("Ripples") : TEXT("Chop");
+			Tex->SamplerType = SAMPLERTYPE_Normal;
+			Tex->Texture = Ripples ? Ripples : LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineMaterials/DefaultNormal.DefaultNormal"));
+			Link(Pan, TEXT(""), Tex, TEXT("UVs"));
+			Layers[L] = Tex;
+		}
+		UMaterialExpression* Sum = Create(UMaterialExpressionAdd::StaticClass(), -400, 200);
+		Link(Layers[0], TEXT("RGB"), Sum, TEXT("A"));
+		Link(Layers[1], TEXT("RGB"), Sum, TEXT("B"));
+		UMaterialExpressionConstant3Vector* Flat = Cast<UMaterialExpressionConstant3Vector>(Create(UMaterialExpressionConstant3Vector::StaticClass(), -400, 350));
+		Flat->Constant = FLinearColor(0, 0, 1);
+		UMaterialExpressionScalarParameter* Strength = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 450));
+		Strength->ParameterName = TEXT("RippleStrength");
+		Strength->DefaultValue = 0.6f;
+		UMaterialExpression* NormalOut = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -150, 300);
+		Link(Flat, TEXT(""), NormalOut, TEXT("A"));
+		Link(Sum, TEXT(""), NormalOut, TEXT("B"));
+		Link(Strength, TEXT(""), NormalOut, TEXT("Alpha"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(NormalOut, TEXT(""), MP_Normal);
+
+		// Opacity: murky looking down, a black mirror at a glancing angle.
+		UMaterialExpressionScalarParameter* Opacity = Cast<UMaterialExpressionScalarParameter>(Create(UMaterialExpressionScalarParameter::StaticClass(), -400, 600));
+		Opacity->ParameterName = TEXT("Opacity");
+		Opacity->DefaultValue = 0.82f;
+		UMaterialExpressionFresnel* Glance = Cast<UMaterialExpressionFresnel>(Create(UMaterialExpressionFresnel::StaticClass(), -400, 700));
+		Glance->Exponent = 3.0f;
+		Glance->BaseReflectFraction = 0.0f;
+		UMaterialExpression* OpacityOut = Create(UMaterialExpressionLinearInterpolate::StaticClass(), -150, 650);
+		Link(Opacity, TEXT(""), OpacityOut, TEXT("A"));
+		Link(Const(1.0f, -400, 800), TEXT(""), OpacityOut, TEXT("B"));
+		Link(Glance, TEXT(""), OpacityOut, TEXT("Alpha"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(OpacityOut, TEXT(""), MP_Opacity);
+
+		UMaterialEditingLibrary::RecompileMaterial(Material);
+		SaveAsset(Material);
+		return Material;
+	}
+
 	/** M_Chalk: chalk on the floor. Masked, dull, a touch of self-light so it reads by torchlight and in the gloom. */
 	void BuildChalkMaterial()
 	{
@@ -640,7 +737,12 @@ namespace KamraImport
 			}
 			// Window glass is real glass now (translucent); everything else is the master surface.
 			const bool bSeeThrough = GWindowGlass && (FString(Def.Slot).Contains(TEXT("Glass_Night")) || FString(Def.Slot).Contains(TEXT("Glass_Frosted")));
-			Instance->SetParentEditorOnly(bSeeThrough ? GWindowGlass : Master);
+			const bool bWater = GWater && FString(Def.Slot).StartsWith(TEXT("M_Water"));
+			Instance->SetParentEditorOnly(bSeeThrough ? GWindowGlass : (bWater ? GWater : Master));
+			if (bWater)
+			{
+				Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Opacity")), FString(Def.Slot).Contains(TEXT("Black")) ? 0.96f : 0.82f);
+			}
 			if (bSeeThrough && FString(Def.Slot).Contains(TEXT("Frosted")))
 			{
 				Instance->SetScalarParameterValueEditorOnly(FMaterialParameterInfo(TEXT("Opacity")), 0.55f);
@@ -810,6 +912,7 @@ int32 UKamraImportAssetsCommandlet::Main(const FString& Params)
 	BuildGlyphMaterial();
 	BuildChalkMaterial();
 	GWindowGlass = BuildWindowGlassMaterial();
+	GWater = BuildWaterMaterial();
 	const TMap<FName, UMaterialInterface*> SurfaceMap = BuildSurfaceInstances(Master);
 	const int32 Meshes = ImportMeshes(ModelDir, Canonical / TEXT("Models"), SurfaceMap);
 

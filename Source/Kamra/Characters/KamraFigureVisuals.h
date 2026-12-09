@@ -203,6 +203,8 @@ private:
 		EMotion Motion = EMotion::Idle;
 		bool bStutter = false;
 		bool bCrawlNow = false;
+		bool bOwnBody = false;   // the player's own reflection: walks and stands like a person
+		bool bStill = false;     // stands arms down, head on one side (Agnes; tagged KamraFigureStill)
 		bool bWatched = false;
 		float WatchTimer = 0.0f;
 		float StutterTimer = 0.0f;

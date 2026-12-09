@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+### Onboarding: the story you can see, a fuse box you can find (feature/onboarding)
+- **The game starts like a game:** pressing Play on the hotel now goes through the front door. You get a loading plate, the credits, another loading plate, then the title menu, and the backstory intro when you Check In. (`Kamra.EditorBoot 0` or `-KamraDirect` still drops you straight in for testing.)
+- **The intro is read aloud:** every plate, not only the letter, in the night manager's calm voice. Lines that come after a pause appear as they are spoken. The night cutscenes are voiced too.
+- **The fuse box is clear:** the staff locker that stood in front of it now stands further along the wall.
+- **Night cutscenes:** the first time Nights 2, 3, 4 and 5 begin, captioned plates tell you what happened the night before and what tonight asks. Esc skips them.
+- **Controls:** a Controls page in Guest Services (title and pause menu), keyboard and controller side by side. A controls panel appears when you arrive and fades away.
+- **What you carry:** a new pause-menu page. Tab / d-pad up still opens the list, and both now show how many fuses you have.
+- **The notebook only lists pages you have read.** It no longer shows pages that were only marked found.
+- **The power, made plain:** a note on the front desk says where the fuse box is and where the three fuses are. The fuse box is now hazard-yellow, lettered MAIN FUSES, with fuse windows that fill as you find fuses, a red lamp and a small work light. The guide walks you through it: note, fuses, box.
+
+### The Memory Walk, big (feature/hedge-maze)
+- **You can get into the hedge maze now.** The labyrinth gate in the north hedge used to open onto solid hedge. Now it leads up a torch-lit avenue to the Walk, and a staff gate further east is a second way in and out.
+- **Big and tall:** 12 rings of 5.4 m hedges round a clearing, about 146 m across, lit only by small torches on iron brackets. It's dark between the flames, and snow falls round you.
+- **A telephone ringing in the snow:** the middle is a room with no walls (rug, desk, lamp, chair, hat stand, all under snow). Follow the ringing, answer it, and Voss tells you something you need. It goes in your notebook.
+- **Doors in the hedge:** three stone rooms with combination locks. The codes are on brass plates somewhere deep in the rows.
+- **Things round corners:** come round a turn and a nurse, a Hollow Guest or someone in your coat is suddenly there and running at you, for a second or two, then gone. They can't hurt you. Odd furniture waits in the dead ends.
+- **The Groundskeeper walks the rows** with his shears, hears you, and hunts you. He can catch you. A checkpoint in the avenue brings you back.
+- **A mission:** find Charlotte's four things (a red mitten on a bench, and a block, a top and a music box behind the locks), then open the little bolted door at the heart, and get out any way you can.
+- **Night 3's labyrinth is open to the sky:** hedge rows under the night, no glass roof.
+- Design: `Docs/HEDGE_MAZE.md`.
+
+### Room 313, mirrors, hands and the diary (feature/room313-mirrors-inventory)
+- **Room 313's valves are mounted:** a tiled panel on one wall with a copper pipe along it (brackets, risers to the ceiling) and four brass handwheels. Each wheel's bar stands up when open and lies flat when shut.
+- **The clue is in the grout, backwards:** under each valve, its setting is scratched mirror-wise into the tiles. A large mirror on the wall opposite reads it the right way round.
+- **Mirrors are clear:** full-resolution reflection with no grain, blur, vignette or fringing, and better silvering.
+- **Your reflection is a person:** your reflection is Daniel in his own clothes, walking and standing normally (the template mannequin is gone).
+- **Room 313's people stand still:** arms hanging, head over on one side (new pose `AS_Kamra_Stand_HeadTilt`).
+- **Blood looks like blood:** thin runs with a bead at the tip, wet and old spatter projected onto the wall where it comes out, and a glossy pool spreading on the floor (new `M_BloodDecal`).
+- **Hands only when carrying:** your hands show only when you hold something, or the torch when it is on.
+  - LB / RB, the mouse wheel or [ ] cycle what you hold, through "hands empty", and say what it is.
+  - Y or H puts everything away.
+  - Throwing moved to RT.
+- **The diary only lists what you have found:** starting Play-In-Editor straight in a level is a fresh stay. The notebook and inventory lists scroll, with "N more above/below".
+- **Portraits have real faces:** each frame holds a different member of the hotel's cast, painted (rendered MetaHumans, paint-graded: varnish, craquelure). The old sculpted face is the fallback.
+
+### The fuse hunt and real water (world)
+- **The lifts are dead until you restore the power.** The call buttons do nothing, the cars are dark, and the grand hall's stair door opens onto a dropped fire shutter. The fuse box in the service corridor wants three fuses, and a note taped inside its lid says where the spares went.
+- **Each fuse takes getting at:** haul the kitchen dumbwaiter down from upstairs (the ropes are loud); drain laundry machine No. 3 and reach into the drum (Nos. 1 and 2 only make noise); find the one library book with no title (every wrong book you pull crashes to the floor). Noisy steps draw the creature.
+- **Water looks like water:** a new translucent, glossy M_Water with drifting ripples, murky looking down and a black mirror at an angle. Flooded rooms are filled from floor to surface, wall to wall, with tiled sills holding it in at the doorways; the spa pool is a raised tiled basin; the pond's ice hole is black water flush with the ice. Wet footprints use an opaque wet surface.
+
+### The backstory intro (feature/intro-story)
+- **An intro before the hotel:** Check In now plays a short captioned intro (about 100 s) over the dark lobby. It covers the Bellwether in 1955, the Winter Ball and its forty-one guests, and the inquest's "boiler fire". Then comes the letter from "The Management", typed out (and read aloud once the voice lines are imported). It ends with one line about you. The drive up the pass follows, as before. Script: `Docs/INTRO.md`.
+- **Skip:** hold E / gamepad A for a second, or press Esc.
+
 ### People and creatures that are wrong (feature/metahuman-attendant)
 - **Fixed:** realistic figures no longer lie on their sides; the old low-quality bodies no longer show.
 - **Figures move:** idle, walk and run from their real movement. Some freeze while you watch, stutter, drop to crawl face-down, have half a face, or turn to stare at you whenever you look away.

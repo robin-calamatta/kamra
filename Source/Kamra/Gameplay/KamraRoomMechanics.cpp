@@ -9,6 +9,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TextRenderActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Gameplay/KamraAdventure.h"
@@ -62,9 +63,10 @@ namespace KamraChainLocal
 			C.MemoryText = LOCTEXT("M313", "Steam. A radio in the next room. Agnes in the bath, humming, and a knock at the door: two, then one. Gerald's knock. She calls out that it is open. It is not Gerald who comes in.");
 			C.Tableau = { TEXT("SM_BathGhost"), TEXT("SM_Bellman") };
 			FKamraStageDef Drain; Drain.Mode = EM::State;
-			Drain.Objective = LOCTEXT("313S1O", "Drain the bath: set the four valves on the pipe the way the tiles say");
-			Drain.Intro = LOCTEXT("313S1I", "The water is up to your knees and still rising. Along the wall, four valves on a copper pipe, and on the tiles in front of them, letters scratched through the grout.");
-			Drain.Clue = LOCTEXT("313S1C", "OPEN SHUT\nOPEN OPEN");
+			Drain.Objective = LOCTEXT("313S1O", "Drain the bath: set the four valves the way the grout says (read it in the mirror)");
+			Drain.Intro = LOCTEXT("313S1I", "The water is up to your knees and still rising. On the tiled wall, four valves on a copper pipe, and under each one a word scratched through the grout, backwards. The mirror across the room reads it the right way round.");
+			Drain.Tip = LOCTEXT("313S1T", "Tip: stand at the mirror and read the grout in it, left to right. Each word belongs to the valve above it.");
+			Drain.bPipeBoard = true; // the clue is the grout under the valves (OPEN SHUT OPEN OPEN), not writing on a wall
 			Drain.Done = LOCTEXT("313S1D", "The pipe knocks, and coughs, and the water goes out of the room with a long sucking breath, all at once, towards the drain in the middle of the floor.");
 			for (int32 I = 0; I < 4; ++I)
 			{
@@ -140,6 +142,8 @@ namespace KamraChainLocal
 			Tags.Objective = LOCTEXT("315S2O", "Tag the three suitcases for the rooms that rang twice, once and last");
 			Tags.Intro = LOCTEXT("315S2I", "Three cases, three blank tags. The rooms that rang: twice, once, and last of all.");
 			Tags.Clue = LOCTEXT("315S2C", "TWICE . ONCE . LAST");
+			Tags.Tip = LOCTEXT("315S2T", "Tip: think back to the bells. 313 rang twice. 311 was the first to ring once. 312 rang last of all. Tag the cases in that order.");
+			Tags.bShowRight = true;
 			const TArray<FText> Rooms = Settings({ TEXT("311"), TEXT("312"), TEXT("313"), TEXT("314"), TEXT("316") });
 			Tags.Parts = { Setting(LOCTEXT("315Case1", "the first case"), TEXT("SM_Suitcase_Old"), Rooms, 2, KeyS), Setting(LOCTEXT("315Case2", "the second case"), TEXT("SM_Suitcase_Old"), Rooms, 0, KeyS),
 				Setting(LOCTEXT("315Case3", "the third case"), TEXT("SM_Suitcase_Old"), Rooms, 1, KeyS) };
@@ -148,7 +152,9 @@ namespace KamraChainLocal
 			FKamraStageDef Keys; Keys.Mode = EM::State;
 			Keys.Objective = LOCTEXT("315S3O", "Hang the master keys back where Orme kept them");
 			Keys.Intro = LOCTEXT("315S3I", "Four hooks, four keys on a ring. A note pinned above them in a careful hand.");
-			Keys.Clue = LOCTEXT("315S3C", "FIRE . KITCHEN\nWARD . ROOF");
+			Keys.Clue = LOCTEXT("315S3C", "RED - FIRE . IRON - KITCHEN\nWHITE TAG - WARD . BRASS - ROOF");
+			Keys.Tip = LOCTEXT("315S3T", "Tip: Orme's note pairs them. The red key on FIRE, the iron key on KITCHEN, the white-tagged key on WARD, the small brass key on ROOF. A key on its right hook stops swinging.");
+			Keys.bShowRight = true;
 			const TArray<FText> KeyNames = Settings({ TEXT("the red key"), TEXT("the iron key"), TEXT("the small brass key"), TEXT("the key with a white tag") });
 			Keys.Parts = { Setting(LOCTEXT("315Hook1", "the hook marked FIRE"), TEXT("SM_KeyRingLarge"), KeyNames, 0, KeyS, true), Setting(LOCTEXT("315Hook2", "the hook marked KITCHEN"), TEXT("SM_KeyRingLarge"), KeyNames, 1, KeyS, true),
 				Setting(LOCTEXT("315Hook3", "the hook marked WARD"), TEXT("SM_KeyRingLarge"), KeyNames, 3, KeyS, true), Setting(LOCTEXT("315Hook4", "the hook marked ROOF"), TEXT("SM_KeyRingLarge"), KeyNames, 2, KeyS, true) };
@@ -363,6 +369,8 @@ namespace KamraChainLocal
 			Hooks.Objective = LOCTEXT("328S1O", "Hang each guest's key on their room's hook");
 			Hooks.Intro = LOCTEXT("328S1I", "The key rack behind the desk, and the register open beside it. Every guest is in the register. None of the keys are on the hooks.");
 			Hooks.Clue = LOCTEXT("328S1C", "KELL 313 . VALE 314\nORME 315 . ASHBY 318");
+			Hooks.Tip = LOCTEXT("328S1T", "Tip: the register says who stayed where. Kell in 313, Vale in 314, Orme in 315, Ashby in 318. Turn each hook until it holds that guest's key; a key on its right hook stops swinging.");
+			Hooks.bShowRight = true;
 			const TArray<FText> Names = Settings({ TEXT("Ashby's key"), TEXT("Kell's key"), TEXT("Orme's key"), TEXT("Vale's key") });
 			Hooks.Parts = { Setting(LOCTEXT("328H313", "hook 313"), TEXT("SM_KeyCubbyWall"), Names, 1, KeyS, true), Setting(LOCTEXT("328H314", "hook 314"), NAME_None, Names, 3, KeyS, true),
 				Setting(LOCTEXT("328H315", "hook 315"), NAME_None, Names, 2, KeyS, true), Setting(LOCTEXT("328H318", "hook 318"), NAME_None, Names, 0, KeyS, true) };
@@ -417,7 +425,15 @@ FText AKamraRoomChain::Objective() const
 	return S ? FText::Format(LOCTEXT("StageObj", "{0}  ({1}/{2})"), S->Objective, Stage + 1, D->Stages.Num() + 1) : FText::GetEmpty();
 }
 
-AKamraRoomChain* AKamraRoomChain::Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed)
+bool AKamraRoomChain::WantsBoard(int32 Room)
+{
+	const FKamraChainDef* D = FKamraRoomChains::Find(Room);
+	if (D) { for (const FKamraStageDef& S : D->Stages) { if (S.bPipeBoard) { return true; } } }
+	return false;
+}
+
+AKamraRoomChain* AKamraRoomChain::Build(UWorld* World, int32 Room, TArray<TPair<FVector, float>> FloorSpots, TArray<TPair<FVector, float>> WallSpots, int32 Seed,
+	TOptional<TPair<FVector, float>> BoardSpot)
 {
 	const FKamraChainDef* D = FKamraRoomChains::Find(Room);
 	if (!World || !D) { return nullptr; }
@@ -439,6 +455,15 @@ AKamraRoomChain* AKamraRoomChain::Build(UWorld* World, int32 Room, TArray<TPair<
 	for (int32 S = 0; S < D->Stages.Num(); ++S)
 	{
 		const FKamraStageDef& StageDef = D->Stages[S];
+		if (StageDef.bPipeBoard && StageDef.Mode == EKamraStageMode::State)
+		{
+			if (!BoardSpot.IsSet() && WallSpots.Num() > 0) { const TPair<FVector, float> W = WallSpots.Pop(); BoardSpot = TPair<FVector, float>(W.Key + FVector(0, 0, 120.0f), W.Value); }
+			if (BoardSpot.IsSet())
+			{
+				Chain->BuildBoard(S, BoardSpot.GetValue(), BoxMat);
+				continue;
+			}
+		}
 		const int32 Count = StageDef.Parts.Num() + (StageDef.bListen ? 1 : 0);
 		for (int32 P = 0; P < Count; ++P)
 		{
@@ -466,16 +491,112 @@ AKamraRoomChain* AKamraRoomChain::Build(UWorld* World, int32 Room, TArray<TPair<
 	return Chain;
 }
 
+void AKamraRoomChain::BuildBoard(int32 StageIndex, const TPair<FVector, float>& Spot, UMaterialInterface* BoxMat)
+{
+	// A tiled panel on the wall with a copper pipe along it, the valves on the pipe, and under each valve its right
+	// setting scratched into the grout mirror-wise. Across the room a mirror, so the words read true in the glass.
+	UWorld* World = GetWorld();
+	const FKamraStageDef& StageDef = Def()->Stages[StageIndex];
+	const int32 N = StageDef.Parts.Num();
+	const FRotator Facing(0.0f, Spot.Value, 0.0f);
+	const FVector Fwd = Facing.Vector();
+	const FVector Side = FRotator(0.0f, Spot.Value + 90.0f, 0.0f).Vector();
+	const FVector Centre = Spot.Key; // on the wall face, 120 cm up
+	const float Gap = 55.0f;
+	const float Width = Gap * N + 40.0f;
+	FActorSpawnParameters Params; Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	UMaterialInterface* Tile = FKamraNightmare::Mat(TEXT("MI_Tile_Ceramic"));
+	UMaterialInterface* Brass = FKamraNightmare::Mat(TEXT("MI_Brass"));
+	auto Slab = [&](const TCHAR* ShapeName, const FVector& At, const FRotator& Rot, const FVector& Scale, UMaterialInterface* Mat)
+	{
+		AStaticMeshActor* A = World->SpawnActor<AStaticMeshActor>(At, Rot, Params);
+		if (!A) { return; }
+		A->SetMobility(EComponentMobility::Movable);
+		UStaticMeshComponent* C = A->GetStaticMeshComponent();
+		C->SetStaticMesh(FKamraNightmare::Shape(ShapeName));
+		C->SetWorldScale3D(Scale);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (Mat) { C->SetMaterial(0, Mat); }
+		BoardActors.Add(A);
+	};
+	// the panel: tiles from 40 cm to 200 cm up, standing 3 cm proud of the wall
+	Slab(TEXT("Cube"), Centre + Fwd * 1.5f, Facing, FVector(0.03f, Width / 100.0f, 1.6f), Tile ? Tile : BoxMat);
+	// the pipe along it at 150 cm, and down from the ceiling at each end, with brackets
+	const FVector PipeAt = Centre + Fwd * 12.0f + FVector(0, 0, 30.0f);
+	const FRotator Along = FRotationMatrix::MakeFromZ(Side).Rotator();
+	Slab(TEXT("Cylinder"), PipeAt, Along, FVector(0.07f, 0.07f, (Width - 10.0f) / 100.0f), Brass);
+	for (const float End : { -1.0f, 1.0f })
+	{
+		const FVector Corner = PipeAt + Side * End * (Width * 0.5f - 8.0f);
+		Slab(TEXT("Cylinder"), Corner + FVector(0, 0, 90.0f), FRotator::ZeroRotator, FVector(0.07f, 0.07f, 1.8f), Brass);
+		Slab(TEXT("Cube"), Corner - Fwd * 6.0f, Facing, FVector(0.12f, 0.04f, 0.1f), Brass);
+	}
+	for (int32 P = 0; P < N; ++P)
+	{
+		const FKamraPartDef& PartDef = StageDef.Parts[P];
+		const float Offset = (P - (N - 1) * 0.5f) * Gap;
+		FActorSpawnParameters PartParams = Params;
+		if (AKamraChainPart* Piece = World->SpawnActor<AKamraChainPart>(PipeAt + Side * Offset + Fwd * 12.0f, Facing, PartParams))
+		{
+			Piece->Chain = this;
+			Piece->StageIndex = StageIndex;
+			Piece->PartIndex = P;
+			FKamraPartDef Plain = PartDef; Plain.Mesh = NAME_None;
+			Piece->Setup(Plain, nullptr, BoxMat);
+			Piece->MakeValve(Brass);
+			Parts.Add(Piece);
+		}
+		// the word under it, scratched through the grout backwards
+		const FString Word = PartDef.States.IsValidIndex(PartDef.Target) ? PartDef.States[PartDef.Target].ToString().ToUpper() : FString();
+		if (ATextRenderActor* Text = World->SpawnActor<ATextRenderActor>(Centre + Fwd * 3.3f + Side * Offset + FVector(0, 0, -35.0f), Facing, Params))
+		{
+			Text->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+			UTextRenderComponent* T = Text->GetTextRender();
+			T->SetText(FText::FromString(Word));
+			T->SetHorizontalAlignment(EHTA_Center);
+			T->SetVerticalAlignment(EVRTA_TextCenter);
+			T->SetWorldSize(15.0f);
+			T->SetTextRenderColor(FColor(70, 22, 14));
+			T->SetRelativeScale3D(FVector(1.0f, -1.0f, 1.0f)); // mirror writing
+			BoardActors.Add(Text);
+		}
+	}
+	// the mirror on the wall across the room, facing the board
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(KamraPipeBoardMirror), false);
+	for (AActor* A : BoardActors) { Query.AddIgnoredActor(A); }
+	for (AKamraChainPart* Piece : Parts) { Query.AddIgnoredActor(Piece); }
+	for (const float Try : { 0.0f, 80.0f, -80.0f, 160.0f, -160.0f })
+	{
+		const FVector Start = Centre + Fwd * 40.0f + Side * Try + FVector(0, 0, 20.0f);
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, Start, Start + Fwd * 2500.0f, ECC_Visibility, Query) && Cast<AStaticMeshActor>(Hit.GetActor()) && Hit.Distance > 150.0f
+			&& FVector::DotProduct(Hit.ImpactNormal, -Fwd) > 0.9f)
+		{
+			const FTransform At(FRotator(0.0f, Spot.Value + 180.0f, 0.0f), Hit.ImpactPoint + Hit.ImpactNormal * 0.5f);
+			if (AKamraMirror* Mirror = World->SpawnActorDeferred<AKamraMirror>(AKamraMirror::StaticClass(), At))
+			{
+				Mirror->Size = FVector2D(130.0f, 150.0f);
+				Mirror->Lines = { LOCTEXT("313MirrorLine", "Behind you, the tiles under the valves. In the glass the scratches turn into words.") };
+				Mirror->FinishSpawning(At);
+				BoardActors.Add(Mirror);
+			}
+			break;
+		}
+	}
+}
+
 void AKamraRoomChain::BeginStage(int32 Index)
 {
 	Stage = Index;
 	OrderProgress = 0;
 	LastStepTime = -1000.0f;
 	WaitLeft = -1.0f;
+	StageTime = 0.0f;
+	TipsGiven = 0;
 	const FKamraStageDef* S = Current();
 	if (!S) { return; }
 	if (HasActorBegunPlay()) { Say(this, S->Intro, 8.0f); }
-	if (!S->Clue.IsEmpty() && ClueWalls.Num() > 0)
+	if (!S->Clue.IsEmpty() && !S->bPipeBoard && ClueWalls.Num() > 0)
 	{
 		const TPair<FVector, float> Wall = ClueWalls.Pop();
 		if (AKamraBloodWriting* W = GetWorld()->SpawnActor<AKamraBloodWriting>(Wall.Key + FVector(0, 0, 170.0f), FRotator(0, Wall.Value, 0)))
@@ -613,6 +734,7 @@ void AKamraRoomChain::Remember()
 				if (AStaticMeshActor* Figure = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(At.X, At.Y, Pawn->GetActorLocation().Z - 90.0f), FRotator(0, (Pawn->GetActorLocation() - At).Rotation().Yaw - 90.0f, 0), Params))
 				{
 					Figure->SetMobility(EComponentMobility::Movable);
+					if (Room == 313) { Figure->Tags.Add(TEXT("KamraFigureStill")); } // Agnes's night: they stand arms down, heads on one side
 					Figure->GetStaticMeshComponent()->SetStaticMesh(Mesh);
 					Figure->SetActorEnableCollision(false);
 					TableauActors.Add(Figure);
@@ -662,6 +784,13 @@ void AKamraRoomChain::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const FKamraStageDef* S = Current();
 	if (!S || bMemory) { return; }
+	// Stuck? A tip after a minute, then every minute, three times at most.
+	StageTime += DeltaSeconds;
+	if (!S->Tip.IsEmpty() && TipsGiven < 3 && StageTime > 60.0f + 60.0f * TipsGiven)
+	{
+		++TipsGiven;
+		Say(this, S->Tip, 12.0f);
+	}
 	// Wait: count while it walks about; move, and you start again.
 	if (S->Mode == EKamraStageMode::Wait && WaitLeft >= 0.0f)
 	{
@@ -756,6 +885,44 @@ void AKamraChainPart::Setup(const FKamraPartDef& Def, UStaticMesh* Mesh, UMateri
 	Tag->SetText(Describe());
 }
 
+void AKamraChainPart::MakeValve(UMaterialInterface* Brass)
+{
+	// a handwheel facing the room on a short stem back to the pipe
+	Body->SetStaticMesh(FKamraNightmare::Shape(TEXT("Cylinder")));
+	Body->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
+	Body->SetRelativeLocation(FVector::ZeroVector);
+	Body->SetRelativeScale3D(FVector(0.2f, 0.2f, 0.03f));
+	if (Brass) { Body->SetMaterial(0, Brass); }
+	UStaticMeshComponent* Stem = NewObject<UStaticMeshComponent>(this, TEXT("Stem"));
+	Stem->SetupAttachment(Volume);
+	Stem->SetStaticMesh(FKamraNightmare::Shape(TEXT("Cylinder")));
+	Stem->SetRelativeRotation(FRotator(90.0f, 0.0f, 0.0f));
+	Stem->SetRelativeLocation(FVector(-7.0f, 0.0f, 0.0f));
+	Stem->SetRelativeScale3D(FVector(0.035f, 0.035f, 0.13f));
+	Stem->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Brass) { Stem->SetMaterial(0, Brass); }
+	Stem->RegisterComponent();
+	Spoke = NewObject<UStaticMeshComponent>(this, TEXT("Spoke"));
+	Spoke->SetupAttachment(Volume);
+	Spoke->SetStaticMesh(FKamraNightmare::Shape(TEXT("Cube")));
+	Spoke->SetRelativeLocation(FVector(2.5f, 0.0f, 0.0f));
+	Spoke->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Brass) { Spoke->SetMaterial(0, Brass); }
+	Spoke->RegisterComponent();
+	PoseSpoke();
+	Volume->SetBoxExtent(FVector(14.0f, 16.0f, 16.0f));
+	Tag->SetRelativeLocation(FVector(6.0f, 0.0f, 22.0f));
+	Glow->SetRelativeLocation(FVector(30.0f, 0.0f, 0.0f));
+}
+
+void AKamraChainPart::PoseSpoke()
+{
+	if (!Spoke) { return; }
+	// the handle bar: upright when the valve is open, flat across the wheel when shut (settings: shut, open)
+	const bool bOpen = States.IsValidIndex(Setting) && States[Setting].ToString().Equals(TEXT("open"), ESearchCase::IgnoreCase);
+	Spoke->SetRelativeScale3D(bOpen ? FVector(0.04f, 0.04f, 0.24f) : FVector(0.04f, 0.24f, 0.04f));
+}
+
 FText AKamraChainPart::Describe() const
 {
 	return States.IsValidIndex(Setting) ? FText::Format(LOCTEXT("PartSetting", "{0} - {1}"), Label, States[Setting]) : Label;
@@ -785,7 +952,11 @@ void AKamraChainPart::Interact_Implementation(AActor* Interactor)
 	{
 		Setting = (Setting + 1) % States.Num();
 		Tag->SetText(Describe());
-		AKamraHUD::ShowMessageFor(Interactor, Describe(), 2.5f);
+		PoseSpoke();
+		const AKamraRoomChain* C = Chain.Get();
+		const FKamraStageDef* StageDef = (C && C->Def() && C->Def()->Stages.IsValidIndex(StageIndex)) ? &C->Def()->Stages[StageIndex] : nullptr;
+		const bool bRight = StageDef && StageDef->bShowRight && StageDef->Parts.IsValidIndex(PartIndex) && StageDef->Parts[PartIndex].Target == Setting;
+		AKamraHUD::ShowMessageFor(Interactor, bRight ? FText::Format(LOCTEXT("PartRight", "{0}. It settles, and stops swinging, as if it belongs there."), Describe()) : Describe(), 3.0f);
 	}
 	KamraChainLocal::Play(this, Sound);
 	Flash(0.4f);
@@ -799,7 +970,11 @@ void AKamraChainPart::Tick(float DeltaSeconds)
 	const bool bActive = C && !C->IsComplete() && C->Stage == StageIndex && !bDone;
 	FlashLeft = FMath::Max(0.0f, FlashLeft - DeltaSeconds);
 	// A faint glow on the things that matter now; a bright one when they are flashed.
-	const float Target = FlashLeft > 0.0f ? 14.0f : (bActive ? 0.6f + 0.3f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.0f) : 0.0f);
+	// With bShowRight, a part already set right sits still in a steady, paler light (the key that belongs there).
+	const FKamraStageDef* StageDef = (C && C->Def() && C->Def()->Stages.IsValidIndex(StageIndex)) ? &C->Def()->Stages[StageIndex] : nullptr;
+	const bool bRight = bActive && StageDef && StageDef->bShowRight && StageDef->Parts.IsValidIndex(PartIndex) && StageDef->Parts[PartIndex].Target == Setting;
+	const float Target = FlashLeft > 0.0f ? 14.0f : (bRight ? 2.2f : (bActive ? 0.6f + 0.3f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.0f) : 0.0f));
+	Glow->SetLightColor(bRight ? FLinearColor(0.75f, 1.0f, 0.7f) : FLinearColor(1.0f, 0.55f, 0.25f));
 	Glow->SetIntensity(Target);
 	Tag->SetVisibility(bActive);
 }
