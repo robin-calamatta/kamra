@@ -21,6 +21,31 @@ using the same names, then run the importer.
 | `VO_KamraIntro_L1` | Dear Mister Mercer. The Bellwether has new owners, who prefer not to give their names. Before it reopens we require one man to stay five nights. Restore the heating, and inspect the rooms, the electrical plant, and the grounds. |
 | `VO_KamraIntro_L2` | The previous caretaker abandoned the property. You will find everything as he left it. There is one instruction, and it is not negotiable. Do not enter the east wing. |
 | `VO_KamraIntro_L3` | You are expected on the fourteenth of December. Your room has been made ready. ... The Management. |
+| `VO_KamraIntro_P1` | The northern ranges. Canada. ... Above the pass, in the pines, stands the Bellwether Hotel. In the winter of nineteen fifty-five, it was the finest retreat in the country. |
+| `VO_KamraIntro_P2` | The fourteenth of December, nineteen fifty-five. The Winter Ball. ... A storm closed the road during the ball. For the guests' safety, the bell captain locked the ballroom doors from outside. There were forty-one guests. |
+| `VO_KamraIntro_A2` | None of them checked out. |
+| `VO_KamraIntro_P3` | The inquest called it a boiler fire. The Bellwether closed its doors, and stood empty in the snow for twenty-three years. |
+| `VO_KamraIntro_A3` | In the valley, they say the lights still come on. Every fourteenth of December. |
+| `VO_KamraIntro_P7` | You have never been up the mountain before. |
+| `VO_KamraIntro_A7` | You are almost sure of it. |
+| `VO_KamraIntro_N1P1` | The first night. ... The power came back. The lifts ran. Room three-twelve opened for you, and something behind its walls let you out again. |
+| `VO_KamraIntro_N1A1` | You do not remember going to bed. |
+| `VO_KamraIntro_N1P2` | The fifteenth of December. ... In the morning the pass road is gone under the snow. The telephone at the front desk has no line. |
+| `VO_KamraIntro_N1A2` | It rang twice in the night anyway. |
+| `VO_KamraIntro_N1P3` | The boiler is cold. And somewhere in the ballroom, someone is playing the piano. The same few bars, over and over. The hotel is meant to be empty. |
+| `VO_KamraIntro_N1A3` | The night manager has keys for you. He says you asked for them. |
+| `VO_KamraIntro_N2P1` | The sixteenth of December. ... The heating knocks in the pipes again. The man at the piano never turns round. The caretaker in the boiler room calls you Danny. |
+| `VO_KamraIntro_N2A1` | You never told him your name. |
+| `VO_KamraIntro_N2P2` | Tonight the generator failed. Every clock in the building stopped at three seventeen. The backup is in a shed, beyond the maze behind the hotel. |
+| `VO_KamraIntro_N2A2` | Out in the hedges, something is cutting. |
+| `VO_KamraIntro_N3P1` | The seventeenth of December. ... You came back out of the maze with a photograph of yourself, standing in front of this hotel. It was still warm. |
+| `VO_KamraIntro_N3A1` | You do not remember it being taken. |
+| `VO_KamraIntro_N3P2` | The pages in your notebook do not say what they said. When you are not looking at it, the front desk looks like a nurses' station. |
+| `VO_KamraIntro_N3P3` | The note in your pocket has rewritten itself. It says: return to Room three-twelve. |
+| `VO_KamraIntro_N3A3` | The note you left in three-twelve says: do not go to Room three-twelve. |
+| `VO_KamraIntro_N4P1` | The eighteenth of December. The last night. ... The crew is due in the morning. Seven pieces are on the board in the lobby, and they all seem to be about you. |
+| `VO_KamraIntro_N4P2` | The guests are waiting at the front desk, in a line, very still. Outside, in the snow, a little girl with no coat on is looking up at the windows. |
+| `VO_KamraIntro_N4A2` | Mister Mercer. Your room is ready. |
 | `VO_KamraAdventure_328Intro` | Mister Mercer. Checking out? ... I'm afraid there's the matter of the bill. There is always the matter of the bill. |
 | `VO_KamraAdventure_328Escape` | The ledger closes by itself. Across your name, a red stamp: SETTLED. Underneath, in Voss's small neat hand: For tonight. |
 | `VO_KamraAdventure_328F1` | The Bellwether Hotel, closed since the fire of December 1955, sold to Dr. E. Voss for use as a private clinic. Clause seven: the third floor to remain exactly as found. Clause eight: the bell captain's cap to remain on the front desk. |

@@ -79,9 +79,12 @@ microphone: the voice of the night manager the player will meet at the front des
 - Skip: **hold E** (or **gamepad A**, or Enter) for one second (a bar fills under the hint), or press **Esc** (or
   gamepad B) to skip at once. The hint sits dim in the bottom-right corner.
 - Not played in automated runs (`KamraAutoplay`, `KamraPhotoTour`, `-unattended`) or with `-NoIntro`.
-- Voice: the three letter plates play `VO_KamraIntro_L1`, `_L2`, `_L3` if those assets exist, and the plate stays up
-  until the line finishes (they are imported: placeholder Kokoro voices like the rest). The lines are in `Tools/Voice/make_voices.py`
-  (speaker `voss`).
+- Voice: **every plate is read aloud** (Robin, 8 Dec: "The intro scene should be read aloud"), in the same calm
+  voice as the letter (speaker `voss`; placeholder Kokoro). A plate plays `VO_KamraIntro_<body key>` as it appears
+  (P1, P2, P3, L1-L3, P7, and N<night>P<n> for the night cutscenes). Its afterthought appears a breath after the
+  body is spoken, with its own line (`A2`, `A3`, `A7`, `N<night>A<n>`). The plate holds until the voice is done.
+  The datelines are spoken as part of the body. Generate just these with
+  `python Tools/Voice/make_voices.py --ns=KamraIntro --only-missing`.
 - Reduce Motion: nothing in the intro moves the camera; the title scene's drift already obeys the setting.
 - Audio used (all existing): `SFX_Blizzard_Exterior_Loop`, `MUS_Ballroom_Waltz_Loop`, `SFX_Clock_Tick_Loop`,
   `SFX_Typewriter_Key`.

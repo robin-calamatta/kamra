@@ -244,21 +244,44 @@ void UKamraIntro::BeginPlate(int32 Index)
 		if (Clock) { Clock->FadeOut(2.5f, 0.0f); Clock = nullptr; }
 	}
 
-	// The letter is read aloud: VO_KamraIntro_<key> (Tools/Voice/make_voices.py). Silent until that file is imported.
-	if (Plate.bLetter && Player.IsValid())
+	// Every plate is read aloud: VO_KamraIntro_<key> (Tools/Voice/make_voices.py), the body as it appears, the
+	// afterthought when it appears (just after the body is spoken). The plate holds until the voice is done.
+	AfterAt = -1.0f;
+	AfterLine = nullptr;
+	bAfterSpoken = false;
+	if (Player.IsValid())
 	{
-		const TOptional<FString> Namespace = FTextInspector::GetNamespace(Plate.Body);
-		const TOptional<FString> Key = FTextInspector::GetKey(Plate.Body);
-		if (Namespace.IsSet() && Key.IsSet())
+		float Spoken = 0.0f;
+		if (USoundBase* Line = LineFor(Plate.Body))
 		{
-			if (USoundBase* Line = LoadSound(FString::Printf(TEXT("VO_%s_%s"), *Namespace.GetValue(), *Key.GetValue())))
+			if (Voice) { Voice->Stop(); }
+			Voice = UGameplayStatics::SpawnSound2D(Player.Get(), Line, 1.0f);
+			Spoken = Line->GetDuration();
+			PlateHold = FMath::Max(PlateHold, Spoken + 1.0f);
+		}
+		if (!Plate.Afterthought.IsEmpty())
+		{
+			AfterLine = LineFor(Plate.Afterthought);
+			if (Spoken > 0.0f)
 			{
-				if (Voice) { Voice->Stop(); }
-				Voice = UGameplayStatics::SpawnSound2D(Player.Get(), Line, 1.0f);
-				PlateHold = FMath::Max(PlateHold, Line->GetDuration() + 1.0f);
+				// Spoken as it appears, after a breath; the plate then stays long enough to hear it out.
+				AfterAt = FMath::Max(0.0f, Spoken - KamraIntroLocal::FadeIn + 0.8f);
+				const float AfterLen = AfterLine ? AfterLine->GetDuration() : 2.5f;
+				PlateHold = FMath::Max(PlateHold, AfterAt + AfterLen + 1.2f);
 			}
 		}
 	}
+}
+
+USoundBase* UKamraIntro::LineFor(const FText& Text) const
+{
+	const TOptional<FString> Namespace = FTextInspector::GetNamespace(Text);
+	const TOptional<FString> Key = FTextInspector::GetKey(Text);
+	if (!Namespace.IsSet() || !Key.IsSet())
+	{
+		return nullptr;
+	}
+	return LoadSound(FString::Printf(TEXT("VO_%s_%s"), *Namespace.GetValue(), *Key.GetValue()));
 }
 
 void UKamraIntro::Skip()
@@ -308,6 +331,15 @@ bool UKamraIntro::Draw(UCanvas* Canvas, float Dt)
 
 	// Advance through the plates.
 	PlateTime += Dt;
+	if (Current >= 0 && AfterAt >= 0.0f && !bAfterSpoken && PlateTime >= KamraIntroLocal::FadeIn + AfterAt)
+	{
+		bAfterSpoken = true;
+		if (AfterLine && Player.IsValid())
+		{
+			if (Voice) { Voice->Stop(); }
+			Voice = UGameplayStatics::SpawnSound2D(Player.Get(), AfterLine, 1.0f);
+		}
+	}
 	if (Current < 0)
 	{
 		if (PlateTime >= 0.0f) { BeginPlate(0); }
@@ -411,7 +443,9 @@ void UKamraIntro::DrawPlate(UCanvas* Canvas, float UIScale)
 		}
 		if (!Plate.Afterthought.IsEmpty())
 		{
-			const float Late = FMath::Clamp((PlateTime - FadeIn - PlateHold * 0.45f) / 1.5f, 0.0f, 1.0f);
+			const float Late = AfterAt >= 0.0f
+				? FMath::Clamp((PlateTime - FadeIn - AfterAt) / 0.8f, 0.0f, 1.0f)   // appears as it is spoken
+				: FMath::Clamp((PlateTime - FadeIn - PlateHold * 0.45f) / 1.5f, 0.0f, 1.0f);
 			KamraType::DrawCentred(Canvas, Plate.Afterthought.ToString(), W * 0.5f, Y + LineH * 0.8f,
 				FLinearColor(Dim.R, Dim.G, Dim.B, FMath::Min(Late, Out) * Weave), 1.25f * UIScale, KamraType::Italic, 20, false);
 		}

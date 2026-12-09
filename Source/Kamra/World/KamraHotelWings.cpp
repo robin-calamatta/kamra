@@ -1156,7 +1156,8 @@ FKamraHotelWingResult BuildHotelWings(const FKamraRuntimeBuilder& B, FKamraWaypo
 	Result.KnockLocations.Add(FVector(3850, -1150, 150));
 
 	// ---------------------------------------------------------------- Service, Laundry, Boiler
-	for (const float Y : { -250.0f, 0.0f, 250.0f })
+	// The lockers stand clear of the fuse box (Y -300).
+	for (const float Y : { 0.0f, 200.0f, 380.0f })
 	{
 		PropOr(TEXT("SM_Locker_Staff"), FVector(4290, Y, 0), 180.0f, false, FVector(50, 60, 190), TEXT("MI_Paint_Teal"));
 	}

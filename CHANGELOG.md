@@ -4,6 +4,8 @@
 
 ### Onboarding: the story you can see, a fuse box you can find (feature/onboarding)
 - **The game starts like a game:** pressing Play on the hotel now goes through the front door. You get a loading plate, the credits, another loading plate, then the title menu, and the backstory intro when you Check In. (`Kamra.EditorBoot 0` or `-KamraDirect` still drops you straight in for testing.)
+- **The intro is read aloud:** every plate, not only the letter, in the night manager's calm voice. Lines that come after a pause appear as they are spoken. The night cutscenes are voiced too.
+- **The fuse box is clear:** the staff locker that stood in front of it now stands further along the wall.
 - **Night cutscenes:** the first time Nights 2, 3, 4 and 5 begin, captioned plates tell you what happened the night before and what tonight asks. Esc skips them.
 - **Controls:** a Controls page in Guest Services (title and pause menu), keyboard and controller side by side. A controls panel appears when you arrive and fades away.
 - **What you carry:** a new pause-menu page. Tab / d-pad up still opens the list, and both now show how many fuses you have.

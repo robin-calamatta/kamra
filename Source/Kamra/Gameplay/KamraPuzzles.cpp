@@ -2,6 +2,8 @@
 
 #include "Gameplay/KamraPuzzles.h"
 
+#include "Engine/StaticMeshActor.h"
+#include "EngineUtils.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -140,6 +142,20 @@ void AKamraPuzzle::DressFuseBox()
 	};
 	Letters(LOCTEXT("FuseSign", "MAIN FUSES"), 40.0f, 11.0f, FColor(210, 160, 50));
 	Letters(LOCTEXT("FuseSign2", "DANGER - 440 V"), -42.0f, 7.0f, FColor(170, 30, 25));
+	// Nothing may stand in front of it: a staff locker built in the old spot is moved along the wall (maps built before the fix).
+	for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+	{
+		UStaticMeshComponent* Mesh = It->GetStaticMeshComponent();
+		const FString Name = (Mesh && Mesh->GetStaticMesh()) ? Mesh->GetStaticMesh()->GetName() : FString();
+		const UMaterialInterface* Paint = Mesh ? Mesh->GetMaterial(0) : nullptr;
+		const bool bLocker = Name.Contains(TEXT("Locker")) || (Paint && Paint->GetName().Contains(TEXT("Paint_Teal")));
+		const FVector At = It->GetActorLocation();
+		if (bLocker && FMath::Abs(At.X - GetActorLocation().X) < 90.0f && FMath::Abs(At.Y - GetActorLocation().Y) < 95.0f)
+		{
+			Mesh->SetMobility(EComponentMobility::Movable);
+			It->SetActorLocation(FVector(At.X, GetActorLocation().Y + 680.0f, At.Z)); // past the other lockers, short of the boiler door
+		}
+	}
 	Volume->SetBoxExtent(FVector(30.0f, 55.0f, 70.0f)); // the whole panel is the thing you use
 	RefreshFuseBox();
 

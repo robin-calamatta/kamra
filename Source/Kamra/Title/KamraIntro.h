@@ -12,6 +12,7 @@
 
 class UCanvas;
 class UAudioComponent;
+class USoundBase;
 class APlayerController;
 
 /** One plate of the intro. */
@@ -86,5 +87,11 @@ private:
 	/** Seconds into the closing black (negative = not closing yet). */
 	float Outro = -1.0f;
 	float Elapsed = 0.0f;
+	/** Seconds into the plate (after its fade-in) when the afterthought appears and is spoken; negative = the old timing. */
+	float AfterAt = -1.0f;
+	UPROPERTY(Transient) TObjectPtr<USoundBase> AfterLine;
+	bool bAfterSpoken = false;
+	/** The recorded line for a plate's text (VO_<namespace>_<key>), or null. */
+	USoundBase* LineFor(const FText& Text) const;
 	bool bRunning = false;
 };
