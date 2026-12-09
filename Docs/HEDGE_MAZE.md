@@ -117,9 +117,9 @@ Voss's plan says each patient's walk was "dressed with personal objects". Charlo
 The truth is never stated outright (the STORY.md rule). The bolt on your side and "you never come back" sit next to what Daniel did to Charlotte.
 
 ## Notes and limits
-- **Rebuild the map to see it.** The commandlet bakes the Walk into `L_Hotel`.
+- **It's in the map** (`L_Hotel` rebuilt 9 Dec with `KamraBuildDevMap`). Rebuild the map again after changing the code: the commandlet bakes the Walk into `L_Hotel`.
 - The Walk is open every night. The Night 3 expedition chapters (`KamraRun.cpp`, `KamraExpedition.cpp`) are still procedural rooms in `L_Expedition`. They are now open-air hedge rows, with doors where the old room doors were.
 - Mission state is not saved: dying or reloading resets the keepsakes and re-bolts the door. Solved locks and the phone call stay in the profile and the notebook.
 - **Adding the call as a document** means the notebook's "found" count (and the secret ending's "every document") now includes it.
-- **The voice line needs generating and importing:** `python Tools/Voice/make_voices.py`, then the usual audio import. Until then, the call shows as text only.
+- **Voiced:** `VO_KamraHedgeMaze_MazePhoneVoss` (the call) and `VO_KamraStory_DMazePhone` (the notebook entry read aloud), placeholder Kokoro voices from `Tools/Voice/make_voices.py`, imported to `/Game/Kamra/Audio/SFX`.
 - Hedges, tufts, iron and stone are instanced (`UInstancedStaticMeshComponent`) on one actor. About 1,500 hedge pieces cost a handful of draw calls and keep the map file small (16 GB machine).
