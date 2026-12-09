@@ -548,12 +548,44 @@ void AKamraBloodWriting::SetWords(const FText& InWords, float Size)
 {
 	Words = InWords;
 	LetterSize = Size;
-	Text->SetText(InWords);
-	Text->SetWorldSize(Size);
+	float Fitted = Size;
+	Text->SetText(FText::FromString(FString::Join(FitLines(InWords.ToString(), MaxWidth, MaxHeight, Fitted), TEXT("\n"))));
+	Text->SetWorldSize(Fitted);
 	if (HasActorBegunPlay())
 	{
 		BuildLetters();
 	}
+}
+
+TArray<FString> AKamraBloodWriting::FitLines(const FString& InWords, float MaxW, float MaxH, float& Size)
+{
+	// Break at the writer's own line breaks, then wrap words to the width; shrink the letters until it all fits.
+	TArray<FString> Given;
+	InWords.ParseIntoArray(Given, TEXT("\n"), false);
+	TArray<FString> Out;
+	for (int32 Attempt = 0; Attempt < 12; ++Attempt)
+	{
+		const int32 PerLine = FMath::Max(4, FMath::FloorToInt(MaxW / (Size * 0.78f)));
+		Out.Reset();
+		int32 Longest = 0;
+		for (const FString& Line : Given)
+		{
+			TArray<FString> WordsIn;
+			Line.ParseIntoArrayWS(WordsIn);
+			FString Current;
+			for (const FString& Word : WordsIn)
+			{
+				if (!Current.IsEmpty() && Current.Len() + 1 + Word.Len() > PerLine) { Out.Add(Current); Current.Reset(); }
+				Current = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+			}
+			Out.Add(Current);
+		}
+		for (const FString& L : Out) { Longest = FMath::Max(Longest, L.Len()); }
+		const bool bFits = Longest * Size * 0.78f <= MaxW && Out.Num() * Size * 1.35f <= MaxH;
+		if (bFits || Size <= 9.0f) { break; }
+		Size *= 0.88f;
+	}
+	return Out;
 }
 
 void AKamraBloodWriting::BuildLetters()
@@ -568,9 +600,9 @@ void AKamraBloodWriting::BuildLetters()
 		return; // no font: the plain text stays
 	}
 	Text->SetHiddenInGame(true);
-	TArray<FString> Lines;
-	Words.ToString().ParseIntoArray(Lines, TEXT("\n"), false);
-	const float Advance = LetterSize * 0.78f, LineH = LetterSize * 1.35f;
+	float Fitted = LetterSize;
+	const TArray<FString> Lines = FitLines(Words.ToString(), MaxWidth, MaxHeight, Fitted);
+	const float Advance = Fitted * 0.78f, LineH = Fitted * 1.35f;
 	const float Top = (Lines.Num() - 1) * LineH * 0.5f;
 	FRandomStream R(GetTypeHash(Words.ToString()));
 	for (int32 Row = 0; Row < Lines.Num(); ++Row)
@@ -585,9 +617,13 @@ void AKamraBloodWriting::BuildLetters()
 				continue;
 			}
 			// Each letter painted by hand: a little off the line, a little too big or too small, a little tilted.
-			const FVector At(0.3f + Col * 0.01f, Left + Col * Advance + R.FRandRange(-0.06f, 0.06f) * LetterSize, Top - Row * LineH + R.FRandRange(-0.08f, 0.08f) * LetterSize);
-			const float Scale = LetterSize * 1.25f / 100.0f * R.FRandRange(0.92f, 1.1f);
-			UStaticMeshComponent* Letter = FKamraNightmare::Part(this, GetRootComponent(), Quad, nullptr, At, FVector(Scale), FRotator(-90.0f, 0.0f, R.FRandRange(-7.0f, 7.0f)));
+			const FVector At(0.3f + Col * 0.01f, Left + Col * Advance + R.FRandRange(-0.06f, 0.06f) * Fitted, Top - Row * LineH + R.FRandRange(-0.08f, 0.08f) * Fitted);
+			const float Scale = Fitted * 1.25f / 100.0f * R.FRandRange(0.92f, 1.1f);
+			// The engine plane has U along its +X and V along its +Y, facing +Z: lay U along the reader's right (-Y),
+			// V downwards (-Z) and the face into the room (+X), then tilt each letter a little about the wall normal.
+			static const FQuat Upright = FRotationMatrix::MakeFromXY(FVector(0.0f, -1.0f, 0.0f), FVector(0.0f, 0.0f, -1.0f)).ToQuat();
+			const FQuat Tilt(FVector::ForwardVector, FMath::DegreesToRadians(R.FRandRange(-7.0f, 7.0f)));
+			UStaticMeshComponent* Letter = FKamraNightmare::Part(this, GetRootComponent(), Quad, nullptr, At, FVector(Scale), (Tilt * Upright).Rotator());
 			if (!Letter)
 			{
 				continue;

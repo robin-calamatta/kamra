@@ -75,6 +75,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
 	float CloseSenseRange = 220.0f;
 
+	/** With the player's torch off it can only make them out this close (line of sight still needed): switch off,
+	    get out of its sight and it loses you. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
+	float DarkSightRange = 450.0f;
+
+	/** How much slower it becomes aware of a player in the dark (torch off). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
+	float DarkAwarenessScale = 0.4f;
+
 	/** Seconds of clear sight at 0 m to become fully aware; grows with distance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stiltwalker|Senses")
 	float AwarenessTimeNear = 0.35f;

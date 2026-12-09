@@ -122,6 +122,8 @@ private:
 
 	/** The note in your pocket (top left), and noticing when it has rewritten itself. */
 	void DrawObjective();
+	/** The lift's brass panel (FKamraMenuPage::bLiftPanel). */
+	void DrawLiftPanel();
 	float ObjectiveTimer = 0.0f;
 	int32 ObjectiveStage = -1;
 	float ObjectiveFlash = 0.0f;

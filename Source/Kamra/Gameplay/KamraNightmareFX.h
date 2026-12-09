@@ -120,6 +120,11 @@ public:
 	/** The words (kept so the letters can be rebuilt when the level loads). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") FText Words;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float LetterSize = 28.0f;
+	/** The patch of wall it must stay inside (cm, centred on the actor): long words wrap, then the letters shrink to fit. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float MaxWidth = 190.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Writing") float MaxHeight = 80.0f;
+	/** Words wrapped and letter size fitted to MaxWidth x MaxHeight. */
+	static TArray<FString> FitLines(const FString& Words, float MaxWidth, float MaxHeight, float& InOutSize);
 	/** Letter quad orientation (set once, matching the engine plane's UVs). */
 	static constexpr float GlyphSwapUV = 0.0f;
 	static constexpr float GlyphFlipU = 0.0f;

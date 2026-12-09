@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Playtest notes: hiding, deaths, the bell, the lift, faces, snow and blood (feature/room313-mirrors-inventory)
+- **Hide in the dark:** with the torch off and out of their line of sight, the Stiltwalker and the choir lose you (the Stiltwalker sees only 4.5 m in the dark and grows suspicious more slowly).
+- **You always see what kills you:** the killer is found even when it is off-camera, lit in the face, turns to you and closes in while the camera shakes and narrows, then the fade.
+- **Ring the desk bell more than three times** and something comes out of the far corner and runs straight through you.
+- **Blood writing is upright** and always fits its own wall: long messages wrap and shrink instead of running round the corner.
+- **Key puzzles have hints:** after a minute stuck, a tip (then one a minute, three at most). A key on its right hook stops swinging and glows pale. Orme's note in 315 pairs each key with its hook.
+- **The lift has a real panel:** a brass plate with a floor dial and lit round buttons you move between.
+- **Faces with feelings:** the hotel's people look content or frightened; its creatures look wrong (`AS_Kamra_Face_Content/Scared/Scary`).
+- **Snow:** fine powder with the odd clump, gusts that sweep through in sheets, tumbling, and flakes that streak as they fall.
+- **Loading-screen blood:** new splatters with dark pooled centres, a drying rim, teardrop spatter, drips running down, and a dried-brown fade.
+- **Portraits** now hold the rendered faces of 13 of the cast (hair did not render; they read as bald).
+
 ### Room 313, mirrors, hands and the diary (feature/room313-mirrors-inventory)
 - **Room 313's valves are mounted:** a tiled panel on one wall with a copper pipe along it (brackets, risers to the ceiling) and four brass handwheels. Each wheel's bar stands up when open and lies flat when shut.
 - **The clue is in the grout, backwards:** under each valve, its setting is scratched mirror-wise into the tiles. A large mirror on the wall opposite reads it the right way round.

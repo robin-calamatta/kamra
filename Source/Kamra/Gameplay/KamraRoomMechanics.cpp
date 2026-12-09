@@ -65,6 +65,7 @@ namespace KamraChainLocal
 			FKamraStageDef Drain; Drain.Mode = EM::State;
 			Drain.Objective = LOCTEXT("313S1O", "Drain the bath: set the four valves the way the grout says (read it in the mirror)");
 			Drain.Intro = LOCTEXT("313S1I", "The water is up to your knees and still rising. On the tiled wall, four valves on a copper pipe, and under each one a word scratched through the grout, backwards. The mirror across the room reads it the right way round.");
+			Drain.Tip = LOCTEXT("313S1T", "Tip: stand at the mirror and read the grout in it, left to right. Each word belongs to the valve above it.");
 			Drain.bPipeBoard = true; // the clue is the grout under the valves (OPEN SHUT OPEN OPEN), not writing on a wall
 			Drain.Done = LOCTEXT("313S1D", "The pipe knocks, and coughs, and the water goes out of the room with a long sucking breath, all at once, towards the drain in the middle of the floor.");
 			for (int32 I = 0; I < 4; ++I)
@@ -141,6 +142,8 @@ namespace KamraChainLocal
 			Tags.Objective = LOCTEXT("315S2O", "Tag the three suitcases for the rooms that rang twice, once and last");
 			Tags.Intro = LOCTEXT("315S2I", "Three cases, three blank tags. The rooms that rang: twice, once, and last of all.");
 			Tags.Clue = LOCTEXT("315S2C", "TWICE . ONCE . LAST");
+			Tags.Tip = LOCTEXT("315S2T", "Tip: think back to the bells. 313 rang twice. 311 was the first to ring once. 312 rang last of all. Tag the cases in that order.");
+			Tags.bShowRight = true;
 			const TArray<FText> Rooms = Settings({ TEXT("311"), TEXT("312"), TEXT("313"), TEXT("314"), TEXT("316") });
 			Tags.Parts = { Setting(LOCTEXT("315Case1", "the first case"), TEXT("SM_Suitcase_Old"), Rooms, 2, KeyS), Setting(LOCTEXT("315Case2", "the second case"), TEXT("SM_Suitcase_Old"), Rooms, 0, KeyS),
 				Setting(LOCTEXT("315Case3", "the third case"), TEXT("SM_Suitcase_Old"), Rooms, 1, KeyS) };
@@ -149,7 +152,9 @@ namespace KamraChainLocal
 			FKamraStageDef Keys; Keys.Mode = EM::State;
 			Keys.Objective = LOCTEXT("315S3O", "Hang the master keys back where Orme kept them");
 			Keys.Intro = LOCTEXT("315S3I", "Four hooks, four keys on a ring. A note pinned above them in a careful hand.");
-			Keys.Clue = LOCTEXT("315S3C", "FIRE . KITCHEN\nWARD . ROOF");
+			Keys.Clue = LOCTEXT("315S3C", "RED - FIRE . IRON - KITCHEN\nWHITE TAG - WARD . BRASS - ROOF");
+			Keys.Tip = LOCTEXT("315S3T", "Tip: Orme's note pairs them. The red key on FIRE, the iron key on KITCHEN, the white-tagged key on WARD, the small brass key on ROOF. A key on its right hook stops swinging.");
+			Keys.bShowRight = true;
 			const TArray<FText> KeyNames = Settings({ TEXT("the red key"), TEXT("the iron key"), TEXT("the small brass key"), TEXT("the key with a white tag") });
 			Keys.Parts = { Setting(LOCTEXT("315Hook1", "the hook marked FIRE"), TEXT("SM_KeyRingLarge"), KeyNames, 0, KeyS, true), Setting(LOCTEXT("315Hook2", "the hook marked KITCHEN"), TEXT("SM_KeyRingLarge"), KeyNames, 1, KeyS, true),
 				Setting(LOCTEXT("315Hook3", "the hook marked WARD"), TEXT("SM_KeyRingLarge"), KeyNames, 3, KeyS, true), Setting(LOCTEXT("315Hook4", "the hook marked ROOF"), TEXT("SM_KeyRingLarge"), KeyNames, 2, KeyS, true) };
@@ -364,6 +369,8 @@ namespace KamraChainLocal
 			Hooks.Objective = LOCTEXT("328S1O", "Hang each guest's key on their room's hook");
 			Hooks.Intro = LOCTEXT("328S1I", "The key rack behind the desk, and the register open beside it. Every guest is in the register. None of the keys are on the hooks.");
 			Hooks.Clue = LOCTEXT("328S1C", "KELL 313 . VALE 314\nORME 315 . ASHBY 318");
+			Hooks.Tip = LOCTEXT("328S1T", "Tip: the register says who stayed where. Kell in 313, Vale in 314, Orme in 315, Ashby in 318. Turn each hook until it holds that guest's key; a key on its right hook stops swinging.");
+			Hooks.bShowRight = true;
 			const TArray<FText> Names = Settings({ TEXT("Ashby's key"), TEXT("Kell's key"), TEXT("Orme's key"), TEXT("Vale's key") });
 			Hooks.Parts = { Setting(LOCTEXT("328H313", "hook 313"), TEXT("SM_KeyCubbyWall"), Names, 1, KeyS, true), Setting(LOCTEXT("328H314", "hook 314"), NAME_None, Names, 3, KeyS, true),
 				Setting(LOCTEXT("328H315", "hook 315"), NAME_None, Names, 2, KeyS, true), Setting(LOCTEXT("328H318", "hook 318"), NAME_None, Names, 0, KeyS, true) };
@@ -584,6 +591,8 @@ void AKamraRoomChain::BeginStage(int32 Index)
 	OrderProgress = 0;
 	LastStepTime = -1000.0f;
 	WaitLeft = -1.0f;
+	StageTime = 0.0f;
+	TipsGiven = 0;
 	const FKamraStageDef* S = Current();
 	if (!S) { return; }
 	if (HasActorBegunPlay()) { Say(this, S->Intro, 8.0f); }
@@ -775,6 +784,13 @@ void AKamraRoomChain::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const FKamraStageDef* S = Current();
 	if (!S || bMemory) { return; }
+	// Stuck? A tip after a minute, then every minute, three times at most.
+	StageTime += DeltaSeconds;
+	if (!S->Tip.IsEmpty() && TipsGiven < 3 && StageTime > 60.0f + 60.0f * TipsGiven)
+	{
+		++TipsGiven;
+		Say(this, S->Tip, 12.0f);
+	}
 	// Wait: count while it walks about; move, and you start again.
 	if (S->Mode == EKamraStageMode::Wait && WaitLeft >= 0.0f)
 	{
@@ -937,7 +953,10 @@ void AKamraChainPart::Interact_Implementation(AActor* Interactor)
 		Setting = (Setting + 1) % States.Num();
 		Tag->SetText(Describe());
 		PoseSpoke();
-		AKamraHUD::ShowMessageFor(Interactor, Describe(), 2.5f);
+		const AKamraRoomChain* C = Chain.Get();
+		const FKamraStageDef* StageDef = (C && C->Def() && C->Def()->Stages.IsValidIndex(StageIndex)) ? &C->Def()->Stages[StageIndex] : nullptr;
+		const bool bRight = StageDef && StageDef->bShowRight && StageDef->Parts.IsValidIndex(PartIndex) && StageDef->Parts[PartIndex].Target == Setting;
+		AKamraHUD::ShowMessageFor(Interactor, bRight ? FText::Format(LOCTEXT("PartRight", "{0}. It settles, and stops swinging, as if it belongs there."), Describe()) : Describe(), 3.0f);
 	}
 	KamraChainLocal::Play(this, Sound);
 	Flash(0.4f);
@@ -951,7 +970,11 @@ void AKamraChainPart::Tick(float DeltaSeconds)
 	const bool bActive = C && !C->IsComplete() && C->Stage == StageIndex && !bDone;
 	FlashLeft = FMath::Max(0.0f, FlashLeft - DeltaSeconds);
 	// A faint glow on the things that matter now; a bright one when they are flashed.
-	const float Target = FlashLeft > 0.0f ? 14.0f : (bActive ? 0.6f + 0.3f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.0f) : 0.0f);
+	// With bShowRight, a part already set right sits still in a steady, paler light (the key that belongs there).
+	const FKamraStageDef* StageDef = (C && C->Def() && C->Def()->Stages.IsValidIndex(StageIndex)) ? &C->Def()->Stages[StageIndex] : nullptr;
+	const bool bRight = bActive && StageDef && StageDef->bShowRight && StageDef->Parts.IsValidIndex(PartIndex) && StageDef->Parts[PartIndex].Target == Setting;
+	const float Target = FlashLeft > 0.0f ? 14.0f : (bRight ? 2.2f : (bActive ? 0.6f + 0.3f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.0f) : 0.0f));
+	Glow->SetLightColor(bRight ? FLinearColor(0.75f, 1.0f, 0.7f) : FLinearColor(1.0f, 0.55f, 0.25f));
 	Glow->SetIntensity(Target);
 	Tag->SetVisibility(bActive);
 }

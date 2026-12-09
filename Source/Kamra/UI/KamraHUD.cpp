@@ -167,6 +167,11 @@ void AKamraHUD::DrawHUD()
 	if (Menu.IsOpen())
 	{
 		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 0.0f, 0.0f, Canvas->ClipX, Canvas->ClipY);
+		if (Menu.Top() && Menu.Top()->bLiftPanel)
+		{
+			DrawLiftPanel();
+			return;
+		}
 		const float UIScale = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
 		// Documents and conversations get a wider sheet, higher up.
 		const bool bReading = Menu.Top() && (!Menu.Top()->Body.IsEmpty() || Menu.Top()->Footer.ToString().Len() > 90);
@@ -174,6 +179,88 @@ void AKamraHUD::DrawHUD()
 		DrawMenuPanel(Canvas->ClipX * 0.5f - PanelW * 0.5f, Canvas->ClipY * (bReading ? 0.12f : 0.28f), PanelW,
 			FLinearColor(0.06f, 0.04f, 0.035f, 0.92f), TextColor, AccentColor, /*bCardStyle*/ false);
 	}
+}
+
+void AKamraHUD::DrawLiftPanel()
+{
+	FKamraMenuPage* Page = Menu.Top();
+	if (!Page || !Canvas) { return; }
+	const float S = FMath::Max(0.75f, Canvas->ClipY / 1080.0f);
+	TArray<int32> Buttons, Lines;
+	for (int32 I = 0; I < Page->Items.Num(); ++I)
+	{
+		if (!Page->Items[I].Visible()) { continue; }
+		(Page->Items[I].Button.IsEmpty() ? Lines : Buttons).Add(I);
+	}
+	const float W = 330.0f * S, Radius = 27.0f * S, Gap = 76.0f * S;
+	const float DialH = 150.0f * S, LinesH = Lines.Num() * 42.0f * S;
+	const float H = DialH + Buttons.Num() * Gap + LinesH + 70.0f * S;
+	const float X = Canvas->ClipX * 0.5f - W * 0.5f, Y = FMath::Max(30.0f * S, Canvas->ClipY * 0.5f - H * 0.5f);
+	const FLinearColor Brass(0.36f, 0.25f, 0.1f), BrassHi(0.55f, 0.4f, 0.17f), BrassDark(0.16f, 0.1f, 0.04f), Ivory(0.82f, 0.77f, 0.64f), Glow(1.0f, 0.68f, 0.3f);
+	// The plate: dark rim, brushed brass, a lighter bevel along the top, four screws.
+	DrawRect(BrassDark, X - 8.0f * S, Y - 8.0f * S, W + 16.0f * S, H + 16.0f * S);
+	DrawRect(Brass, X, Y, W, H);
+	for (int32 Band = 0; Band < 24; ++Band)
+	{
+		DrawRect(FLinearColor(1, 1, 1, 0.012f + 0.01f * (Band % 3)), X, Y + Band * H / 24.0f, W, H / 48.0f);
+	}
+	DrawRect(BrassHi * FLinearColor(1, 1, 1, 0.6f), X, Y, W, 4.0f * S);
+	for (const FVector2D Screw : { FVector2D(X + 16 * S, Y + 16 * S), FVector2D(X + W - 16 * S, Y + 16 * S), FVector2D(X + 16 * S, Y + H - 16 * S), FVector2D(X + W - 16 * S, Y + H - 16 * S) })
+	{
+		Canvas->K2_DrawPolygon(nullptr, Screw, FVector2D(6.0f * S), 12, BrassDark);
+		DrawLine(Screw.X - 4 * S, Screw.Y, Screw.X + 4 * S, Screw.Y, Brass, 1.5f * S);
+	}
+	// The dial: an arc of floor marks and a needle on the floor the car is at.
+	const FVector2D Hub(X + W * 0.5f, Y + DialH - 30.0f * S);
+	const float DialR = 92.0f * S;
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(DialR + 6.0f * S), 48, BrassDark);
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(DialR), 48, FLinearColor(0.78f, 0.72f, 0.58f));
+	DrawRect(Brass, Hub.X - DialR - 8.0f * S, Hub.Y + 2.0f * S, (DialR + 8.0f * S) * 2.0f, DialR + 8.0f * S); // only the top half shows
+	const int32 Storeys = FMath::Max(2, Page->DialStoreys);
+	for (int32 I = 0; I < Storeys; ++I)
+	{
+		const float A = PI - PI * (I + 0.5f) / Storeys;
+		const FVector2D Mark = Hub + FVector2D(FMath::Cos(A), -FMath::Sin(A)) * DialR * 0.74f;
+		const FString Label = I == 0 ? TEXT("G") : FString::FromInt(I);
+		const FVector2D Size = KamraType::Measure(Label, S * 0.7f, KamraType::Regular);
+		KamraType::Draw(Canvas, Label, Mark.X - Size.X * 0.5f, Mark.Y - Size.Y * 0.5f, BrassDark, S * 0.7f, KamraType::Regular, 0, false);
+	}
+	const float NeedleA = PI - PI * (FMath::Clamp(Page->DialStorey, 0, Storeys - 1) + 0.5f) / Storeys;
+	DrawLine(Hub.X, Hub.Y, Hub.X + FMath::Cos(NeedleA) * DialR * 0.86f, Hub.Y - FMath::Sin(NeedleA) * DialR * 0.86f, FLinearColor(0.12f, 0.05f, 0.03f), 3.0f * S);
+	Canvas->K2_DrawPolygon(nullptr, Hub, FVector2D(7.0f * S), 16, BrassDark);
+	const FString Title = Page->Title.ToString().ToUpper();
+	const FVector2D TitleSize = KamraType::Measure(Title, S * 0.62f, KamraType::Regular);
+	KamraType::Draw(Canvas, Title, X + W * 0.5f - TitleSize.X * 0.5f, Hub.Y + 10.0f * S, BrassDark, S * 0.62f, KamraType::Regular, 260, false);
+	// The buttons: ivory in brass rings, the chosen one lit from behind.
+	const int32 Selected = Page->Selected;
+	float RowY = Y + DialH + 24.0f * S;
+	for (const int32 Index : Buttons)
+	{
+		const FKamraMenuItem& Item = Page->Items[Index];
+		const bool bOn = Index == Selected;
+		const FVector2D C(X + 70.0f * S, RowY + Radius);
+		if (bOn) { Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 12.0f * S), 32, Glow * FLinearColor(1, 1, 1, 0.25f)); }
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 5.0f * S), 32, BrassDark);
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius + 2.0f * S), 32, BrassHi);
+		Canvas->K2_DrawPolygon(nullptr, C, FVector2D(Radius), 32, bOn ? Glow : Ivory);
+		const FString Face = Item.Button.ToString();
+		const FVector2D FaceSize = KamraType::Measure(Face, S * 0.95f, KamraType::Regular);
+		KamraType::Draw(Canvas, Face, C.X - FaceSize.X * 0.5f, C.Y - FaceSize.Y * 0.5f, BrassDark, S * 0.95f, KamraType::Regular, 0, false);
+		KamraType::Draw(Canvas, Item.Label.ToString(), X + 118.0f * S, C.Y - 13.0f * S, bOn ? FLinearColor(1.0f, 0.9f, 0.7f) : Ivory * FLinearColor(1, 1, 1, 0.8f), S * 0.68f, bOn ? KamraType::Regular : KamraType::Light, 30, false);
+		RowY += Gap;
+	}
+	// Under the panel: anything that is not a button (step back).
+	for (const int32 Index : Lines)
+	{
+		const bool bOn = Index == Selected;
+		const FString Label = Page->Items[Index].Label.ToString();
+		const FVector2D Size = KamraType::Measure(Label, S * 0.66f, KamraType::Light);
+		KamraType::Draw(Canvas, Label, X + W * 0.5f - Size.X * 0.5f, RowY + 6.0f * S, bOn ? Glow : Ivory * FLinearColor(1, 1, 1, 0.7f), S * 0.66f, bOn ? KamraType::Regular : KamraType::Light, 0, false);
+		RowY += 42.0f * S;
+	}
+	const FString Help = TEXT("Up / Down to choose    E / A to press    Esc / B to step back");
+	const FVector2D HelpSize = KamraType::Measure(Help, S * 0.55f, KamraType::Light);
+	KamraType::Draw(Canvas, Help, Canvas->ClipX * 0.5f - HelpSize.X * 0.5f, Y + H + 26.0f * S, TextColor * FLinearColor(1, 1, 1, 0.55f), S * 0.55f, KamraType::Light, 0, false);
 }
 
 void AKamraHUD::DrawObjective()

@@ -326,8 +326,12 @@ void AKamraLiftCar::OpenPanel()
 		? LOCTEXT("PanelBody4", "A walnut panel with a single brass lever. Above it, a dial whose needle points at a 4. There is no 4 on any panel upstairs.")
 		: LOCTEXT("PanelBody", "A walnut panel with a single brass lever and a dial: this car only ever goes between two floors.");
 	TWeakObjectPtr<AKamraLiftCar> Weak(this);
+	Page.bLiftPanel = true;
+	Page.DialStorey = Floor == EKamraFloor::WardC ? 4 : FMath::Max(0, Storey(Floor));
+	Page.DialStoreys = 5;
 	FKamraMenuItem Doors;
-	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "[ CLOSE DOORS ]") : LOCTEXT("OpenDoors", "[ OPEN DOORS ]");
+	Doors.Label = bOpenTarget ? LOCTEXT("CloseDoors", "Close the doors") : LOCTEXT("OpenDoors", "Open the doors");
+	Doors.Button = bOpenTarget ? LOCTEXT("CloseDoorsB", "><") : LOCTEXT("OpenDoorsB", "<>");
 	Doors.OnConfirm = [Weak]()
 	{
 		if (!Weak.IsValid()) { return; }
@@ -345,6 +349,7 @@ void AKamraLiftCar::OpenPanel()
 			if (Dest == Floor || !FindCar(this, Dest) || (Dest == EKamraFloor::Ground && Floor != EKamraFloor::Third)) { continue; }
 			FKamraMenuItem Button;
 			Button.Label = FloorName(Dest);
+			Button.Button = Storey(Dest) <= 0 ? LOCTEXT("ButtonG", "G") : FText::AsNumber(Storey(Dest));
 			Button.OnConfirm = [Weak, Dest]()
 			{
 				if (!Weak.IsValid()) { return; }
@@ -360,6 +365,7 @@ void AKamraLiftCar::OpenPanel()
 		const EKamraFloor Dest = Destination(Floor);
 		FKamraMenuItem Button;
 		Button.Label = FText::Format(LOCTEXT("TakeLift", "Pull the lever: {0}"), FloorName(Dest));
+		Button.Button = Dest == EKamraFloor::WardC ? LOCTEXT("Button4", "4") : (Storey(Dest) <= 0 ? LOCTEXT("ButtonG", "G") : FText::AsNumber(Storey(Dest)));
 		Button.OnConfirm = [Weak, Dest]()
 		{
 			if (!Weak.IsValid()) { return; }

@@ -64,6 +64,7 @@ private:
 	FTimerHandle FlowTimer;
 	FTimerHandle DeathTimer;
 	TWeakObjectPtr<AActor> DeathKiller;
+	TWeakObjectPtr<class UPointLightComponent> DeathFaceLight;
 	FRotator DeathStartRotation = FRotator::ZeroRotator;
 	float DeathElapsed = 0.0f;
 	int32 DeathBeat = 0;

@@ -15,6 +15,7 @@
 #include "Gameplay/KamraHidingSpot.h"
 #include "Interaction/KamraDoor.h"
 #include "Kamra.h"
+#include "KamraCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
@@ -449,6 +450,14 @@ bool AKamraStiltwalker::CanSeeTarget() const
 	{
 		return false;
 	}
+	// In the dark you are a shape among shapes: with the torch off it has to be close to see you.
+	if (const AKamraCharacter* Player = Cast<AKamraCharacter>(Target))
+	{
+		if (!Player->IsFlashlightOn() && Distance > DarkSightRange)
+		{
+			return false;
+		}
+	}
 	const bool bClose = Distance <= CloseSenseRange;
 	if (!bClose)
 	{
@@ -817,7 +826,9 @@ void AKamraStiltwalker::Think(float DeltaSeconds)
 	if (bSees && Pawn)
 	{
 		const float Distance = FVector::Dist(Pawn->GetActorLocation(), GetActorLocation());
-		Awareness = FMath::Min(1.0f, Awareness + AwarenessRate(Distance) * DeltaSeconds);
+		const AKamraCharacter* Player = Cast<AKamraCharacter>(Pawn);
+		const float Dark = (Player && !Player->IsFlashlightOn()) ? DarkAwarenessScale : 1.0f;
+		Awareness = FMath::Min(1.0f, Awareness + AwarenessRate(Distance) * Dark * DeltaSeconds);
 		LastKnownTargetLocation = Pawn->GetActorLocation();
 		TimeSinceSeen = 0.0f;
 	}

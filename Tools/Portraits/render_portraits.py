@@ -34,7 +34,11 @@ class Studio:
         os.makedirs(OUT, exist_ok=True)
         self.les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
         self.eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-        self.les.new_level("/Temp/KamraPortraitStudio")
+        # a fresh name each run: /Temp can still hold the last run's studio
+        import time
+        if not self.les.new_level(f"/Temp/KamraPortraitStudio_{int(time.time())}"):
+            log("new_level failed; using a blank map")
+            unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
         self.world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
         self.rt = unreal.RenderingLibrary.create_render_target2d(self.world, W, H, unreal.TextureRenderTargetFormat.RTF_RGBA8)
         self.capture_actor = self.eas.spawn_actor_from_class(unreal.SceneCapture2D, unreal.Vector(0, 0, 0))
@@ -80,6 +84,7 @@ class Studio:
             log(f"{name}: no blueprint, skipped")
             return False
         self.actor = self.eas.spawn_actor_from_class(cls, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0))
+        self.full_detail(name)
         comp = self.head()
         if not comp:
             log(f"{name}: no head socket, skipped")
@@ -106,6 +111,38 @@ class Studio:
         fill.point_light_component.set_cast_shadows(False)
         self.lights = [key, fill]
         return True
+
+    def full_detail(self, name):
+        # MetaHuman LOD sync picks the level of detail from the viewport; with only a scene capture it drops to the
+        # lowest LODs, where hair and eyebrows are switched off. Pin everything to LOD 0.
+        grooms = 0
+        for c in self.actor.get_components_by_class(unreal.ActorComponent):
+            cls = c.get_class().get_name()
+            if "LODSync" in cls:
+                for prop, val in (("forced_lod", 0), ("num_lods_to_sync", -1)):
+                    try:
+                        c.set_editor_property(prop, val)
+                    except Exception:
+                        pass
+                c.set_component_tick_enabled(False)
+            elif "Groom" in cls:
+                grooms += 1
+                for fn in ("set_forced_lod",):
+                    try:
+                        getattr(c, fn)(0)
+                    except Exception:
+                        pass
+                try:
+                    c.set_editor_property("lod_bias", 0)
+                except Exception:
+                    pass
+                c.set_visibility(True, False)
+            elif isinstance(c, unreal.SkinnedMeshComponent):
+                try:
+                    c.set_forced_lod(1)  # 1 = LOD 0 (0 means automatic)
+                except Exception:
+                    pass
+        log(f"{name}: {grooms} groom components pinned to LOD 0")
 
     def teardown(self):
         for l in self.lights:

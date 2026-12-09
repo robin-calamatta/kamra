@@ -54,6 +54,8 @@ struct KAMRA_API FKamraStageDef
 	float WaitSeconds = 0.0f;  // Wait mode
 	bool bHint = false;        // Pick mode: the right one makes a sound now and then (a giggle, a scratch)
 	FName HintSound;
+	FText Tip;                 // said if you are stuck: after a minute on the stage, then every minute (three times at most)
+	bool bShowRight = false;   // State mode: a part set right settles and glows steady (the keys on their hooks)
 	bool bPipeBoard = false;   // State mode: the parts sit in a row on a tiled board on one wall, each one's right setting
 	                           // scratched backwards in the grout under it, and a mirror across the room to read it in
 };
@@ -117,6 +119,8 @@ private:
 	void Remember();
 	void PlayOrder();
 	int32 OrderProgress = 0;
+	float StageTime = 0.0f;
+	int32 TipsGiven = 0;
 	float LastStepTime = -1000.0f;
 	float WaitLeft = -1.0f;
 	FVector WaitAt = FVector::ZeroVector;

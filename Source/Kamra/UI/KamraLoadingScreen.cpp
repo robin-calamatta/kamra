@@ -45,7 +45,7 @@ public:
 			T += R.FRandRange(0.22f, 0.55f);
 			S.Centre = FVector2f(R.FRandRange(0.06f, 0.94f), R.FRandRange(0.08f, 0.9f));
 			S.Size = Index % 4 == 0 ? R.FRandRange(0.38f, 0.55f) : R.FRandRange(0.12f, 0.3f);
-			S.Angle = R.FRandRange(0.0f, 2.0f * PI);
+			S.Angle = R.FRandRange(-0.22f, 0.22f); // nearly upright: the drips in the splatters run down the photograph
 			S.Brush = R.RandHelper(FMath::Max(1, Splats.Num()));
 			S.Shade = R.FRandRange(0.82f, 1.08f);
 			Placed.Add(S);
@@ -93,7 +93,7 @@ public:
 			const float Dry = FMath::Lerp(1.0f, 0.62f, FMath::Clamp(Since / 7.0f, 0.0f, 1.0f));
 			const float Px = S.Size * Size.Y * Swell;
 			const FVector2f At(S.Centre.X * Size.X - Px * 0.5f, S.Centre.Y * Size.Y - Px * 0.5f);
-			const FLinearColor Tint(S.Shade * Dry, Dry, Dry, 0.93f * FMath::Sqrt(Hit) * Alpha);
+			const FLinearColor Tint(S.Shade * Dry, Dry * FMath::Lerp(1.0f, 0.8f, 1.0f - Dry), Dry * FMath::Lerp(1.0f, 0.7f, 1.0f - Dry), 0.96f * FMath::Sqrt(Hit) * Alpha); // dries towards brown
 			FSlateDrawElement::MakeRotatedBox(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2f(Px, Px), FSlateLayoutTransform(At)),
 				Splats[S.Brush].Get(), ESlateDrawEffect::None, S.Angle, TOptional<FVector2f>(), FSlateDrawElement::RelativeToElement, Tint);
 		}

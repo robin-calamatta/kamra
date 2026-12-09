@@ -194,3 +194,13 @@ Robin's fix list after playing room 313.
   - Each portrait in a world takes the next sitter, starting from its seed.
   - The sculpted face remains as the fallback.
   - The MetaHumans are the project's own characters, so there is no third-party or AI imagery.
+
+## 9 Dec 2026: playtest notes (feature/room313-mirrors-inventory)
+- **Hiding:** `AKamraStiltwalker` has `DarkSightRange` (450) and `DarkAwarenessScale` (0.4) for when the player's torch is off. `AKamraChoir` also loses the player behind cover, or in the dark beyond 4.5 m while drifting. No new hiding system; darkness is the hiding place (keep it dark).
+- **Death camera:** `AKamraGameMode::HandlePlayerCaught` resolves a missing or self killer to the nearest creature within 15 m. `TickDeath` frames its head (from its bounds), lights its face, turns it to the player and brings it to 65 cm.
+- **Bell burst:** `AKamraHorrorDirector` counts "BellRung" events and, after the fourth, spawns an `AKamraHallwayFigure` at the farthest wall hit in front of the player and `Run`s it through them at 820 cm/s.
+- **Blood glyphs:** the engine plane has U along +X and V along +Y, so each letter quad is built with `FRotationMatrix::MakeFromXY((0,-1,0),(0,0,-1))`. `AKamraBloodWriting::FitLines` wraps and shrinks to `MaxWidth`/`MaxHeight`.
+- **Puzzle tips:** `FKamraStageDef::Tip` (said after 60 s, then every 60 s, at most three) and `bShowRight` (State mode: a part set right glows steady and says so).
+- **Lift panel:** `FKamraMenuPage::bLiftPanel` makes `AKamraHUD::DrawLiftPanel` draw it as a brass panel. Items with `Button` text are round buttons; the rest are lines under the plate. It is the same menu input, so pad and keyboard both work.
+- **Faces:** curve-only face animations (`Tools/MetaHuman/make_face_moods.py`, CTRL_expressions_*) are played in the face's DefaultSlot by `UKamraFigureVisualsSubsystem`. Creatures roll Scary (70%) or Scared; people roll Content or Scared.
+- **Portrait render:** it runs through `-ExecCmds="py <script>"` because `-ExecutePythonScript` quits the editor before it ticks. The studio level gets a fresh /Temp name each run.

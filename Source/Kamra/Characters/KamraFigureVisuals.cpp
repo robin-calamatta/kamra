@@ -4,6 +4,8 @@
 
 #include "Animation/AnimationAsset.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/AnimInstance.h"
+#include "TimerManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -439,6 +441,35 @@ void UKamraFigureVisualsSubsystem::Apply(UStaticMeshComponent* Component, FName 
 	}
 
 	PlayLoop(Entry, Visual, EMotion::Idle);
+
+	// A face to go with it: the hotel's people look content or frightened, its creatures look wrong
+	// (Tools/MetaHuman/make_face_moods.py; played in the face's DefaultSlot so the head still follows the body).
+	if (Face && !bOwnBody)
+	{
+		const FString Mesh = MeshName.ToString();
+		const bool bCreature = Mesh.Contains(TEXT("BathGhost")) || Mesh.Contains(TEXT("Drowned")) || Mesh.Contains(TEXT("Shear")) || Mesh.Contains(TEXT("Clown"))
+			|| Mesh.Contains(TEXT("Nurse")) || Mesh.Contains(TEXT("Stilt")) || Mesh.Contains(TEXT("Hollow")) || Mesh.Contains(TEXT("Familiar"));
+		const float Roll = Entry.Random.FRand();
+		const TCHAR* Mood = bCreature ? (Roll < 0.7f ? TEXT("Scary") : TEXT("Scared")) : (Roll < 0.5f ? TEXT("Content") : TEXT("Scared"));
+		const FString Path = FString::Printf(TEXT("/Game/Kamra/Characters/Anims/AS_Kamra_Face_%s.AS_Kamra_Face_%s"), Mood, Mood);
+		TWeakObjectPtr<USkeletalMeshComponent> WeakFace(Face);
+		auto Start = [WeakFace, Path]()
+		{
+			USkeletalMeshComponent* F = WeakFace.Get();
+			UAnimInstance* Instance = F ? F->GetAnimInstance() : nullptr;
+			UAnimSequenceBase* Expression = FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(Path)) ? LoadObject<UAnimSequenceBase>(nullptr, *Path) : nullptr;
+			if (Instance && Expression)
+			{
+				Instance->PlaySlotAnimationAsDynamicMontage(Expression, TEXT("DefaultSlot"), 0.6f, 0.6f, 1.0f, 100000);
+			}
+		};
+		if (UWorld* World = GetWorld())
+		{
+			FTimerHandle Handle;
+			World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(Start), 0.5f, false); // after the face's anim instance is up
+		}
+		UE_LOG(LogKamraFigures, Log, TEXT("Figure %s: %s face."), *Mesh, Mood);
+	}
 
 	for (const FKamraFigureAttachment& Attachment : Visual.Attachments)
 	{
