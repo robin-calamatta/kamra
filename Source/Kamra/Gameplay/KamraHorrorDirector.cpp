@@ -24,6 +24,8 @@
 #include "TimerManager.h"
 #include "UI/KamraHUD.h"
 
+#include "Title/KamraIntro.h"
+
 #define LOCTEXT_NAMESPACE "Kamra"
 
 namespace KamraDiscovery
@@ -185,7 +187,37 @@ void AKamraHorrorDirector::StartExpedition()
 			else if (Profile->GetProfile()->bCompletedSlice)
 			{
 				const int32 Stage = FKamraStory::Stage(this);
-				HUD->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+				// The first time each later night begins, a short cutscene says what happened and what tonight asks (Docs/INTRO.md).
+				const FName Seen(*FString::Printf(TEXT("NightCut_%d"), Stage));
+				const TArray<FKamraIntroPlate> Plates = UKamraIntro::NightPlates(Stage);
+				if (Plates.Num() > 0 && UKamraIntro::ShouldPlay() && !Profile->HasDiscovery(Seen))
+				{
+					Profile->RecordDiscovery(Seen);
+					Profile->Save();
+					if (AKamraCharacter* Character = Cast<AKamraCharacter>(Pawn)) { Character->SetControlLocked(true); }
+					TWeakObjectPtr<AKamraHUD> WeakNight(HUD);
+					TWeakObjectPtr<AKamraHorrorDirector> WeakThis(this);
+					HUD->PlayCutscene(Plates, [WeakNight, WeakThis, Stage]()
+					{
+						if (WeakThis.IsValid())
+						{
+							if (AKamraCharacter* Character = Cast<AKamraCharacter>(WeakThis->PlayerPawn())) { Character->SetControlLocked(false); }
+						}
+						if (!WeakNight.IsValid()) { return; }
+						WeakNight->FadeTo(1.0f, 0.0f);
+						WeakNight->FadeTo(0.0f, 4.0f);
+						WeakNight->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+						FTimerHandle Clear;
+						WeakNight->GetWorldTimerManager().SetTimer(Clear, FTimerDelegate::CreateWeakLambda(WeakNight.Get(), [WeakNight]()
+						{
+							if (WeakNight.IsValid()) { WeakNight->ShowCard(FText::GetEmpty(), FText::GetEmpty()); }
+						}), 6.0f, false);
+					});
+				}
+				else
+				{
+					HUD->ShowCard(FKamraStory::NightTitle(Stage), FKamraStory::NightSubtitle(Stage));
+				}
 			}
 			else
 			{
@@ -213,9 +245,9 @@ void AKamraHorrorDirector::StartExpedition()
 					{
 						if (WeakFolder.IsValid())
 						{
-							WeakFolder->ShowMessage(LOCTEXT("Controls", "F  torch      Shift  run      C  crouch      Q  throw      Tab  what you carry      Esc  pause"), 9.0f);
+							WeakFolder->ShowControlsHint(18.0f); // a panel of the keys that fades away (all of them: Pause > Guest Services > Controls)
 						}
-					}), 19.0f + OpeningSeconds, false);
+					}), 2.0f + OpeningSeconds, false);
 				}
 			}
 			TWeakObjectPtr<AKamraHUD> WeakHUD(HUD);

@@ -63,7 +63,10 @@ struct KAMRA_API FKamraMenu
 	static void MoveSelection(FKamraMenuPage& Page, int32 Direction);
 
 	/** Builds the shared "Guest Services" settings page. */
-	static FKamraMenuPage MakeSettingsPage(UKamraProfileSubsystem* Profile);
+	static FKamraMenuPage MakeSettingsPage(UKamraProfileSubsystem* Profile, FKamraMenu* Owner = nullptr);
+
+	/** The controls, keyboard and mouse beside controller (read-only). */
+	static FKamraMenuPage MakeControlsPage(FKamraMenu* Owner);
 };
 
 /** HUD base that owns a menu and draws it; the title and in-game HUDs style it differently. */

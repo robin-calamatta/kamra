@@ -3,6 +3,8 @@
 #include "Gameplay/KamraPuzzles.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Gameplay/KamraStoryActors.h"
@@ -59,6 +61,138 @@ void AKamraPuzzle::BeginPlay()
 	if (Kind == EKamraPuzzleKind::Telephone && DialMax.Num() == 0)
 	{
 		DialMax = { 9, 9, 9 };
+	}
+	if (Kind == EKamraPuzzleKind::FuseBox)
+	{
+		DressFuseBox();
+	}
+}
+
+void AKamraPuzzle::DressFuseBox()
+{
+	// The box stands on a wall; the corridor is towards -X of this actor (its front). Everything is added at run time,
+	// so the hotel map does not need rebuilding.
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	auto Mat = [](const TCHAR* Name) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Kamra/Materials/Surfaces/%s.%s"), Name, Name)); };
+	auto Part = [this](UStaticMesh* Mesh, const FVector& At, const FVector& SizeCm, UMaterialInterface* Material, const FRotator& Rot = FRotator::ZeroRotator) -> UStaticMeshComponent*
+	{
+		if (!Mesh) { return nullptr; }
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetupAttachment(GetRootComponent());
+		C->SetStaticMesh(Mesh);
+		C->SetRelativeLocationAndRotation(At, Rot);
+		C->SetRelativeScale3D(SizeCm / 100.0f);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (Material) { C->SetMaterial(0, Material); }
+		C->RegisterComponent();
+		return C;
+	};
+	// Hazard-yellow frame, a steel door, a black lever.
+	Part(Cube, FVector(14.0f, 0, 0), FVector(4.0f, 104.0f, 134.0f), Mat(TEXT("MI_Paint_Ochre")));
+	Part(Cube, FVector(11.0f, 0, -4.0f), FVector(3.0f, 86.0f, 106.0f), Mat(TEXT("MI_Steel_Brushed")));
+	Part(Cube, FVector(11.0f, 0, -60.0f), FVector(3.5f, 104.0f, 8.0f), Mat(TEXT("MI_Rubber_Black")));
+	Part(Cube, FVector(5.0f, 34.0f, 0.0f), FVector(6.0f, 6.0f, 40.0f), Mat(TEXT("MI_Rubber_Black")));
+	Part(Cylinder, FVector(3.0f, 34.0f, -22.0f), FVector(8.0f, 8.0f, 12.0f), Mat(TEXT("MI_Bakelite_Oxblood")), FRotator(0, 0, 90.0f));
+	// Three fuse windows: dark and empty, brass once you have found that fuse.
+	FuseWindows.Reset();
+	for (int32 I = 0; I < 3; ++I)
+	{
+		FuseWindows.Add(Part(Cylinder, FVector(8.0f, -30.0f + 22.0f * I, 22.0f), FVector(9.0f, 9.0f, 4.0f), Mat(TEXT("MI_Plastic_Black")), FRotator(90.0f, 0, 0)));
+	}
+	// The lamp: red while the power is off.
+	FuseBulb = Part(Sphere, FVector(7.0f, 0, 58.0f), FVector(7.0f, 7.0f, 7.0f), Mat(TEXT("MI_Emissive_Red")));
+	FuseLamp = NewObject<UPointLightComponent>(this);
+	FuseLamp->SetupAttachment(GetRootComponent());
+	FuseLamp->SetRelativeLocation(FVector(-14.0f, 0, 58.0f));
+	FuseLamp->SetIntensityUnits(ELightUnits::Candelas);
+	FuseLamp->SetIntensity(4.0f);
+	FuseLamp->SetAttenuationRadius(260.0f);
+	FuseLamp->SetLightColor(FLinearColor(1.0f, 0.08f, 0.04f));
+	FuseLamp->SetCastShadows(false);
+	FuseLamp->RegisterComponent();
+	// A caged work light above it, so it is found in the dark (a small pool, not a bright room).
+	Part(Sphere, FVector(-6.0f, 0, 96.0f), FVector(9.0f, 9.0f, 9.0f), Mat(TEXT("MI_Emissive_Bulb")));
+	if (UPointLightComponent* Work = NewObject<UPointLightComponent>(this))
+	{
+		Work->SetupAttachment(GetRootComponent());
+		Work->SetRelativeLocation(FVector(-30.0f, 0, 92.0f));
+		Work->SetIntensityUnits(ELightUnits::Candelas);
+		Work->SetIntensity(9.0f);
+		Work->SetAttenuationRadius(420.0f);
+		Work->SetLightColor(FLinearColor(1.0f, 0.72f, 0.42f));
+		Work->RegisterComponent();
+	}
+	// Stencilled lettering on the door.
+	auto Letters = [this](const FText& Text, float Z, float Size, const FColor& Colour)
+	{
+		UTextRenderComponent* T = NewObject<UTextRenderComponent>(this);
+		T->SetupAttachment(GetRootComponent());
+		T->SetRelativeLocationAndRotation(FVector(9.0f, 0, Z), FRotator(0, 180.0f, 0)); // reads from the corridor
+		T->SetHorizontalAlignment(EHTA_Center);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetWorldSize(Size);
+		T->SetTextRenderColor(Colour);
+		T->SetText(Text);
+		T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		T->RegisterComponent();
+	};
+	Letters(LOCTEXT("FuseSign", "MAIN FUSES"), 40.0f, 11.0f, FColor(210, 160, 50));
+	Letters(LOCTEXT("FuseSign2", "DANGER - 440 V"), -42.0f, 7.0f, FColor(170, 30, 25));
+	Volume->SetBoxExtent(FVector(30.0f, 55.0f, 70.0f)); // the whole panel is the thing you use
+	RefreshFuseBox();
+
+	// The first night: a plain note on the front desk says what to do and where (Docs/ONBOARDING.md).
+	if (PuzzleId == FName(TEXT("Power")) && !IsSolved() && GetWorld())
+	{
+		const FVector Desk(-330.0f, 70.0f, 0.0f);
+		FHitResult Hit;
+		FCollisionQueryParams Params(TEXT("PowerNote"), false, this);
+		const bool bTop = GetWorld()->LineTraceSingleByChannel(Hit, Desk + FVector(0, 0, 260.0f), Desk - FVector(0, 0, 20.0f), ECC_Visibility, Params);
+		const FVector At = (bTop ? Hit.ImpactPoint : Desk + FVector(0, 0, 105.0f)) + FVector(0, 0, 12.0f);
+		FActorSpawnParameters Spawn;
+		Spawn.bDeferConstruction = true;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (AKamraDocumentPickup* Note = GetWorld()->SpawnActor<AKamraDocumentPickup>(AKamraDocumentPickup::StaticClass(), FTransform(At), Spawn))
+		{
+			Note->DocumentId = TEXT("PowerNote");
+			Note->bStoreInFurniture = false;
+			Note->FinishSpawning(FTransform(At));
+			// A stub of candle beside it, so the paper is seen in the dark lobby.
+			UPointLightComponent* Glow = NewObject<UPointLightComponent>(Note);
+			Glow->SetupAttachment(Note->GetRootComponent());
+			Glow->SetRelativeLocation(FVector(0, 0, 30.0f));
+			Glow->SetIntensityUnits(ELightUnits::Candelas);
+			Glow->SetIntensity(2.5f);
+			Glow->SetAttenuationRadius(170.0f);
+			Glow->SetLightColor(FLinearColor(1.0f, 0.62f, 0.3f));
+			Glow->SetCastShadows(false);
+			Glow->RegisterComponent();
+		}
+	}
+}
+
+void AKamraPuzzle::RefreshFuseBox()
+{
+	if (Kind != EKamraPuzzleKind::FuseBox)
+	{
+		return;
+	}
+	const bool bOn = IsSolved();
+	const int32 Found = bOn ? 3 : AKamraFuse::FusesFound(this);
+	UMaterialInterface* Brass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kamra/Materials/Surfaces/MI_Brass.MI_Brass"));
+	for (int32 I = 0; I < FuseWindows.Num(); ++I)
+	{
+		if (FuseWindows[I] && I < Found && Brass) { FuseWindows[I]->SetMaterial(0, Brass); }
+	}
+	if (bOn)
+	{
+		if (FuseLamp) { FuseLamp->SetLightColor(FLinearColor(1.0f, 0.75f, 0.45f)); }
+		if (FuseBulb)
+		{
+			if (UMaterialInterface* Warm = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Kamra/Materials/Surfaces/MI_Emissive_Bulb.MI_Emissive_Bulb"))) { FuseBulb->SetMaterial(0, Warm); }
+		}
 	}
 }
 
@@ -329,8 +463,10 @@ void AKamraPuzzle::OpenFuseBox()
 			HUD->OpenMenu(Page);
 		}
 		Solve();
+		RefreshFuseBox();
 		return;
 	}
+	RefreshFuseBox();
 	Sound(WrongSound, 0.6f);
 	AKamraHUD::ShowMessageFor(this, FText::Format(LOCTEXT("FusesMissing", "{0} Three fuse holders, {1} of them filled. The rest of the fuses must be somewhere in the building."), Intro, Found), 6.0f);
 }

@@ -80,6 +80,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "HUD")
 	void OpenPauseMenu();
 
+	/** "What you carry": everything in your pockets, as a menu page (pause menu). */
+	void OpenCarriedPage();
+
+	/** The controls, as a quiet panel that fades away after Seconds (the start of a stay). */
+	UFUNCTION(BlueprintCallable, Category = "HUD")
+	void ShowControlsHint(float Seconds = 16.0f);
+
+	/** Plays captioned story plates over everything (the night cutscenes); OnDone runs when they end or are skipped. */
+	void PlayCutscene(const TArray<struct FKamraIntroPlate>& Plates, TFunction<void()> OnDone);
+
+	bool IsCutscenePlaying() const { return Cutscene != nullptr; }
+
+	/** Lines describing what you carry (items, then fuses for the box), for the inventory views. */
+	TArray<FString> CarriedLines() const;
+
 	/** Opens a menu page (pauses the game, takes menu input). */
 	void OpenMenu(const FKamraMenuPage& Page);
 
@@ -118,6 +133,11 @@ private:
 	void DrawFocusAndPrompt();
 	void DrawMessages();
 	void DrawInventory();
+	void DrawControlsHint();
+	UPROPERTY(Transient) TObjectPtr<class UKamraIntro> Cutscene;
+	TFunction<void()> CutsceneDone;
+	double ControlsHintStart = -1.0;
+	float ControlsHintSeconds = 0.0f;
 	void DrawShadowedText(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale = 1.0f);
 
 	/** The note in your pocket (top left), and noticing when it has rewritten itself. */

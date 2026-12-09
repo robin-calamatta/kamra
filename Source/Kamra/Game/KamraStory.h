@@ -22,7 +22,8 @@ struct KAMRA_API FKamraDocument
 	FText Body;
 	/** What it says when you read it again once the Fracture is deep (stage 3+). Empty = unchanged. */
 	FText Late;
-	/** -1: lies somewhere in the hotel (Location). 0..5: found in that story chapter's rooms. -2: any random room. */
+	/** -1: lies somewhere in the hotel (Location). 0..5: found in that story chapter's rooms. -2: any random room.
+	 *  -4: a practical note placed at run time (the power note on the front desk); not counted towards "all found". */
 	int32 Chapter = -1;
 	FVector Location = FVector::ZeroVector;
 };
@@ -51,6 +52,8 @@ struct KAMRA_API FKamraStory
 	/** The text to show for a document at the given stage (the late reading from stage 3). */
 	static FText DocumentText(const FKamraDocument& Doc, int32 Stage);
 	static FName DiscoveryName(FName DocId);
+	/** Marks a document the player has actually opened and read this stay (only these are listed in the notebook). */
+	static FName ReadName(FName DocId);
 
 	/** Evidence cards read differently the second time (stage 3+). */
 	static FText EvidenceSecondReading(const FGameplayTag& Tag);

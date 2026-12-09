@@ -201,6 +201,37 @@ void UKamraLoadingScreen::OpenLevel(const UObject* WorldContext, FName Level, co
 	Self->Begin(Level, Options);
 }
 
+void UKamraLoadingScreen::ShowPlate(const UObject* WorldContext, float Seconds)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	if (!Self || Self->Photos.Num() == 0 || !World->GetGameViewport() || !Self->PendingLevel.IsNone() || Self->Overlay.IsValid()
+		|| FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+	{
+		return;
+	}
+	const double Now = FPlatformTime::Seconds();
+	Self->ShowTime = Now;
+	Self->HideAt = Now + FMath::Max(0.5f, Seconds);
+	UTexture2D* Photo = Self->Photos[Self->Next++ % Self->Photos.Num()];
+	Self->PhotoBrush = KamraLoadingLocal::MakeBrush(Photo, FVector2D(1920.0, 1080.0));
+	Self->Overlay = SNew(SKamraLoadingWidget).Photo(Self->PhotoBrush).Splats(Self->SplatBrushes).StartTime(Now).Seed(FMath::Rand());
+	Self->AttachOverlay(World);
+	if (!Self->TickHandle.IsValid())
+	{
+		Self->TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(Self, &UKamraLoadingScreen::TickOverlay));
+	}
+}
+
+bool UKamraLoadingScreen::IsShowing(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
+	const UKamraLoadingScreen* Self = GI ? GI->GetSubsystem<UKamraLoadingScreen>() : nullptr;
+	return Self && (Self->Overlay.IsValid() || !Self->PendingLevel.IsNone());
+}
+
 void UKamraLoadingScreen::Begin(FName Level, const FString& Options)
 {
 	if (!PendingLevel.IsNone())

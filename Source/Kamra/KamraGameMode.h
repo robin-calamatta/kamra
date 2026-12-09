@@ -58,6 +58,9 @@ public:
 protected:
 	virtual void StartPlay() override;
 
+	/** A Play-in-editor start straight on the hotel goes through the title instead. True if it did. */
+	bool RedirectEditorStartToTitle();
+
 private:
 	bool bPlayerDead = false;
 	bool bEnding = false;

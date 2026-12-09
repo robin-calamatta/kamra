@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Onboarding: the story you can see, a fuse box you can find (feature/onboarding)
+- **The game starts like a game:** pressing Play on the hotel now goes through the front door. You get a loading plate, the credits, another loading plate, then the title menu, and the backstory intro when you Check In. (`Kamra.EditorBoot 0` or `-KamraDirect` still drops you straight in for testing.)
+- **Night cutscenes:** the first time Nights 2, 3, 4 and 5 begin, captioned plates tell you what happened the night before and what tonight asks. Esc skips them.
+- **Controls:** a Controls page in Guest Services (title and pause menu), keyboard and controller side by side. A controls panel appears when you arrive and fades away.
+- **What you carry:** a new pause-menu page. Tab / d-pad up still opens the list, and both now show how many fuses you have.
+- **The notebook only lists pages you have read.** It no longer shows pages that were only marked found.
+- **The power, made plain:** a note on the front desk says where the fuse box is and where the three fuses are. The fuse box is now hazard-yellow, lettered MAIN FUSES, with fuse windows that fill as you find fuses, a red lamp and a small work light. The guide walks you through it: note, fuses, box.
+
+
 ### The backstory intro (feature/intro-story)
 - **An intro before the hotel:** Check In now plays a short captioned intro (about 100 s) over the dark lobby. It covers the Bellwether in 1955, the Winter Ball and its forty-one guests, and the inquest's "boiler fire". Then comes the letter from "The Management", typed out (and read aloud once the voice lines are imported). It ends with one line about you. The drive up the pass follows, as before. Script: `Docs/INTRO.md`.
 - **Skip:** hold E / gamepad A for a second, or press Esc.

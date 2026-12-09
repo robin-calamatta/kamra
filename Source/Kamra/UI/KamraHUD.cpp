@@ -27,6 +27,8 @@
 #include "KamraGameMode.h"
 #include "Kismet/GameplayStatics.h"
 #include "Save/KamraProfile.h"
+#include "Gameplay/KamraPuzzles.h"
+#include "Title/KamraIntro.h"
 
 namespace KamraHUDLocal
 {
@@ -120,6 +122,21 @@ void AKamraHUD::DrawHUD()
 		return;
 	}
 
+	// A night's cutscene covers everything until it ends (Esc skips, or hold E / A).
+	if (Cutscene)
+	{
+		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f;
+		if (!Cutscene->Draw(Canvas, Dt))
+		{
+			Cutscene = nullptr;
+			DrawRect(FLinearColor::Black, 0, 0, Canvas->ClipX, Canvas->ClipY);
+			const TFunction<void()> Done = MoveTemp(CutsceneDone);
+			CutsceneDone = nullptr;
+			if (Done) { Done(); }
+		}
+		return;
+	}
+
 	if (!bGameplayUIHidden && !Menu.IsOpen())
 	{
 		DrawHidingOverlay();
@@ -129,6 +146,10 @@ void AKamraHUD::DrawHUD()
 		DrawObjective();
 	}
 	DrawMessages();
+	if (!bGameplayUIHidden && !Menu.IsOpen() && !bInventoryOpen)
+	{
+		DrawControlsHint();
+	}
 	if (bInventoryOpen && !Menu.IsOpen())
 	{
 		DrawInventory();
@@ -555,9 +576,14 @@ void AKamraHUD::OpenPauseMenu()
 	Settings.Label = LOCTEXT("GuestServicesItem", "Guest Services");
 	Settings.OnConfirm = [WeakThis, Profile]()
 	{
-		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile)); }
+		if (WeakThis.IsValid()) { WeakThis->Menu.Push(FKamraMenu::MakeSettingsPage(Profile, &WeakThis->Menu)); }
 	};
 	Page.Items.Add(Settings);
+
+	FKamraMenuItem Carried;
+	Carried.Label = LOCTEXT("CarriedItem", "What you carry");
+	Carried.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->OpenCarriedPage(); } };
+	Page.Items.Add(Carried);
 
 	FKamraMenuItem Notebook;
 	Notebook.Label = LOCTEXT("NotebookItem", "Your notebook");
@@ -606,8 +632,25 @@ void AKamraHUD::CloseMenu()
 	SyncOpenState();
 }
 
+void AKamraHUD::PlayCutscene(const TArray<FKamraIntroPlate>& Plates, TFunction<void()> OnDone)
+{
+	if (Plates.Num() == 0)
+	{
+		if (OnDone) { OnDone(); }
+		return;
+	}
+	Cutscene = NewObject<UKamraIntro>(this);
+	CutsceneDone = MoveTemp(OnDone);
+	Cutscene->StartPlates(GetOwningPlayerController(), Plates);
+}
+
 void AKamraHUD::HandlePauseInput()
 {
+	if (Cutscene && Cutscene->IsRunning())
+	{
+		Cutscene->Skip();
+		return;
+	}
 	if (Menu.IsOpen())
 	{
 		HandleMenuInput(EKamraMenuInput::Back);
@@ -754,6 +797,14 @@ void AKamraHUD::DrawInventory()
 	DrawShadowedText(LOCTEXT("InventoryTitle", "CARRIED").ToString(), X, Y, AccentColor, 1.3f * UIScale);
 	Y += 48.0f * UIScale;
 
+	// Fuses for the box are counted, not carried as items: list them too, so you can see how many you have.
+	const int32 Fuses = AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")) ? 0 : AKamraFuse::FusesFound(this);
+	if (Fuses > 0)
+	{
+		const FString FuseLine = FText::Format(LOCTEXT("InvFuses", "Ceramic fuses: {0} of 3  (for the fuse box, service corridor behind the ballroom)"), Fuses).ToString();
+		DrawShadowedText(FuseLine, X, Y, AccentColor, 0.85f * UIScale);
+		Y += KamraType::Measure(FuseLine, 0.85f * UIScale).Y + LineGap * 2.0f;
+	}
 	if (!Inventory || Inventory->GetItems().Num() == 0)
 	{
 		DrawShadowedText(LOCTEXT("InventoryEmpty", "Nothing.").ToString(), X, Y, TextColor, 1.0f * UIScale);
@@ -795,6 +846,98 @@ void AKamraHUD::DrawInventory()
 			DrawShadowedText(Desc, X + 16.0f * UIScale, Y, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.7f), 0.8f * UIScale);
 			Y += H + LineGap * 2.0f;
 		}
+	}
+}
+
+TArray<FString> AKamraHUD::CarriedLines() const
+{
+	TArray<FString> Lines;
+	const APawn* Pawn = GetOwningPawn();
+	const UKamraInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<UKamraInventoryComponent>() : nullptr;
+	const AKamraCharacter* Holder = Cast<AKamraCharacter>(Pawn);
+	const int32 Held = Holder ? Holder->GetHeldIndex() : INDEX_NONE;
+	if (Inventory)
+	{
+		for (int32 Index = 0; Index < Inventory->GetItems().Num(); ++Index)
+		{
+			const FKamraInventoryItem& Item = Inventory->GetItems()[Index];
+			FString Line = KamraHUDLocal::ItemName(Item);
+			if (Item.Quantity > 1) { Line += FString::Printf(TEXT("  x%d"), Item.Quantity); }
+			if (Item.bIsEvidence) { Line += TEXT("   (evidence)"); }
+			if (Index == Held) { Line += TEXT("   - in your hand"); }
+			if (!Item.Description.IsEmpty()) { Line += TEXT(": ") + Item.Description.ToString(); }
+			Lines.Add(Line);
+		}
+	}
+	const int32 Fuses = AKamraPuzzle::IsPuzzleSolved(this, TEXT("Power")) ? 0 : AKamraFuse::FusesFound(this);
+	if (Fuses > 0)
+	{
+		Lines.Add(FText::Format(LOCTEXT("CarriedFuses", "Ceramic fuses: {0} of 3. They go in the fuse box in the service corridor, through the door at the far end of the ballroom."), Fuses).ToString());
+	}
+	return Lines;
+}
+
+void AKamraHUD::OpenCarriedPage()
+{
+	const TArray<FString> Lines = CarriedLines();
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("CarriedTitle", "WHAT YOU CARRY");
+	Page.Body = Lines.Num() > 0 ? FText::FromString(FString::Join(Lines, TEXT("\n"))) : LOCTEXT("CarriedNothing", "Your pockets are empty.");
+	Page.Footer = LOCTEXT("CarriedFoot", "In the hotel: Tab or d-pad up shows this, and the wheel, [ ] or the bumpers choose what to hold.");
+	TWeakObjectPtr<AKamraHUD> WeakThis(this);
+	FKamraMenuItem Back;
+	Back.Label = LOCTEXT("CarriedBack", "Back");
+	Back.OnConfirm = [WeakThis]() { if (WeakThis.IsValid()) { WeakThis->Menu.Pop(); } };
+	Page.Items.Add(Back);
+	Menu.Push(Page);
+	SyncOpenState();
+}
+
+void AKamraHUD::ShowControlsHint(float Seconds)
+{
+	ControlsHintStart = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0;
+	ControlsHintSeconds = Seconds;
+}
+
+void AKamraHUD::DrawControlsHint()
+{
+	if (ControlsHintStart < 0.0 || !GetWorld())
+	{
+		return;
+	}
+	const float T = static_cast<float>(GetWorld()->GetRealTimeSeconds() - ControlsHintStart);
+	if (T > ControlsHintSeconds + 1.5f)
+	{
+		ControlsHintStart = -1.0;
+		return;
+	}
+	// In for a second, out over the last second and a half.
+	const float A = FMath::Clamp(T / 1.0f, 0.0f, 1.0f) * FMath::Clamp((ControlsHintSeconds + 1.5f - T) / 1.5f, 0.0f, 1.0f);
+	struct FRow { const TCHAR* Keys; FText What; };
+	const FRow Rows[] = {
+		{ bUsingGamepad ? TEXT("X") : TEXT("E"), LOCTEXT("HintUse", "use, open, read, take") },
+		{ bUsingGamepad ? TEXT("D-pad down") : TEXT("F"), LOCTEXT("HintTorch", "torch") },
+		{ bUsingGamepad ? TEXT("D-pad up") : TEXT("Tab"), LOCTEXT("HintInv", "what you carry") },
+		{ bUsingGamepad ? TEXT("L3") : TEXT("Shift"), LOCTEXT("HintRun", "run") },
+		{ bUsingGamepad ? TEXT("R3") : TEXT("C"), LOCTEXT("HintCrouch", "crouch") },
+		{ bUsingGamepad ? TEXT("RT") : TEXT("Q"), LOCTEXT("HintThrow", "throw") },
+		{ bUsingGamepad ? TEXT("Menu") : TEXT("Esc"), LOCTEXT("HintPause", "pause, notebook, controls") },
+	};
+	const float UIScale = Canvas->ClipY / 1080.0f;
+	const float Scale = 0.62f * UIScale * TextScale;
+	const float LineH = 30.0f * UIScale * TextScale * 0.62f + 8.0f * UIScale;
+	const float X = 48.0f * UIScale;
+	const float KeysW = 150.0f * UIScale * TextScale * 0.62f;
+	const float H = LineH * (UE_ARRAY_COUNT(Rows) + 1) + 24.0f * UIScale;
+	const float Y = Canvas->ClipY * 0.5f - H * 0.5f;
+	DrawRect(FLinearColor(0.02f, 0.015f, 0.015f, 0.6f * A), X - 20.0f * UIScale, Y - 14.0f * UIScale, KeysW + 420.0f * UIScale * TextScale * 0.62f, H);
+	DrawShadowedText(LOCTEXT("HintTitle", "CONTROLS").ToString(), X, Y, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, A), Scale);
+	float RowY = Y + LineH;
+	for (const FRow& Row : Rows)
+	{
+		DrawShadowedText(Row.Keys, X, RowY, FLinearColor(AccentColor.R, AccentColor.G, AccentColor.B, A), Scale);
+		DrawShadowedText(Row.What.ToString(), X + KeysW, RowY, FLinearColor(TextColor.R, TextColor.G, TextColor.B, 0.85f * A), Scale);
+		RowY += LineH;
 	}
 }
 

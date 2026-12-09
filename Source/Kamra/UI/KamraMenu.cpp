@@ -101,11 +101,57 @@ bool FKamraMenu::HandleInput(EKamraMenuInput Input)
 	return false;
 }
 
-FKamraMenuPage FKamraMenu::MakeSettingsPage(UKamraProfileSubsystem* Profile)
+FKamraMenuPage FKamraMenu::MakeControlsPage(FKamraMenu* Owner)
+{
+	FKamraMenuPage Page;
+	Page.Title = LOCTEXT("ControlsTitle", "CONTROLS");
+	Page.Footer = LOCTEXT("ControlsFooter", "Keyboard and mouse  /  controller.   Back to return.");
+	struct FRow { FText Action; const TCHAR* Keys; };
+	const FRow Rows[] = {
+		{ LOCTEXT("CMove", "Walk"), TEXT("W A S D  /  left stick") },
+		{ LOCTEXT("CLook", "Look"), TEXT("Mouse  /  right stick") },
+		{ LOCTEXT("CUse", "Use / read / take"), TEXT("E  /  X") },
+		{ LOCTEXT("CTorch", "Torch on / off"), TEXT("F  /  d-pad down") },
+		{ LOCTEXT("CRun", "Run"), TEXT("Shift  /  click left stick") },
+		{ LOCTEXT("CCrouch", "Crouch"), TEXT("C or Ctrl  /  click right stick") },
+		{ LOCTEXT("CJump", "Jump"), TEXT("Space  /  A") },
+		{ LOCTEXT("CInv", "Inventory"), TEXT("Tab  /  d-pad up") },
+		{ LOCTEXT("CHold", "Choose what to hold"), TEXT("Wheel or [ ]  /  bumpers") },
+		{ LOCTEXT("CEmpty", "Empty your hands"), TEXT("H  /  Y") },
+		{ LOCTEXT("CThrow", "Throw a bottle"), TEXT("Q  /  right trigger") },
+		{ LOCTEXT("CPause", "Pause / notebook"), TEXT("Esc or P  /  Menu") },
+		{ LOCTEXT("CSkip", "Skip a cutscene"), TEXT("Hold E or Esc  /  hold A") },
+	};
+	for (const FRow& Row : Rows)
+	{
+		FKamraMenuItem Item;
+		Item.Label = Row.Action;
+		const FText Keys = FText::FromString(Row.Keys);
+		Item.Value = [Keys]() { return Keys; };
+		Page.Items.Add(Item);
+	}
+	if (Owner)
+	{
+		FKamraMenuItem Back;
+		Back.Label = LOCTEXT("ControlsBack", "Back");
+		Back.OnConfirm = [Owner]() { Owner->Pop(); };
+		Page.Items.Add(Back);
+	}
+	return Page;
+}
+
+FKamraMenuPage FKamraMenu::MakeSettingsPage(UKamraProfileSubsystem* Profile, FKamraMenu* Owner)
 {
 	FKamraMenuPage Page;
 	Page.Title = LOCTEXT("GuestServices", "GUEST SERVICES");
 	Page.Footer = LOCTEXT("SettingsFooter", "Left / right to adjust.   Back to return.");
+	if (Owner)
+	{
+		FKamraMenuItem Controls;
+		Controls.Label = LOCTEXT("ControlsItem", "Controls");
+		Controls.OnConfirm = [Owner]() { Owner->Push(MakeControlsPage(Owner)); };
+		Page.Items.Add(Controls);
+	}
 	if (!Profile)
 	{
 		return Page;

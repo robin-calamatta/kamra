@@ -46,7 +46,13 @@ public:
 	/** Nominal running time in seconds (before voice stretching). */
 	static float NominalSeconds();
 
+	/** The short cutscene that opens a later night (Stage 1..4: Nights 2..5): what has happened, and why you are still here. */
+	static TArray<FKamraIntroPlate> NightPlates(int32 Stage);
+
 	void Start(APlayerController* InPlayer);
+
+	/** Plays any list of plates (the night cutscenes, in the hotel). */
+	void StartPlates(APlayerController* InPlayer, const TArray<FKamraIntroPlate>& InPlates);
 
 	/** Advances by Dt and draws over the whole canvas. Returns false once finished (the screen is left black). */
 	bool Draw(UCanvas* Canvas, float Dt);

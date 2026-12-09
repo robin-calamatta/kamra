@@ -94,6 +94,11 @@ FName FKamraStory::DiscoveryName(FName DocId)
 	return FName(*FString::Printf(TEXT("Doc_%s"), *DocId.ToString()));
 }
 
+FName FKamraStory::ReadName(FName DocId)
+{
+	return FName(*FString::Printf(TEXT("Read_%s"), *DocId.ToString()));
+}
+
 const TArray<FKamraDocument>& FKamraStory::Documents()
 {
 	static TArray<FKamraDocument> List;
@@ -113,6 +118,21 @@ const TArray<FKamraDocument>& FKamraStory::Documents()
 	};
 
 	// ---------------------------------------------------------------- The hotel and its grounds
+	{
+		// Left on the front desk for you (placed by the fuse box, AKamraPuzzle::DressFuseBox): what to do first, plainly.
+		FKamraDocument D;
+		D.Id = TEXT("PowerNote");
+		D.Title = LOCTEXT("DPowerT", "Note on the front desk");
+		D.Body = LOCTEXT("DPower", "MR MERCER - The power is off, and the lifts and the stair shutters will not run without it.
+
+The fuse box is in the SERVICE CORRIDOR: go through the ballroom to the door in the far wall, on the right by the bar. Inside, turn right. The box is beside the laundry door, painted yellow, MAIN FUSES on the front.
+
+The three main fuses were taken out. The spares are about the house: one sent up on the dumbwaiter in the KITCHEN, one in washing machine No. 3 in the LAUNDRY, one inside a book in the LIBRARY. Find all three, put them in the box and throw the lever.
+
+Mind the noise. - The Management");
+		D.Chapter = -4;
+		List.Add(D);
+	}
 	Hub(TEXT("Brochure"), LOCTEXT("DBroT", "Brochure, 1955 season"),
 		LOCTEXT("DBro", "THE BELLWETHER. The finest winter retreat in the country. Rest cures under the supervision of our resident physician, Dr. Elias Voss. 'Leave your troubles at the desk.' Guests are asked to observe the quiet hours of the east wing."),
 		LOCTEXT("DBroL", "THE BELLWETHER. Rest cures under the supervision of Dr. Elias Voss. 'Leave your troubles at the desk. We will keep them for you.' Patients are asked to observe the quiet hours."),
@@ -342,7 +362,7 @@ bool FKamraStory::AllDocumentsFound(const UObject* WorldContext)
 	}
 	for (const FKamraDocument& Doc : Documents())
 	{
-		if (!Profile->HasDiscovery(DiscoveryName(Doc.Id)))
+		if (Doc.Chapter != -4 && !Profile->HasDiscovery(DiscoveryName(Doc.Id)))
 		{
 			return false;
 		}

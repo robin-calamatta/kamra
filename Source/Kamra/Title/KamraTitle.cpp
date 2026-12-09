@@ -260,7 +260,7 @@ void AKamraTitleHUD::OpenCard()
 	{
 		if (WeakThis.IsValid())
 		{
-			FKamraMenuPage Settings = FKamraMenu::MakeSettingsPage(Profile);
+			FKamraMenuPage Settings = FKamraMenu::MakeSettingsPage(Profile, &WeakThis->Menu);
 			WeakThis->Menu.Push(Settings);
 		}
 	};
@@ -321,7 +321,12 @@ bool AKamraTitleHUD::HandleMenuInput(EKamraMenuInput Input)
 	if (!KamraTitleLocal::GCreditsShown)
 	{
 		KamraTitleLocal::GCreditsShown = true;
+		UKamraLoadingScreen::ShowPlate(this, 2.5f);
 		return true;
+	}
+	if (UKamraLoadingScreen::IsShowing(this) && !(Intro && Intro->IsRunning()))
+	{
+		return true; // the plate is up: the menu waits for it
 	}
 	if (Intro && Intro->IsRunning())
 	{
@@ -485,6 +490,8 @@ void AKamraTitleHUD::DrawHUD()
 		{
 			KamraTitleLocal::GCreditsShown = true;
 			FadeAlpha = 1.0f;
+			// The boot: credits, a loading plate while the night desk settles, then the menu.
+			UKamraLoadingScreen::ShowPlate(this, 3.5f);
 		}
 		return;
 	}

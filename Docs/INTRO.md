@@ -85,3 +85,24 @@ microphone: the voice of the night manager the player will meet at the front des
 - Reduce Motion: nothing in the intro moves the camera; the title scene's drift already obeys the setting.
 - Audio used (all existing): `SFX_Blizzard_Exterior_Loop`, `MUS_Ballroom_Waltz_Loop`, `SFX_Clock_Tick_Loop`,
   `SFX_Typewriter_Key`.
+
+## The nights (cutscenes in the hotel)
+
+The first time each later night begins (stages 1-4: Nights 2-5), the same plate player (`UKamraIntro::NightPlates`,
+drawn by `AKamraHUD::PlayCutscene`) shows a short cutscene before the night's title card: what the last night did, and
+what tonight asks. Seen once per new story (discovery `NightCut_<stage>`); Esc skips, or hold E / A. Same rule as
+above: nothing says what is true.
+
+| Night | Plates |
+|---|---|
+| 2 The Occupants | The power came back, 312 opened and let you out ("You do not remember going to bed"). 15 December: the road is gone, the desk phone has no line ("It rang twice in the night anyway"). The boiler is cold; someone plays the same bars on the ballroom piano ("He says you asked for them"). |
+| 3 The Labyrinth | The heating knocks; the man at the piano never turns; the caretaker calls you Danny ("You never told him your name"). The generator failed, every clock stopped at 3:17, the backup is beyond the maze ("something is cutting"). |
+| 4 The Institution | The photograph of yourself, still warm. The notebook's pages have changed; the desk looks like a nurses' station. The note says Return to Room 312 ("The note you left in 312 says: do not go to Room 312"). |
+| 5 The Last Check-In | The crew is due; seven pieces on the board, all about you. The guests in a line at the desk; a little girl with no coat on in the snow ("Mr Mercer, your room is ready"). |
+
+## Getting there from the editor
+
+Pressing Play on `L_Hotel` used to start inside the hotel and skip all of this. A direct editor start on the hotel
+now goes through the game's own front door: a loading plate, the title (credits, a loading plate, the menu), and the
+intro on Check In. To drop straight into the hotel while developing: `Kamra.EditorBoot 0` in the console before
+Play, or `-KamraDirect` on the command line. Automated runs (autoplay, photo tour, -unattended) are not redirected.

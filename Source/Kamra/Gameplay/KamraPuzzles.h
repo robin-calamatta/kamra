@@ -84,6 +84,13 @@ private:
 	void OpenMelody();
 	void OpenTelephone();
 	void OpenFuseBox();
+	/** Makes the fuse box impossible to miss: a hazard-yellow frame, MAIN FUSES lettering, three fuse windows, a lever, a red lamp, a caged work light. */
+	void DressFuseBox();
+	/** The fuse windows show what you have found; the lamp turns from red to a steady warm light once the power is on. */
+	void RefreshFuseBox();
+	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> FuseLamp;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> FuseBulb;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> FuseWindows;
 	void Solve();
 	void Sound(FName Name, float Vol = 0.8f) const;
 	void Refresh();

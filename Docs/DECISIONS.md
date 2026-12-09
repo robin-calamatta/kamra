@@ -182,3 +182,12 @@ Robin asked for "some type of a back story when you enter the game with a little
 - **Tells only the public story.** Nothing about the asylum, Ward C or Charlotte is stated (the STORY.md rule). It only plants the date (14 December), Voss's voice and the "almost".
 - **Skippable:** hold E / gamepad A (or Enter) for 1 s, or press Esc / B. It is skipped automatically in autoplay, the photo tour, `-unattended` and with `-NoIntro`.
 - **New files only, plus a small hook in `Title/KamraTitle.*`**, to stay clear of the HUD and character files being edited on other branches. The voice lines are added to `Tools/Voice/make_voices.py` (`VO_KamraIntro_L1..L3`). They are generated (Kokoro, placeholder like the rest) and imported.
+
+## 2026-12-08 — Onboarding (feature/onboarding)
+
+Robin could not see the backstory, the controls, the inventory or how to start the fuse hunt.
+- **Editor Play on L_Hotel goes through the title.** The cause of "no backstory": `EditorStartupMap` is `L_Hotel`, so Play skipped the title and intro. Changing `Config/DefaultEngine.ini` needs Robin's OK, so `AKamraGameMode::StartPlay` redirects a direct PIE start on the hotel to `L_Title` instead. Opt out with `Kamra.EditorBoot 0` or `-KamraDirect`. Automated runs are never redirected.
+- **The notebook tracks "read", not "found".** `Doc_<id>` (found) still drives game logic. A new `Read_<id>` is written only when the player opens a page, and only those are listed. This stops QA shortcuts and earlier stays from filling the notebook.
+- **The fuse box is dressed at run time** (`AKamraPuzzle::DressFuseBox`), not in the map builder, so no `L_Hotel` rebuild is needed. The lights are small (2.5-9 cd) to keep the corridor dark.
+- **The power note is a chapter -4 document:** placed at run time and not counted for the secret ending, so solving the power without reading it can't lock that ending.
+- **Night cutscenes reuse the intro's plate player** (`UKamraIntro::NightPlates`) and are shown once per new story.

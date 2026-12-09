@@ -23,6 +23,8 @@
 #include "EngineUtils.h"
 #include "Debug/KamraAutoplay.h"
 #include "Debug/KamraPhotoTour.h"
+#include "HAL/IConsoleManager.h"
+#include "Title/KamraIntro.h"
 
 #define LOCTEXT_NAMESPACE "Kamra"
 
@@ -33,8 +35,41 @@ AKamraGameMode::AKamraGameMode()
 	DeathSting = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Kamra/Audio/SFX/SFX_Death_Sting.SFX_Death_Sting")));
 }
 
+namespace KamraGameModeLocal
+{
+	TAutoConsoleVariable<int32> CVarEditorBoot(TEXT("Kamra.EditorBoot"), 1,
+		TEXT("1: pressing Play in the editor on the hotel goes through the game's own start (credits, loading plate, title menu, intro). 0: straight into the hotel."));
+}
+
+bool AKamraGameMode::RedirectEditorStartToTitle()
+{
+	// Play in the editor on L_Hotel used to drop you straight into the hotel, skipping the credits, the title menu and the
+	// backstory intro. A direct editor start now goes through the front door like the real game. Anything that came
+	// through the game (OpenLevel marks the stay), automated runs, -KamraDirect and Kamra.EditorBoot 0 stay where they are.
+	UWorld* World = GetWorld();
+	UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr;
+	if (!World || !World->IsPlayInEditor() || !Run || Run->bStayChecked || KamraGameModeLocal::CVarEditorBoot.GetValueOnGameThread() == 0
+		|| FParse::Param(FCommandLine::Get(), TEXT("KamraDirect")) || !UKamraIntro::ShouldPlay()
+		|| !FPackageName::DoesPackageExist(TitleLevel.ToString()))
+	{
+		return false;
+	}
+	const FString Map = UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	if (!Map.EndsWith(TEXT("/L_Hotel")))
+	{
+		return false;
+	}
+	UE_LOG(LogKamra, Display, TEXT("Editor start on the hotel: going through the title first (Kamra.EditorBoot 0 or -KamraDirect to skip)."));
+	UKamraLoadingScreen::OpenLevel(this, TitleLevel);
+	return true;
+}
+
 void AKamraGameMode::StartPlay()
 {
+	if (RedirectEditorStartToTitle())
+	{
+		return; // nothing in the hotel begins play; the loading plate covers it until the title is in
+	}
 	Super::StartPlay();
 	GetWorld()->SpawnActor<AKamraFearDirector>(AKamraFearDirector::StaticClass(), FTransform::Identity);
 	if (UKamraRunSubsystem* Run = GetGameInstance() ? GetGameInstance()->GetSubsystem<UKamraRunSubsystem>() : nullptr)

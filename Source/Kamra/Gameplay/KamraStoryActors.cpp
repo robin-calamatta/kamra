@@ -127,8 +127,9 @@ void KamraReadDocument(const UObject* WorldContext, FName DocumentId)
 	}
 	const int32 Stage = FKamraStory::Stage(WorldContext);
 	const FName Key = FKamraStory::DiscoveryName(DocumentId);
-	const bool bNew = !Profile->HasDiscovery(Key);
+	const bool bNew = !Profile->HasDiscovery(FKamraStory::ReadName(DocumentId));
 	Profile->RecordDiscovery(Key);
+	Profile->RecordDiscovery(FKamraStory::ReadName(DocumentId)); // you have read it: now it is in the notebook
 
 	FKamraMenuPage Page;
 	Page.Title = Doc->Title;
@@ -172,7 +173,8 @@ void KamraOpenNotebook(const UObject* WorldContext)
 	int32 Found = 0;
 	for (const FKamraDocument& Doc : FKamraStory::Documents())
 	{
-		if (!Profile->HasDiscovery(FKamraStory::DiscoveryName(Doc.Id)))
+		// Only what you have opened and read yourself (not what a QA shortcut or an earlier stay marked as found).
+		if (!Profile->HasDiscovery(FKamraStory::ReadName(Doc.Id)))
 		{
 			continue;
 		}
@@ -183,7 +185,7 @@ void KamraOpenNotebook(const UObject* WorldContext)
 		Line.OnConfirm = [Weak, Id]() { if (Weak.IsValid()) { KamraReadDocument(Weak.Get(), Id); } };
 		Page.Items.Add(Line);
 	}
-	Page.Footer = FText::Format(LOCTEXT("NotebookFoot", "{0} of {1} found. Some of them read differently, later."), Found, FKamraStory::Documents().Num());
+	Page.Footer = FText::Format(LOCTEXT("NotebookFoot", "{0} of {1} pages read. Some of them read differently, later."), Found, FKamraStory::Documents().Num());
 	Page.Items.Add(StoryBackItem(WorldContext, LOCTEXT("Close", "Close the notebook")));
 	StoryShowPage(WorldContext, Page);
 }

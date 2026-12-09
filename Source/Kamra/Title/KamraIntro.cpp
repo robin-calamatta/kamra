@@ -103,6 +103,66 @@ TArray<FKamraIntroPlate> UKamraIntro::Plates()
 	return P;
 }
 
+TArray<FKamraIntroPlate> UKamraIntro::NightPlates(int32 Stage)
+{
+	// Docs/INTRO.md, "The nights". Each tells what the last night did and what tonight asks; none says what is true.
+	TArray<FKamraIntroPlate> P;
+	auto Add = [&P](const FText& Dateline, const FText& Body, const FText& After, float Hold, FName Cue)
+	{
+		FKamraIntroPlate Plate;
+		Plate.Dateline = Dateline;
+		Plate.Body = Body;
+		Plate.Afterthought = After;
+		Plate.Hold = Hold;
+		Plate.Cue = Cue;
+		P.Add(Plate);
+	};
+	switch (Stage)
+	{
+	case 1:
+		Add(LOCTEXT("N1D1", "THE FIRST NIGHT"),
+			LOCTEXT("N1P1", "The power came back. The lifts ran. Room 312 opened for you, and something behind its walls let you out again."),
+			LOCTEXT("N1A1", "You do not remember going to bed."), 7.0f, NAME_None);
+		Add(LOCTEXT("N1D2", "15 DECEMBER 1978"),
+			LOCTEXT("N1P2", "In the morning the pass road is gone under the snow. The telephone at the front desk has no line."),
+			LOCTEXT("N1A2", "It rang twice in the night anyway."), 7.0f, TEXT("Cut"));
+		Add(FText::GetEmpty(),
+			LOCTEXT("N1P3", "The boiler is cold. And somewhere in the ballroom, someone is playing the piano: the same few bars, over and over. The hotel is meant to be empty."),
+			LOCTEXT("N1A3", "The night manager has keys for you. He says you asked for them."), 8.0f, TEXT("Waltz"));
+		break;
+	case 2:
+		Add(LOCTEXT("N2D1", "16 DECEMBER 1978"),
+			LOCTEXT("N2P1", "The heating knocks in the pipes again. The man at the piano never turns round. The caretaker in the boiler room calls you Danny."),
+			LOCTEXT("N2A1", "You never told him your name."), 8.0f, NAME_None);
+		Add(FText::GetEmpty(),
+			LOCTEXT("N2P2", "Tonight the generator failed. Every clock in the building stopped at 3:17. The backup is in a shed beyond the maze behind the hotel."),
+			LOCTEXT("N2A2", "Out in the hedges, something is cutting."), 8.0f, TEXT("Cut"));
+		break;
+	case 3:
+		Add(LOCTEXT("N3D1", "17 DECEMBER 1978"),
+			LOCTEXT("N3P1", "You came back out of the maze with a photograph of yourself, standing in front of this hotel. It was still warm."),
+			LOCTEXT("N3A1", "You do not remember it being taken."), 8.0f, TEXT("Cut"));
+		Add(FText::GetEmpty(),
+			LOCTEXT("N3P2", "The pages in your notebook do not say what they said. When you are not looking at it, the front desk looks like a nurses' station."),
+			FText::GetEmpty(), 7.0f, NAME_None);
+		Add(FText::GetEmpty(),
+			LOCTEXT("N3P3", "The note in your pocket has rewritten itself. It says: Return to Room 312."),
+			LOCTEXT("N3A3", "The note you left in 312 says: do not go to Room 312."), 8.0f, TEXT("Quiet"));
+		break;
+	case 4:
+		Add(LOCTEXT("N4D1", "18 DECEMBER 1978   ·   THE LAST NIGHT"),
+			LOCTEXT("N4P1", "The crew is due in the morning. Seven pieces are on the board in the lobby, and they all seem to be about you."),
+			FText::GetEmpty(), 8.0f, TEXT("Waltz"));
+		Add(FText::GetEmpty(),
+			LOCTEXT("N4P2", "The guests are waiting at the front desk, in a line, very still. Outside, in the snow, a little girl with no coat on is looking up at the windows."),
+			LOCTEXT("N4A2", "Mr Mercer, your room is ready."), 9.0f, TEXT("Cut"));
+		break;
+	default:
+		break;
+	}
+	return P;
+}
+
 bool UKamraIntro::ShouldPlay()
 {
 	const FString Cmd(FCommandLine::Get());
@@ -144,8 +204,13 @@ UAudioComponent* UKamraIntro::PlayLoop(const TCHAR* Name, float Volume, float Fa
 
 void UKamraIntro::Start(APlayerController* InPlayer)
 {
+	StartPlates(InPlayer, Plates());
+}
+
+void UKamraIntro::StartPlates(APlayerController* InPlayer, const TArray<FKamraIntroPlate>& InPlates)
+{
 	Player = InPlayer;
-	List = Plates();
+	List = InPlates;
 	Current = -1;
 	PlateTime = -KamraIntroLocal::Lead;
 	Elapsed = 0.0f;
