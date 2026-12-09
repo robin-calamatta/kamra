@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### The figures: calm, reaching, never twice, here and gone (feature/figures-rework)
+- **Calm:** the hotel's people stand still with their arms at their sides and walk calmly. No more hunched shambling, limping or drunken swaying.
+- **Reaching:** when something runs at you, or walks at you up close, its arms reach out for you.
+- **Nobody twice:** the guests, staff, bathers, the drowned and the nurses each have their own face and body, and no two in view are alike. Someone who comes back looks different: other skin, other eyes, other clothes, other wounds.
+- **Dead faces:** milky, bloodshot or black eyes, sunken sockets, grey and drowned skin, and new expressions: agony, a too-wide grin, a slack lopsided jaw, a silent scream, a glare.
+- **Voices:** every figure has its own voice. It says something when it first sees you, breathes and whispers when you are close, and calls out as it comes for you.
+- **Doors:** figures no longer show through closed doors, and they no longer stand in doorways. Whatever stops in one moves on after a few seconds.
+- **Here and gone:** look at a figure, look away, and it is gone. Look back later and it may be there again, closer. None stays for long.
+
 ### Onboarding: the story you can see, a fuse box you can find (feature/onboarding)
 - **The game starts like a game:** pressing Play on the hotel now goes through the front door. You get a loading plate, the credits, another loading plate, then the title menu, and the backstory intro when you Check In. (`Kamra.EditorBoot 0` or `-KamraDirect` still drops you straight in for testing.)
 - **The intro is read aloud:** every plate, not only the letter, in the night manager's calm voice. Lines that come after a pause appear as they are spoken. The night cutscenes are voiced too.

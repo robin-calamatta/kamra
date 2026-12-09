@@ -169,6 +169,52 @@ def game_lines():
 
 LINES += game_lines()
 
+# The figures (Characters/KamraFigureVisuals.cpp): every body in the cast has its own voice. Notice = the first time it
+# sees you, close; Chase = coming for you; Idle = breath, a hum, a whisper when you are near. File names are
+# VO_KamraFigure_<Voice>_<Kind><n>; the figure system finds them by name, no captions (sounds, not dialogue).
+F = 'KamraFigure'
+FIGURE_LINES = {
+    'Porter': ('fig_porter', {
+        'Notice1': "Front. Front, please. Your bags, sir.", 'Notice2': "You're late. They've all gone in.",
+        'Chase1': "Doors are locking. Doors are locking now.", 'Chase2': "Stay in the ballroom, sir. Stay where it's warm.",
+        'Idle1': "Forty-one. Forty-one. Forty-one.", 'Idle2': "Hhh. Hhhh. Mm."}),
+    'Dancer': ('fig_dancer', {
+        'Notice1': "There you are. We kept your place.", 'Notice2': "Is it time? Is it time yet?",
+        'Chase1': "Dance with me. Dance with me.", 'Chase2': "Don't go out. Don't open the door.",
+        'Idle1': "Mm, mm-mm, mm. Mm, mm-mm, mm.", 'Idle2': "It's so hot in here. Why is it so hot."}),
+    'Partygoer': ('fig_partygoer', {
+        'Notice1': "Oh. You came back.", 'Notice2': "Have you seen my husband? He went for coats.",
+        'Chase1': "Hold my hand. Hold my hand.", 'Chase2': "You can't leave. Nobody leaves.",
+        'Idle1': "Shh. Shh. Listen. They're coming up the stairs.", 'Idle2': "One more song. Just one more."}),
+    'Bather': ('fig_bather', {
+        'Notice1': "Is someone there? The water's gone cold.", 'Notice2': "Don't look at me. Please.",
+        'Chase1': "Pull me out. Pull me out.", 'Chase2': "Stay. Stay under with me.",
+        'Idle1': "Hhh. Hhhhh. Drip. Drip.", 'Idle2': "Mm-mm. Mm-mm-mm."}),
+    'Drowned': ('fig_drowned', {
+        'Notice1': "You. You let go.", 'Notice2': "Cold. So cold.",
+        'Chase1': "Come down. Come down here.", 'Chase2': "You let go of my hand.",
+        'Idle1': "Hhhh. Hhhh. Hhhh.", 'Idle2': "Under the ice. Under the ice."}),
+    'Butcher': ('fig_butcher', {
+        'Notice1': "Ah. Fresh one.", 'Notice2': "Kitchen's closed. Kitchen's never closed.",
+        'Chase1': "Hold still. Hold still.", 'Chase2': "Come here, come here, come here.",
+        'Idle1': "Hhh. Hhhh. Hm. Hm.", 'Idle2': "Sharp. Keep them sharp."}),
+    'Tall': ('fig_tall', {
+        'Notice1': "I see you.", 'Notice2': "Up here. Look up.",
+        'Chase1': "Don't run. It's worse when you run.", 'Chase2': "Closer. Closer.",
+        'Idle1': "Hhhhhh.", 'Idle2': "Mm. Mm. Mm."}),
+    'Nurse': ('fig_nurse', {
+        'Notice1': "Fourteen. You're out of bed.", 'Notice2': "Time for your medicine.",
+        'Chase1': "Back to bed. Back to bed now.", 'Chase2': "Hold him down. Hold him.",
+        'Idle1': "Lights out. Lights out on Ward C.", 'Idle2': "Shh. Shh. Shh. Sleep now."}),
+    'Clown': ('fig_clown', {
+        'Notice1': "Peek. A. Boo.", 'Notice2': "Do you want to see a trick?",
+        'Chase1': "Tag! You're it! You're it!", 'Chase2': "Ha. Ha ha. Ha ha ha.",
+        'Idle1': "La la, la la. La la, la la.", 'Idle2': "Shh. Hide. Hide."}),
+}
+for voice, (who, lines) in FIGURE_LINES.items():
+    for kind, text in lines.items():
+        LINES.append((F, '%s_%s' % (voice, kind), who, text))
+
 # speaker: base voice, SAPI rate (-10..10), resample factor (<1 lower+slower), treatment
 SPEAKERS = {
     'voss':         dict(kokoro='bm_george', voice='Microsoft David Desktop', rate=3, pitch=0.951, fx='voss',      who='Dr. Elias Voss (the night manager)', direction='Calm, educated, unhurried. Never raises his voice. Too close to the microphone.'),
@@ -198,6 +244,16 @@ SPEAKERS = {
     'ruth':         dict(kokoro='af_sarah', voice='Microsoft Zira Desktop',  rate=3, pitch=0.986, fx='pa',        who='Nurse Ruth Hale', direction='Kind and exhausted, in a tiled room.'),
     'ellen':        dict(kokoro='af_kore', voice='Microsoft Zira Desktop',  rate=2, pitch=0.972, fx='evelyn',    who='Ellen Mercer, Daniel\'s mother', direction='Calling into the dark, and then not calling.'),
     'reflection':   dict(kokoro='am_puck', voice='Microsoft David Desktop', rate=2, pitch=0.982, fx='mirror',    who='Daniel, the reflection', direction='Your own voice, half a beat late, from behind the glass.'),
+    # The figures' voices (no two the same: own Kokoro voice, pitch and treatment)
+    'fig_porter':   dict(kokoro='am_eric', voice='Microsoft David Desktop', rate=-1, pitch=0.86, fx='orme',     who='A porter (figure)', direction='Deep, courteous, wrong. Saying the same things since 1955.'),
+    'fig_dancer':   dict(kokoro='am_liam', voice='Microsoft David Desktop', rate=0, pitch=0.93, fx='gramophone', who='A ballroom guest (figure)', direction='A party voice through smoke, too cheerful.'),
+    'fig_partygoer':dict(kokoro='af_river', voice='Microsoft Zira Desktop', rate=0, pitch=0.95, fx='whisper',   who='A woman from the ball (figure)', direction='Whispered, very close, pleading.'),
+    'fig_bather':   dict(kokoro='af_jessica', voice='Microsoft Zira Desktop', rate=-1, pitch=0.93, fx='drowned', who='A woman in the bath (figure)', direction='Under the water, frightened, ashamed.'),
+    'fig_drowned':  dict(kokoro='bf_lily', voice='Microsoft Zira Desktop', rate=-2, pitch=0.88, fx='drowned',    who='The drowned (figure)', direction='Slow, bubbling, accusing.'),
+    'fig_butcher':  dict(kokoro='am_adam', voice='Microsoft David Desktop', rate=-1, pitch=0.82, fx='breathy',   who='A big man from the kitchens (figure)', direction='Heavy breathing between words, pleased.'),
+    'fig_tall':     dict(kokoro='bm_daniel', voice='Microsoft David Desktop', rate=-3, pitch=0.8, fx='whisper',  who='A very tall man (figure)', direction='A whisper from too high up.'),
+    'fig_nurse':    dict(kokoro='af_nova', voice='Microsoft Zira Desktop', rate=1, pitch=0.97, fx='pa',          who='A night nurse (figure)', direction='Tired and firm, echoing in a tiled ward.'),
+    'fig_clown':    dict(kokoro='bm_lewis', voice='Microsoft David Desktop', rate=2, pitch=1.14, fx='mirror',    who='The clown (figure)', direction='Sing-song, childish, doubled.'),
 }
 
 
@@ -386,6 +442,8 @@ def treat(fx, x, rnd):
         return reverse_swell(reverb(lowpass(double(x, 25, 0.97, 0.5), 1900), size=1.7, mix=0.55, tail=2.6))
     if fx == 'orme':
         return reverb(lowpass(double(x, 18, 0.985, 0.6), 4500), size=2.0, mix=0.45, tail=2.8)
+    if fx == 'breathy':
+        return reverb(lowpass(double(whisperify(x, rnd), 12, 0.98, 0.4), 3800), size=0.9, mix=0.3, tail=1.2)
     if fx == 'mirror':
         return reverse_swell(reverb(double(x, 45, 0.97, 0.75), size=1.3, mix=0.4, tail=2.0))
     return x

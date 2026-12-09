@@ -33,6 +33,23 @@ MOODS = {
     "Scary": {**both("browDown", 0.75), **both("browLateral", 0.35), **both("eyeWiden", 0.9),
               **both("mouthCornerPull", 0.75), **both("mouthStretch", 0.35), **both("mouthUpperLipRaise", 0.45),
               **both("noseWrinkle", 0.35), "CTRL_expressions_jawOpen": 0.12},
+    # the figures (Tools/MetaHuman/make_figure_cast.py): dead, wrong faces, one picked per figure and per comeback
+    # in pain that never stopped: brows knotted up, mouth dragged down and open, neck straining
+    "Agony": {**both("browRaiseIn", 1.0), **both("browLateral", 0.6), **both("eyeWiden", 0.5), **both("mouthStretch", 0.9),
+              **both("mouthCornerDepress", 0.8), "CTRL_expressions_jawOpen": 0.55, **both("neckStretch", 0.8)},
+    # teeth bared in far too wide a smile, eyes stretched open
+    "Grin": {**both("mouthCornerPull", 1.0), **both("mouthStretch", 0.7), **both("mouthUpperLipRaise", 0.7),
+             **both("mouthLowerLipDepress", 0.6), **both("eyeWiden", 1.0), **both("browRaiseOuter", 0.6),
+             "CTRL_expressions_jawOpen": 0.08},
+    # dead and slack, lopsided: jaw hanging, one lid half down, one corner of the mouth fallen
+    "Slack": {"CTRL_expressions_jawOpen": 0.45, "CTRL_expressions_eyeBlinkL": 0.55, "CTRL_expressions_eyeWidenR": 0.6,
+              "CTRL_expressions_mouthCornerDepressL": 0.7, "CTRL_expressions_browDownL": 0.4},
+    # a silent scream
+    "Scream": {"CTRL_expressions_jawOpen": 0.95, **both("mouthStretch", 1.0), **both("eyeWiden", 1.0), **both("browRaiseIn", 0.9),
+               **both("browRaiseOuter", 0.9), **both("neckStretch", 1.0), **both("mouthLowerLipDepress", 0.8)},
+    # a hard, hungry stare
+    "Glare": {**both("browDown", 1.0), **both("eyeSquintInner", 0.6), **both("eyeWiden", 0.4), **both("noseWrinkle", 0.6),
+              **both("mouthUpperLipRaise", 0.6), "CTRL_expressions_jawOpen": 0.05},
 }
 
 

@@ -7,8 +7,14 @@
 // actor attached in its place and stops the placeholder from rendering. No data asset or no entry = nothing changes.
 //
 // The replacement is presentation only: no collision, follows the placeholder, and copies its visibility every frame.
-// It also animates from the placeholder's motion (idle / walk / run) and carries the "wrong" traits: a collapsed half
-// face, a stuttering gait, crawling face-down, freezing while watched, and turning to stare while your back is turned.
+// It also animates from the placeholder's motion: standing and walking calmly with the arms at the sides; running at
+// you, or walking at you up close, with the arms reaching out. It carries the "wrong" traits: a collapsed half face,
+// crawling face-down (crawlers only), its breathing freezing while watched, and turning to stare while your back is turned.
+//
+// Nobody appears twice: anonymous figures wear a body from the data asset's Cast that no other visible figure is wearing,
+// varied each time it returns (dead skin, sunken sockets, dead eyes, stains, outfit colours, hair, height, face). Named
+// people are themselves, once: a second copy in view becomes a stranger. With every body in use a figure stays hidden.
+// Each figure has a voice: a word when it first sees you, breath and whispers close by, and something as it comes for you.
 
 #pragma once
 
@@ -130,6 +136,50 @@ struct FKamraFigureVisual
 	/** Idle loop speed: below 1 is slow and heavy, like something only pretending to breathe. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion", meta = (ClampMin = "0"))
 	float IdleRate = 1.0f;
+
+	// ---- Chasing: arms reaching out for you (Tools/MetaHuman/make_figure_cast.py authors these loops).
+
+	/** Played while it runs (it only runs when it is after you): a run with both arms reaching out. None = RunPose. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TSoftObjectPtr<UAnimationAsset> ChasePose;
+
+	/** Played while it walks towards you, close: a walk with the arms reaching out. None = WalkPose. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TSoftObjectPtr<UAnimationAsset> StalkPose;
+
+	/** Other standing loops (arms at the sides); each figure picks one, so a room of them never stands alike. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Motion")
+	TArray<TSoftObjectPtr<UAnimationAsset>> IdleVariants;
+
+	// ---- Identity: the player should never meet the same person twice.
+
+	/** An anonymous figure (a guest, a nurse, a thing in a corridor): it wears a body from the data asset's Cast that no
+	 *  other visible figure is wearing, with its own skin, stains, outfit colours, hair and face. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Identity")
+	bool bAnonymous = false;
+
+	/** Cast keys tried first for this role (e.g. the nurse's body for Ward C), before the rest of the Cast. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Identity")
+	TArray<FName> CastPreference;
+
+	/** Voice set: sounds /Game/Kamra/Audio/SFX/VO_KamraFigure_<Voice>_{Notice,Chase,Idle}<1..3>. None = silent. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Identity")
+	FName Voice;
+
+	/** Face expressions to pick from (AS_Kamra_Face_<Name>, MetaHuman faces only). Empty = the built-in choice. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Identity")
+	TArray<FName> Faces;
+};
+
+/** Sounds of one voice set, held so they are not collected. */
+USTRUCT()
+struct FKamraFigureVoiceSet
+{
+	GENERATED_BODY()
+
+	UPROPERTY(Transient) TArray<TObjectPtr<class USoundBase>> Notice;
+	UPROPERTY(Transient) TArray<TObjectPtr<class USoundBase>> Chase;
+	UPROPERTY(Transient) TArray<TObjectPtr<class USoundBase>> Idle;
 };
 
 /** Placeholder mesh name -> realistic figure. Lives at /Game/Kamra/Characters/DA_FigureVisuals. */
@@ -150,6 +200,12 @@ public:
 	/** Live replacements at once, nearest the player first: MetaHumans are heavy. Placeholders never render while mapped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure", meta = (ClampMin = "0"))
 	int32 MaxLiveFigures = 8;
+
+	/** Bodies anonymous figures may wear (keys of Figures, e.g. Cast_Bellman). A body is worn by one visible figure at
+	 *  a time; each time it comes back it is varied (skin, blood, outfit colours, hair, face, height, voice pitch). With
+	 *  every body in use, further anonymous figures stay hidden rather than show a double. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Figure|Identity")
+	TArray<FName> Cast;
 };
 
 UCLASS()
@@ -186,10 +242,42 @@ private:
 		bool bVisibleInReflectionCaptures = true;
 	};
 
-	enum class EMotion : uint8 { Idle, Walk, Run };
+	enum class EMotion : uint8 { Idle, Walk, Run, Stalk };
+
+	/** Who a placeholder is: the Figures key whose body it wears (its own mesh name, or a Cast key) and which variation. */
+	struct FIdentity
+	{
+		FName Key;
+		int32 Variant = 0;
+		bool bCast = false;
+	};
 
 	struct FApplied
 	{
+		FIdentity Identity;
+		FName BodyKey;           // the body asset (class or mesh path): two visible figures never share one
+		FKamraFigureVisual Look; // the role's behaviour on the identity's body
+		FVector Velocity = FVector::ZeroVector;
+		bool bChasing = false;
+		bool bNoticed = false;
+		float VoiceCooldown = 0.0f;
+		float IdleVoiceTimer = 0.0f;
+		float VoicePitch = 1.0f;
+		int32 IdlePick = -1;     // which standing loop: -1 = Pose, else IdleVariants[IdlePick]
+		// Here and gone: ambient figures vanish once you look away and come back later, closer (Robin, 9 Dec).
+		bool bTransient = false;  // not hunters, not the residents you talk to, not scripted runners
+		bool bHunter = false;     // a character or KamraHunter: it is never hidden (an unseen killer is unfair)
+		bool bGone = false;
+		bool bSeen = false;
+		bool bBehindDoor = false; // completely hidden by a closed door leaf: never drawn through it
+		float GoneTimer = 0.0f;
+		float PresentTimer = 0.0f;
+		float Lifetime = 30.0f;
+		float UnseenTimer = 0.0f;
+		float DoorTimer = 0.0f;   // standing in a doorway: after a moment it moves on
+		float DoorCheck = 0.0f;
+		FVector Approach = FVector::ZeroVector; // world offset of the shown body from its placeholder (closer each return)
+		TWeakObjectPtr<class UAudioComponent> VoiceAudio;
 		TWeakObjectPtr<AActor> Replacement;
 		TWeakObjectPtr<class USkeletalMeshComponent> Body;
 		TArray<TWeakObjectPtr<class USceneComponent>> Grooms;
@@ -219,11 +307,27 @@ private:
 	void Restore(UStaticMeshComponent* Component);
 	void Apply(UStaticMeshComponent* Component, FName MeshName, const FKamraFigureVisual& Visual);
 	void Remove(FApplied& Entry);
-	void SyncVisibility(UStaticMeshComponent* Component, AActor* Replacement) const;
+	void SyncVisibility(UStaticMeshComponent* Component, const FApplied& Entry) const;
+	void TickPresence(UStaticMeshComponent* Component, FApplied& Entry, float DeltaSeconds, const FVector& Eye, bool bHaveEye);
+	/** Centre of the nearest door within Range (2D, same floor), if any. */
+	bool NearDoor(const FVector& Where, float Range, FVector& OutDoor) const;
+	bool IsBehindDoor(const UStaticMeshComponent* Component, const FApplied& Entry, const FVector& Eye) const;
+	bool MoveOffDoor(UStaticMeshComponent* Component, FApplied& Entry, const FVector& Door, const FVector& Eye);
+	bool SpotHidden(const FVector& Spot, const FVector& Eye) const;
+	void AddDoor(AActor* Actor);
 	void TickFigure(UStaticMeshComponent* Component, FApplied& Entry, float DeltaSeconds);
 	void PlayLoop(FApplied& Entry, const FKamraFigureVisual& Visual, EMotion Motion);
 	bool ViewPoint(FVector& Eye, FRotator& View) const;
 	bool IsWatched(const UStaticMeshComponent* Component, const FApplied& Entry) const;
+
+	// Identity: unique bodies, varied looks, voices.
+	static FName BodyKeyOf(const FKamraFigureVisual& Visual);
+	bool PickIdentity(UStaticMeshComponent* Component, FName MeshName, const FKamraFigureVisual& Role, FIdentity& Out);
+	FKamraFigureVisual MakeLook(const FKamraFigureVisual& Role, const FIdentity& Identity) const;
+	void ApplyVariant(AActor* Replacement, FApplied& Entry);
+	void TickVoice(UStaticMeshComponent* Component, FApplied& Entry, float DeltaSeconds, float Distance);
+	void Say(FApplied& Entry, int32 Kind);
+	const FKamraFigureVoiceSet* VoiceSet(FName Voice);
 
 	UPROPERTY()
 	TObjectPtr<UKamraFigureVisualsData> Data;
@@ -235,6 +339,15 @@ private:
 	 *  once its last figure was retired, and the next spawn of it crashed. */
 	UPROPERTY(Transient)
 	TMap<FName, TSubclassOf<AActor>> LoadedClasses;
+	/** Every door in the world (actors whose class name says Door) and the centre of its bounds. */
+	TArray<TPair<TWeakObjectPtr<AActor>, FVector>> Doors;
+	/** Voice sets by name, loaded on first use (a UPROPERTY so the sounds stay loaded). */
+	UPROPERTY(Transient)
+	TMap<FName, FKamraFigureVoiceSet> Voices;
+	/** Who each placeholder was last time it had a body, so walking away and back shows the same person. */
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FIdentity> Remembered;
+	/** How often each Cast body has been handed out: the next figure gets the least-worn one, varied by this count. */
+	TMap<FName, int32> CastUses;
 	FDelegateHandle SpawnHandle;
 	float SweepTimer = 0.0f;
 	bool bWarnedCap = false;

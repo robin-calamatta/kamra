@@ -518,3 +518,120 @@ using the same names, then run the importer.
 | `VO_KamraAdventure_326F1` | Fourteen will not look in mirrors. When made to, he says the man in the glass got there first. Asked where, he says: The door. He's always already at the door. |
 | `VO_KamraAdventure_326F2` | I'm the one who went back for her. You're the one who went in to dinner. We take it in turns, every winter. It's your turn. |
 | `VO_KamraAdventure_326F3` | Mirror exercise, session two hundred and twelve. The patient spoke to his reflection for forty minutes. The reflection, he says, answered. Asked what it said: It said it was twelve, and it was cold, and it had the key in its pocket the whole time. |
+
+## A porter (figure)
+
+*Deep, courteous, wrong. Saying the same things since 1955.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Porter_Notice1` | Front. Front, please. Your bags, sir. |
+| `VO_KamraFigure_Porter_Notice2` | You're late. They've all gone in. |
+| `VO_KamraFigure_Porter_Chase1` | Doors are locking. Doors are locking now. |
+| `VO_KamraFigure_Porter_Chase2` | Stay in the ballroom, sir. Stay where it's warm. |
+| `VO_KamraFigure_Porter_Idle1` | Forty-one. Forty-one. Forty-one. |
+| `VO_KamraFigure_Porter_Idle2` | Hhh. Hhhh. Mm. |
+
+## A ballroom guest (figure)
+
+*A party voice through smoke, too cheerful.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Dancer_Notice1` | There you are. We kept your place. |
+| `VO_KamraFigure_Dancer_Notice2` | Is it time? Is it time yet? |
+| `VO_KamraFigure_Dancer_Chase1` | Dance with me. Dance with me. |
+| `VO_KamraFigure_Dancer_Chase2` | Don't go out. Don't open the door. |
+| `VO_KamraFigure_Dancer_Idle1` | Mm, mm-mm, mm. Mm, mm-mm, mm. |
+| `VO_KamraFigure_Dancer_Idle2` | It's so hot in here. Why is it so hot. |
+
+## A woman from the ball (figure)
+
+*Whispered, very close, pleading.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Partygoer_Notice1` | Oh. You came back. |
+| `VO_KamraFigure_Partygoer_Notice2` | Have you seen my husband? He went for coats. |
+| `VO_KamraFigure_Partygoer_Chase1` | Hold my hand. Hold my hand. |
+| `VO_KamraFigure_Partygoer_Chase2` | You can't leave. Nobody leaves. |
+| `VO_KamraFigure_Partygoer_Idle1` | Shh. Shh. Listen. They're coming up the stairs. |
+| `VO_KamraFigure_Partygoer_Idle2` | One more song. Just one more. |
+
+## A woman in the bath (figure)
+
+*Under the water, frightened, ashamed.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Bather_Notice1` | Is someone there? The water's gone cold. |
+| `VO_KamraFigure_Bather_Notice2` | Don't look at me. Please. |
+| `VO_KamraFigure_Bather_Chase1` | Pull me out. Pull me out. |
+| `VO_KamraFigure_Bather_Chase2` | Stay. Stay under with me. |
+| `VO_KamraFigure_Bather_Idle1` | Hhh. Hhhhh. Drip. Drip. |
+| `VO_KamraFigure_Bather_Idle2` | Mm-mm. Mm-mm-mm. |
+
+## The drowned (figure)
+
+*Slow, bubbling, accusing.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Drowned_Notice1` | You. You let go. |
+| `VO_KamraFigure_Drowned_Notice2` | Cold. So cold. |
+| `VO_KamraFigure_Drowned_Chase1` | Come down. Come down here. |
+| `VO_KamraFigure_Drowned_Chase2` | You let go of my hand. |
+| `VO_KamraFigure_Drowned_Idle1` | Hhhh. Hhhh. Hhhh. |
+| `VO_KamraFigure_Drowned_Idle2` | Under the ice. Under the ice. |
+
+## A big man from the kitchens (figure)
+
+*Heavy breathing between words, pleased.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Butcher_Notice1` | Ah. Fresh one. |
+| `VO_KamraFigure_Butcher_Notice2` | Kitchen's closed. Kitchen's never closed. |
+| `VO_KamraFigure_Butcher_Chase1` | Hold still. Hold still. |
+| `VO_KamraFigure_Butcher_Chase2` | Come here, come here, come here. |
+| `VO_KamraFigure_Butcher_Idle1` | Hhh. Hhhh. Hm. Hm. |
+| `VO_KamraFigure_Butcher_Idle2` | Sharp. Keep them sharp. |
+
+## A very tall man (figure)
+
+*A whisper from too high up.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Tall_Notice1` | I see you. |
+| `VO_KamraFigure_Tall_Notice2` | Up here. Look up. |
+| `VO_KamraFigure_Tall_Chase1` | Don't run. It's worse when you run. |
+| `VO_KamraFigure_Tall_Chase2` | Closer. Closer. |
+| `VO_KamraFigure_Tall_Idle1` | Hhhhhh. |
+| `VO_KamraFigure_Tall_Idle2` | Mm. Mm. Mm. |
+
+## A night nurse (figure)
+
+*Tired and firm, echoing in a tiled ward.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Nurse_Notice1` | Fourteen. You're out of bed. |
+| `VO_KamraFigure_Nurse_Notice2` | Time for your medicine. |
+| `VO_KamraFigure_Nurse_Chase1` | Back to bed. Back to bed now. |
+| `VO_KamraFigure_Nurse_Chase2` | Hold him down. Hold him. |
+| `VO_KamraFigure_Nurse_Idle1` | Lights out. Lights out on Ward C. |
+| `VO_KamraFigure_Nurse_Idle2` | Shh. Shh. Shh. Sleep now. |
+
+## The clown (figure)
+
+*Sing-song, childish, doubled.*
+
+| File | Line |
+|---|---|
+| `VO_KamraFigure_Clown_Notice1` | Peek. A. Boo. |
+| `VO_KamraFigure_Clown_Notice2` | Do you want to see a trick? |
+| `VO_KamraFigure_Clown_Chase1` | Tag! You're it! You're it! |
+| `VO_KamraFigure_Clown_Chase2` | Ha. Ha ha. Ha ha ha. |
+| `VO_KamraFigure_Clown_Idle1` | La la, la la. La la, la la. |
+| `VO_KamraFigure_Clown_Idle2` | Shh. Hide. Hide. |
