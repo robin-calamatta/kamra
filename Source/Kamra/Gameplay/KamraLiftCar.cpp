@@ -1,6 +1,7 @@
 // KAMRA — a real lift (see header).
 
 #include "Gameplay/KamraLiftCar.h"
+#include "Gameplay/KamraHallStairs.h"
 
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -174,20 +175,39 @@ void AKamraLiftCar::BeginPlay()
 	}
 	// The car waits, open, on the ground floor - once there is power (the fuse box in the service corridor).
 	SetDoors(Floor == EKamraFloor::Ground, true);
+	// Every tower floor (and the third) also gets stairs at the far end of its hall from the lift.
+	if (IsTowerFloor(Floor))
+	{
+		AKamraFlightDoor::PlaceFor(this, Storey(Floor));
+	}
 }
 
 FText AKamraLiftCar::FloorName(EKamraFloor InFloor)
 {
 	switch (InFloor)
 	{
-	case EKamraFloor::Ground: return LOCTEXT("FloorG", "G - Grand hall");
+	case EKamraFloor::Ground: return LOCTEXT("FloorG", "L - Lobby and grand hall");
 	case EKamraFloor::Third: return LOCTEXT("Floor3", "3 - Guest rooms");
 	case EKamraFloor::Roof: return LOCTEXT("FloorR", "R - Roof");
-	case EKamraFloor::WardC: return LOCTEXT("FloorW", "G - the grand hall (up)");
-	case EKamraFloor::TowerG: return LOCTEXT("FloorTG", "G - Lobby");
+	case EKamraFloor::WardC: return LOCTEXT("FloorW", "4 -");
+	case EKamraFloor::TowerG: return LOCTEXT("FloorTG", "G - Ground floor: salons and studios");
 	case EKamraFloor::TowerFirst: return LOCTEXT("FloorT1", "1 - Guest rooms 101-124");
 	case EKamraFloor::TowerSecond: return LOCTEXT("FloorT2", "2 - Guest rooms 201-224");
 	default: return LOCTEXT("Floor4", "4 -");
+	}
+}
+
+FText AKamraLiftCar::ButtonGlyph(EKamraFloor InFloor)
+{
+	switch (InFloor)
+	{
+	case EKamraFloor::Ground: return LOCTEXT("GlyphL", "L");
+	case EKamraFloor::TowerG: return LOCTEXT("GlyphG", "G");
+	case EKamraFloor::TowerFirst: return LOCTEXT("Glyph1", "1");
+	case EKamraFloor::TowerSecond: return LOCTEXT("Glyph2", "2");
+	case EKamraFloor::Third: return LOCTEXT("Glyph3", "3");
+	case EKamraFloor::Roof: return LOCTEXT("GlyphR", "R");
+	default: return LOCTEXT("Glyph4", "4");
 	}
 }
 
@@ -340,32 +360,18 @@ void AKamraLiftCar::OpenPanel()
 		if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
 	};
 	Page.Items.Add(Doors);
-	// The tower lift: a button for every other floor of the tower.
-	if (IsTowerFloor(Floor))
+	// Like any hotel lift: one panel, the same in every car. L the lobby (the grand hall), G the tower's ground floor
+	// (salons and studios), 1-3 the guest floors, R the roof once the motor has power, and on the later nights a 4.
+	TArray<EKamraFloor> Stops = { EKamraFloor::Ground, EKamraFloor::TowerG, EKamraFloor::TowerFirst, EKamraFloor::TowerSecond, EKamraFloor::Third };
+	const TArray<EKamraFloor> Extra = FloorsAvailable(this);
+	if (Extra.Contains(EKamraFloor::Roof)) { Stops.Add(EKamraFloor::Roof); }
+	if (Extra.Contains(EKamraFloor::WardC)) { Stops.Add(EKamraFloor::WardC); }
+	for (const EKamraFloor Dest : Stops)
 	{
-		// (and from the third floor, the old car's lever down to the grand hall as well)
-		for (const EKamraFloor Dest : { EKamraFloor::TowerG, EKamraFloor::TowerFirst, EKamraFloor::TowerSecond, EKamraFloor::Third, EKamraFloor::Ground })
-		{
-			if (Dest == Floor || !FindCar(this, Dest) || (Dest == EKamraFloor::Ground && Floor != EKamraFloor::Third)) { continue; }
-			FKamraMenuItem Button;
-			Button.Label = FloorName(Dest);
-			Button.Button = Storey(Dest) <= 0 ? LOCTEXT("ButtonG", "G") : FText::AsNumber(Storey(Dest));
-			Button.OnConfirm = [Weak, Dest]()
-			{
-				if (!Weak.IsValid()) { return; }
-				if (AKamraHUD* H = Cast<AKamraHUD>(UGameplayStatics::GetPlayerController(Weak.Get(), 0)->GetHUD())) { H->CloseMenu(); }
-				Weak->Ride(Dest);
-			};
-			Page.Items.Add(Button);
-		}
-	}
-	// One car, one journey: the lever only has one other place to go.
-	else
-	{
-		const EKamraFloor Dest = Destination(Floor);
+		if (Dest == Floor || !FindCar(this, Dest)) { continue; }
 		FKamraMenuItem Button;
-		Button.Label = FText::Format(LOCTEXT("TakeLift", "Pull the lever: {0}"), FloorName(Dest));
-		Button.Button = Dest == EKamraFloor::WardC ? LOCTEXT("Button4", "4") : (Storey(Dest) <= 0 ? LOCTEXT("ButtonG", "G") : FText::AsNumber(Storey(Dest)));
+		Button.Label = FloorName(Dest);
+		Button.Button = ButtonGlyph(Dest);
 		Button.OnConfirm = [Weak, Dest]()
 		{
 			if (!Weak.IsValid()) { return; }

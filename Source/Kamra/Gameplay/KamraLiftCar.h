@@ -60,6 +60,8 @@ public:
 	static bool IsTowerFloor(EKamraFloor Floor) { return Floor >= EKamraFloor::TowerG || Floor == EKamraFloor::Third; }
 	/** Storey number, for which way the car goes (G = 0, the roof 4, Ward C below the basement). */
 	static int32 Storey(EKamraFloor Floor);
+	/** What is engraved on the floor's button (L, G, 1, 2, 3, R, 4). */
+	static FText ButtonGlyph(EKamraFloor Floor);
 	/** Floors the panel offers tonight (Ward C only from Night 3). */
 	/** The one place this car goes. */
 	static EKamraFloor Destination(EKamraFloor From);

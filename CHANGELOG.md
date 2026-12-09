@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Playtest notes 2: a body for every hunter, a normal lift, hall stairs, hall chases, the red at the edges, 312's door
+- **No more invisible chasers:** anything hunting you always gets its body first, even in a hall full of figures.
+- **The lift is a normal lift:** every car has the same panel (L lobby, G tower ground floor, 1, 2, 3; R and 4 when they open). L always takes you to the real lobby.
+- **Stairs at both ends:** a STAIRS door at the far end of each tower hall goes one flight up or down; the service stairs stay at the lift end.
+- **Hall chases:** now and then something steps out down a long hall behind you. It walks at first, then runs. Hide, break its sight, change floors or outrun it.
+- **Fear:** the red rectangles are gone. Red now seeps unevenly in from the edges, with hair-thin veins that crack inward and flicker.
+- **Room 312's second exit** hangs on its hinges and opens.
+
 ### Playtest notes: hiding, deaths, the bell, the lift, faces, snow and blood (feature/room313-mirrors-inventory)
 - **Hide in the dark:** with the torch off and out of their line of sight, the Stiltwalker and the choir lose you (the Stiltwalker sees only 4.5 m in the dark and grows suspicious more slowly).
 - **You always see what kills you:** the killer is found even when it is off-camera, lit in the face, turns to you and closes in while the camera shakes and narrows, then the fade.

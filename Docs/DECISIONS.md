@@ -204,3 +204,17 @@ Robin's fix list after playing room 313.
 - **Lift panel:** `FKamraMenuPage::bLiftPanel` makes `AKamraHUD::DrawLiftPanel` draw it as a brass panel. Items with `Button` text are round buttons; the rest are lines under the plate. It is the same menu input, so pad and keyboard both work.
 - **Faces:** curve-only face animations (`Tools/MetaHuman/make_face_moods.py`, CTRL_expressions_*) are played in the face's DefaultSlot by `UKamraFigureVisualsSubsystem`. Creatures roll Scary (70%) or Scared; people roll Content or Scared.
 - **Portrait render:** it runs through `-ExecCmds="py <script>"` because `-ExecutePythonScript` quits the editor before it ticks. The studio level gets a fresh /Temp name each run.
+
+## 9 Dec 2026: playtest notes 2 (feature/room313-mirrors-inventory)
+- **Figure cap and hunters:** `UKamraFigureVisualsSubsystem` ranks figures by distance. Owners that are `ACharacter`, or tagged `KamraHunter`, rank at 1% of their distance. When the cap is full, the farthest non-hunter is retired at once.
+- **Lift panel:** one stop list for every car (Ground, TowerG, TowerFirst, TowerSecond, Third, plus Roof and WardC when `FloorsAvailable` allows). `ButtonGlyph` gives each button its letter. TowerG is labelled as the tower's ground floor, not the lobby.
+- **Hall stairs (`AKamraFlightDoor`):** spawned at runtime from each tower car's BeginPlay, rather than baked into L_Hotel, so the map needs no rebuild.
+  - Placement is relative to the car: the tower is laid out from its lift at (4000, 2650).
+  - The door goes on the first bare stretch of spine wall, between 600 and 1400 cm along, found by a wall trace and at least 150 cm from any door.
+  - Using it gives Up / Down to the neighbouring storeys, then a fade and a teleport.
+- **Hall chases (`UKamraHallChases`, `AKamraHallChaser`):** one every 150-320 s (the first sooner), only in worlds with a lift, and only with at least 10 m of clear hall behind the player.
+  - Speed goes from 110 to 560 cm/s over 7 s, after a 1.5 s walk.
+  - It gives up after 4 s out of sight or hidden, on a floor change, past 40 m, after 45 s, or after 2.5 s blocked.
+  - Catching the player goes through `HandlePlayerCaught`.
+- **Fear edge:** a seep drawn from 48 px segments, each with 9 layers of soft falloff. Each segment's depth follows slow noise along its edge. Veins are re-seeded 9 times a second and drawn as 1 px jagged polylines with forks.
+- **312 second exit:** on reveal, it takes the leaf mesh, transform, materials and collision of the nearest ordinary door. The greybox `SM_Nursery_SecretDoor` pivot was not on the hinge.

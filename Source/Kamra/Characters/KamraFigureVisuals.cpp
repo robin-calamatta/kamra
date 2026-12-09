@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/Character.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectIterator.h"
 
@@ -259,7 +260,13 @@ void UKamraFigureVisualsSubsystem::Refresh()
 			continue;
 		}
 		Hide(Component);
-		const float Distance = bHaveEye ? FVector::Dist(Eye, Component->GetComponentLocation()) : 0.0f;
+		float Distance = bHaveEye ? FVector::Dist(Eye, Component->GetComponentLocation()) : 0.0f;
+		// Anything that hunts you (a character: the Stiltwalker, the Shear, the choir, the hollow guests) always gets a
+		// body first; otherwise a corridor full of watchers can leave it chasing you unseen.
+		if (Cast<ACharacter>(Component->GetOwner()) || Component->GetOwner()->ActorHasTag(TEXT("KamraHunter")))
+		{
+			Distance *= 0.01f;
+		}
 		Candidates.Emplace(Distance, Component);
 	}
 	Candidates.Sort([](const TPair<float, UStaticMeshComponent*>& A, const TPair<float, UStaticMeshComponent*>& B) { return A.Key < B.Key; });
@@ -284,6 +291,23 @@ void UKamraFigureVisualsSubsystem::Refresh()
 		if (Applied.Contains(Candidate.Value))
 		{
 			continue;
+		}
+		if (Applied.Num() >= Max && (Cast<ACharacter>(Candidate.Value->GetOwner()) || Candidate.Value->GetOwner()->ActorHasTag(TEXT("KamraHunter"))))
+		{
+			// A hunter with no body: retire the farthest live figure that is not one, at once (no hysteresis).
+			for (int32 Back = Candidates.Num() - 1; Back >= 0; --Back)
+			{
+				UStaticMeshComponent* Far = Candidates[Back].Value;
+				if (Far != Candidate.Value && !Cast<ACharacter>(Far->GetOwner()) && !Far->GetOwner()->ActorHasTag(TEXT("KamraHunter")))
+				{
+					if (FApplied* Entry = Applied.Find(Far))
+					{
+						Remove(*Entry);
+						Applied.Remove(Far);
+						break;
+					}
+				}
+			}
 		}
 		if (Applied.Num() >= Max)
 		{

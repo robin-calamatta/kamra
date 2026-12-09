@@ -596,15 +596,83 @@ void AKamraHUD::DrawFear()
 		DrawLine(Prev.X, Prev.Y, Cur.X, Cur.Y, C, 2.0f * UIScale);
 		Prev = Cur;
 	}
-	// Near the top of it the edges of your sight go red.
-	if (Fear > 0.6f)
+	// Near the top of it, red bleeds in at the edges of your sight: a soft, uneven seep (never a box), and thin veins
+	// of it that crack inward like lightning and flicker.
+	if (Fear > 0.55f)
 	{
-		const float A = (Fear - 0.6f) / 0.4f * 0.22f * (0.7f + 0.3f * FMath::Sin(FearPhase * 2.0f * PI));
-		const float B = 140.0f * UIScale;
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, 0, Canvas->ClipX, B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, Canvas->ClipY - B, Canvas->ClipX, B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), 0, B, B, Canvas->ClipY - 2 * B);
-		DrawRect(FLinearColor(0.35f, 0.0f, 0.0f, A), Canvas->ClipX - B, B, B, Canvas->ClipY - 2 * B);
+		const float F = FMath::Clamp((Fear - 0.55f) / 0.45f, 0.0f, 1.0f);
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(FearPhase * 2.0f * PI);
+		const float Time = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.0f;
+		const float SX = Canvas->ClipX, SY = Canvas->ClipY;
+		const float Deep = (90.0f + 90.0f * F) * UIScale;
+		const float Seg = 48.0f * UIScale;
+		constexpr int32 SeepLayers = 9;
+		// How far the seep reaches at a point along an edge: slow, lumpy, different on every edge.
+		auto Reach = [&](float Along, float EdgeSeed)
+		{
+			const float N = 0.55f + 0.25f * FMath::Sin(Along * 0.0061f + EdgeSeed + Time * 0.35f) + 0.2f * FMath::Sin(Along * 0.0173f + EdgeSeed * 2.7f - Time * 0.6f);
+			return Deep * FMath::Clamp(N, 0.25f, 1.0f);
+		};
+		auto Layer = [&](int32 L) { const float U = (L + 0.5f) / SeepLayers; return FLinearColor(0.42f, 0.0f, 0.01f, 0.32f * F * Pulse * FMath::Pow(1.0f - U, 2.4f) / SeepLayers * 3.2f); };
+		for (float A = 0.0f; A < SX; A += Seg)
+		{
+			const float Top = Reach(A, 0.0f), Bottom = Reach(A, 3.1f);
+			for (int32 L = 0; L < SeepLayers; ++L)
+			{
+				const float D = (float)(L + 1) / SeepLayers;
+				DrawRect(Layer(L), A, 0.0f, Seg, Top * D);
+				DrawRect(Layer(L), A, SY - Bottom * D, Seg, Bottom * D);
+			}
+		}
+		for (float A = 0.0f; A < SY; A += Seg)
+		{
+			const float Left = Reach(A, 1.7f), Right = Reach(A, 5.3f);
+			for (int32 L = 0; L < SeepLayers; ++L)
+			{
+				const float D = (float)(L + 1) / SeepLayers;
+				DrawRect(Layer(L), 0.0f, A, Left * D, Seg);
+				DrawRect(Layer(L), SX - Right * D, A, Right * D, Seg);
+			}
+		}
+		// The veins: a new crack every few frames, jagged, forking, hair-thin.
+		FRandomStream R(FMath::FloorToInt(Time * 9.0f));
+		const int32 Veins = 3 + FMath::RoundToInt(10.0f * F);
+		for (int32 V = 0; V < Veins; ++V)
+		{
+			const int32 Edge = R.RandRange(0, 3);
+			const float Along = R.FRand();
+			FVector2D P = Edge == 0 ? FVector2D(Along * SX, 0.0f) : Edge == 1 ? FVector2D(Along * SX, SY) : Edge == 2 ? FVector2D(0.0f, Along * SY) : FVector2D(SX, Along * SY);
+			const FVector2D Inward = Edge == 0 ? FVector2D(0, 1) : Edge == 1 ? FVector2D(0, -1) : Edge == 2 ? FVector2D(1, 0) : FVector2D(-1, 0);
+			float Heading = FMath::Atan2(Inward.Y, Inward.X);
+			const float Length = (60.0f + 170.0f * F) * UIScale * R.FRandRange(0.5f, 1.0f);
+			const float Alpha = R.FRandRange(0.25f, 0.6f) * F * (R.FRand() < 0.15f ? 0.3f : 1.0f);
+			float Went = 0.0f;
+			while (Went < Length)
+			{
+				const float Step = R.FRandRange(6.0f, 13.0f) * UIScale;
+				Heading += FMath::DegreesToRadians(R.FRandRange(-38.0f, 38.0f));
+				// keep it heading inward
+				const float Back = FMath::Atan2(Inward.Y, Inward.X);
+				Heading = Back + FMath::Clamp(FMath::FindDeltaAngleRadians(Back, Heading), -1.0f, 1.0f);
+				const FVector2D Q = P + FVector2D(FMath::Cos(Heading), FMath::Sin(Heading)) * Step;
+				const float Fade = 1.0f - Went / Length;
+				DrawLine(P.X, P.Y, Q.X, Q.Y, FLinearColor(0.75f, 0.03f, 0.02f, Alpha * Fade), 1.0f * UIScale);
+				if (R.FRand() < 0.12f) // a fork: a short spur
+				{
+					float H2 = Heading + FMath::DegreesToRadians(R.FRandRange(25.0f, 55.0f) * (R.FRand() < 0.5f ? -1.0f : 1.0f));
+					FVector2D S = Q;
+					for (int32 K = 0; K < 4; ++K)
+					{
+						H2 += FMath::DegreesToRadians(R.FRandRange(-30.0f, 30.0f));
+						const FVector2D T = S + FVector2D(FMath::Cos(H2), FMath::Sin(H2)) * R.FRandRange(5.0f, 10.0f) * UIScale;
+						DrawLine(S.X, S.Y, T.X, T.Y, FLinearColor(0.75f, 0.03f, 0.02f, Alpha * Fade * 0.6f), 1.0f * UIScale);
+						S = T;
+					}
+				}
+				P = Q;
+				Went += Step;
+			}
+		}
 	}
 }
 
